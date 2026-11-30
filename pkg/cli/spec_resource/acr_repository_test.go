@@ -169,6 +169,25 @@ func TestACRRepositoryDeleteForceGate(t *testing.T) {
 		}
 	})
 
+	t.Run("without force fails closed when ListRepoTag repeats a next token", func(t *testing.T) {
+		repeatedPage := map[string]any{"RequestId": "req-list", "Code": "success", "IsSuccess": true, "Images": []any{}, "NextToken": "t1"}
+		fake := &fakeSpecCaller{responses: []map[string]any{repeatedPage, repeatedPage}}
+		runCLI := catalogCaller(t, "acr", "repository", fake)
+		stdout, _, code := runCLI("acr", "repository", "delete", "crr-1", "--region", "cn-beijing", "--instance", "cri-1")
+		if code == 0 || errorCode(t, stdout) != "IncompletePagination" {
+			t.Fatalf("code=%d stdout=%s", code, stdout)
+		}
+		if len(fake.calls) != 2 || fake.calls[0].operation != "ListRepoTag" || fake.calls[1].operation != "ListRepoTag" {
+			t.Fatalf("DeleteRepository must not be called: %#v", fake.calls)
+		}
+		if fake.calls[1].request["NextToken"] != "t1" {
+			t.Fatalf("second ListRepoTag must carry the returned token: %#v", fake.calls[1].request)
+		}
+		if hasAction(stdout, "DeleteRepository") {
+			t.Fatalf("blocked delete must not record a DeleteRepository action: %s", stdout)
+		}
+	})
+
 	t.Run("with force deletes by repo id without ListRepoTag", func(t *testing.T) {
 		fake := &fakeSpecCaller{responses: []map[string]any{{"RequestId": "req-delete"}}}
 		runCLI := catalogCaller(t, "acr", "repository", fake)

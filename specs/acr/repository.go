@@ -47,6 +47,8 @@ func resolveRepoID(ctx context.Context, caller spechooks.OperationCaller, reques
 	return resolved, nil
 }
 
+const maxRepositoryTagPages = 100
+
 func ensureRepositoryEmpty(ctx context.Context, caller spechooks.OperationCaller, request map[string]any) (map[string]any, error) {
 	force, _ := request["Force"].(bool)
 	resolved := make(map[string]any, len(request))
@@ -62,8 +64,9 @@ func ensureRepositoryEmpty(ctx context.Context, caller spechooks.OperationCaller
 	if repoID == "" {
 		return nil, ecerrors.Client("MissingParameter", "missing required request input")
 	}
+	seenTokens := map[string]bool{}
 	nextToken := ""
-	for {
+	for page := 0; page < maxRepositoryTagPages; page++ {
 		query := map[string]any{
 			"InstanceId": resolved["InstanceId"],
 			"RepoId":     repoID,
@@ -88,7 +91,12 @@ func ensureRepositoryEmpty(ctx context.Context, caller spechooks.OperationCaller
 		if nextToken == "" {
 			return resolved, nil
 		}
+		if seenTokens[nextToken] || page+1 == maxRepositoryTagPages {
+			return nil, ecerrors.Service("IncompletePagination", i18n.NewLocalizer("en").Message("IncompletePagination"), false)
+		}
+		seenTokens[nextToken] = true
 	}
+	return nil, ecerrors.Service("IncompletePagination", i18n.NewLocalizer("en").Message("IncompletePagination"), false)
 }
 
 func repositoryTagQueryError(response map[string]any) error {
