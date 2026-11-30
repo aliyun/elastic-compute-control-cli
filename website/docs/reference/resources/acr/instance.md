@@ -19,7 +19,7 @@ Run `ecctl acr instance <action> -h` for usage, or `ecctl schema acr.instance.<a
 ecctl acr instance create [flags]
 ```
 
-Create (subscribe to) an enterprise edition instance
+Create (subscribe to) an enterprise edition instance. Paid operation: creates a subscription order that is paid automatically (prepaid); there is no free tier.
 
 - Kind: `mutation` · Risk: medium
 - Synchronous: waits for `RUNNING` (waiter `running_after_create`, timeout `600s`); use `--no-wait` to skip.
@@ -49,7 +49,7 @@ Create (subscribe to) an enterprise edition instance
 ecctl acr instance delete <id> [flags]
 ```
 
-Delete (refund and release) an enterprise edition instance
+Delete (refund and release) an enterprise edition instance. Billing-impacting and irreversible: only the actually paid amount is refunded, used vouchers are not refunded, and a refunded instance cannot be recovered. Refund is available only to direct-sales customers; product support is not guaranteed, and product-support restrictions require the maintainer to request enablement via a ticket.
 
 - Kind: `mutation` · Risk: high
 - Synchronous: waits for `absent` (waiter `deleted_after_delete`, timeout `300s`); use `--no-wait` to skip.

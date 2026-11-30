@@ -19,7 +19,7 @@ description: "查询容器镜像服务企业版实例"
 ecctl acr instance create [flags]
 ```
 
-创建（订阅新购）企业版实例
+创建（订阅新购）企业版实例。付费操作：生成订阅订单并自动支付（包年包月预付费），无免费额度。
 
 - 类型：`mutation` · 风险：medium
 - 同步：等待 `RUNNING`（waiter `running_after_create`，超时 `600s`）；用 `--no-wait` 跳过等待。
@@ -49,7 +49,7 @@ ecctl acr instance create [flags]
 ecctl acr instance delete <id> [flags]
 ```
 
-删除（退订释放）企业版实例
+删除（退订释放）企业版实例。计费影响且不可恢复：仅退还实付金额，已使用代金券不退还，退订后的实例无法恢复。仅支持直销客户调用；产品支持不保证，若返回产品支持限制须由维护者提交工单申请开通。
 
 - 类型：`mutation` · 风险：high
 - 同步：等待 `absent`（waiter `deleted_after_delete`，超时 `300s`）；用 `--no-wait` 跳过等待。
