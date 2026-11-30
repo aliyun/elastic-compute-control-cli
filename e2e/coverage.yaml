@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 68
-  operations: 322
+  resources: 69
+  operations: 327
   missing_cases: 4
   passed: 299
-  not_passed: 19
+  not_passed: 24
 exclusions:
   - resource: acr/instance
     reason: create/delete 均为付费/计费影响操作且退订不可恢复；维护者 2026-11-30 指示整个资源撤出自动化 E2E（delete 经 RefundInstance 实现后该指示未被撤销）
@@ -528,6 +528,38 @@ resources:
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
           time: "2026-11-30T11:08:39+08:00"
           reason: live-verified
+    repository:
+      operations:
+        create:
+          status: offline
+          case: cases/acr/repository-lifecycle.yaml
+          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
+          time: "2026-11-30T17:11:45.947367423+08:00"
+          reason: not-run
+        delete:
+          status: offline
+          case: cases/acr/repository-lifecycle.yaml
+          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
+          time: "2026-11-30T17:11:45.947367423+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/repository-lifecycle.yaml
+          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
+          time: "2026-11-30T17:11:45.947367423+08:00"
+          reason: not-run
+        list:
+          status: offline
+          case: cases/acr/repository-lifecycle.yaml
+          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
+          time: "2026-11-30T17:11:45.947367423+08:00"
+          reason: not-run
+        update:
+          status: offline
+          case: cases/acr/repository-lifecycle.yaml
+          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
+          time: "2026-11-30T17:11:45.947367423+08:00"
+          reason: not-run
   agentrun:
     sandbox:
       operations:

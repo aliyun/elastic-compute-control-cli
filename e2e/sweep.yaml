@@ -321,3 +321,9 @@ non_sweepable:
   - resource: sandbox/api-key
     reason: provider-limitation
     review_after: "2027-01-05"
+  # ACR repositories cannot be tagged or selected by a run tag. The repository
+  # case keeps explicit --force teardown and a cleanup journal. Never scan or
+  # delete the shared Enterprise Edition instance.
+  - resource: acr/repository
+    reason: provider-limitation
+    review_after: "2027-01-09"

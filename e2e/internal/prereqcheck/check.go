@@ -15,6 +15,8 @@ import (
 
 const (
 	ACKAutoRepairPolicy          = "ack.auto_repair_policy"
+	ACRInstance                  = "acr.instance"
+	ACRRepositoryImage           = "acr.repository_image"
 	LingjunCluster               = "lingjun.cluster"
 	LingjunClusterNetwork        = "lingjun.cluster_network"
 	LingjunNetTest               = "lingjun.net_test"
@@ -31,6 +33,8 @@ type fieldContract struct {
 
 var declarativeFieldContracts = []fieldContract{
 	{Prerequisite: ACKAutoRepairPolicy},
+	{Prerequisite: ACRInstance, Fields: []string{"instance_id"}},
+	{Prerequisite: ACRRepositoryImage, Fields: []string{"instance_id", "repo_id"}},
 	{Prerequisite: LingjunNetTest, Fields: []string{"cluster_id", "node_a", "node_b"}},
 	{Prerequisite: LingjunNetwork, Fields: []string{"zone"}},
 	{Prerequisite: LingjunClusterNetwork, Fields: []string{

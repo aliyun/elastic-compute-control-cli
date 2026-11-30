@@ -1,0 +1,229 @@
+package acr
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
+	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
+	spechooks "github.com/aliyun/elastic-compute-control-cli/specs"
+)
+
+func TestACRRepositorySpecIsValid(t *testing.T) {
+	if _, err := spec.LoadResource("..", "acr", "repository"); err != nil {
+		t.Fatalf("repository spec must be valid for catalog inclusion: %v", err)
+	}
+}
+
+type repositoryCaller struct {
+	response map[string]any
+	err      error
+	calls    int
+	lastAPI  string
+	request  map[string]any
+}
+
+func (c *repositoryCaller) CallRaw(_ context.Context, api string, request map[string]any) (map[string]any, error) {
+	c.calls++
+	c.lastAPI = api
+	c.request = request
+	return c.response, c.err
+}
+
+func TestResolveRepoID(t *testing.T) {
+	hook, ok := spechooks.BeforeOperationHook("acr", "repository", "resolve_repo_id")
+	if !ok {
+		t.Fatal("resolve_repo_id hook is missing")
+	}
+
+	t.Run("repo id passes through without a query", func(t *testing.T) {
+		caller := &repositoryCaller{}
+		request := map[string]any{"InstanceId": "cri-1", "RepoId": "crr-1"}
+		result, err := hook(context.Background(), caller, request)
+		if err != nil || result["RepoId"] != "crr-1" || caller.calls != 0 {
+			t.Fatalf("result = %#v err = %v calls = %d", result, err, caller.calls)
+		}
+	})
+
+	t.Run("name pair resolves to repo id", func(t *testing.T) {
+		caller := &repositoryCaller{response: map[string]any{"RepoId": "crr-9", "RequestId": "req-1"}}
+		request := map[string]any{"InstanceId": "cri-1", "RepoNamespaceName": "ns", "RepoName": "repo", "Summary": "s"}
+		result, err := hook(context.Background(), caller, request)
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if result["RepoId"] != "crr-9" || result["Summary"] != "s" {
+			t.Fatalf("result = %#v", result)
+		}
+		if _, ok := result["RepoNamespaceName"]; ok {
+			t.Fatalf("namespace must be removed: %#v", result)
+		}
+		if _, ok := result["RepoName"]; ok {
+			t.Fatalf("name must be removed: %#v", result)
+		}
+		if caller.calls != 1 || caller.lastAPI != "GetRepository" {
+			t.Fatalf("calls = %d api = %s", caller.calls, caller.lastAPI)
+		}
+		if caller.request["RepoNamespaceName"] != "ns" || caller.request["RepoName"] != "repo" || caller.request["InstanceId"] != "cri-1" {
+			t.Fatalf("lookup request = %#v", caller.request)
+		}
+	})
+
+	t.Run("lookup error is propagated with actions", func(t *testing.T) {
+		caller := &repositoryCaller{err: ecerrors.NotFound("NotFound", "repository not found")}
+		request := map[string]any{"InstanceId": "cri-1", "RepoNamespaceName": "ns", "RepoName": "repo"}
+		_, err := hook(context.Background(), caller, request)
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "NotFound" {
+			t.Fatalf("err = %v, want NotFound", err)
+		}
+	})
+
+	t.Run("empty repo id is an invalid response", func(t *testing.T) {
+		caller := &repositoryCaller{response: map[string]any{"RequestId": "req-2"}}
+		request := map[string]any{"InstanceId": "cri-1", "RepoNamespaceName": "ns", "RepoName": "repo"}
+		_, err := hook(context.Background(), caller, request)
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "InvalidRepositoryResponse" {
+			t.Fatalf("err = %v, want InvalidRepositoryResponse", err)
+		}
+	})
+}
+
+type pagedCaller struct {
+	pages    []map[string]any
+	errs     []error
+	calls    int
+	requests []map[string]any
+}
+
+func (c *pagedCaller) CallRaw(_ context.Context, _ string, request map[string]any) (map[string]any, error) {
+	index := c.calls
+	c.calls++
+	c.requests = append(c.requests, request)
+	if index < len(c.errs) && c.errs[index] != nil {
+		return nil, c.errs[index]
+	}
+	if index < len(c.pages) {
+		return c.pages[index], nil
+	}
+	return map[string]any{}, nil
+}
+
+func emptyPage(nextToken string) map[string]any {
+	page := map[string]any{"RequestId": "req-list", "Images": []any{}, "Code": "success", "IsSuccess": true}
+	if nextToken != "" {
+		page["NextToken"] = nextToken
+	}
+	return page
+}
+
+func TestEnsureRepositoryEmpty(t *testing.T) {
+	hook, ok := spechooks.BeforeOperationHook("acr", "repository", "ensure_repository_empty")
+	if !ok {
+		t.Fatal("ensure_repository_empty hook is missing")
+	}
+	baseRequest := func() map[string]any {
+		return map[string]any{"InstanceId": "cri-1", "RepoId": "crr-1"}
+	}
+
+	t.Run("force skips the check and is removed", func(t *testing.T) {
+		caller := &pagedCaller{pages: []map[string]any{{"Images": []any{map[string]any{"Tag": "v1"}}}}}
+		request := baseRequest()
+		request["Force"] = true
+		result, err := hook(context.Background(), caller, request)
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if _, ok := result["Force"]; ok {
+			t.Fatalf("Force must be removed: %#v", result)
+		}
+		if result["RepoId"] != "crr-1" || caller.calls != 0 {
+			t.Fatalf("result = %#v calls = %d", result, caller.calls)
+		}
+	})
+
+	t.Run("single empty page allows the delete", func(t *testing.T) {
+		caller := &pagedCaller{pages: []map[string]any{emptyPage("")}}
+		result, err := hook(context.Background(), caller, baseRequest())
+		if err != nil || result["RepoId"] != "crr-1" || caller.calls != 1 {
+			t.Fatalf("result = %#v err = %v calls = %d", result, err, caller.calls)
+		}
+		if caller.requests[0]["MaxResults"] != 100 || caller.requests[0]["RepoId"] != "crr-1" {
+			t.Fatalf("query = %#v", caller.requests[0])
+		}
+	})
+
+	t.Run("all pages empty allows the delete", func(t *testing.T) {
+		caller := &pagedCaller{pages: []map[string]any{emptyPage("t1"), emptyPage("t2"), emptyPage("")}}
+		result, err := hook(context.Background(), caller, baseRequest())
+		if err != nil || result["RepoId"] != "crr-1" || caller.calls != 3 {
+			t.Fatalf("result = %#v err = %v calls = %d", result, err, caller.calls)
+		}
+		if caller.requests[1]["NextToken"] != "t1" || caller.requests[2]["NextToken"] != "t2" {
+			t.Fatalf("token traversal = %#v", caller.requests)
+		}
+	})
+
+	t.Run("image on a later page blocks the delete", func(t *testing.T) {
+		caller := &pagedCaller{pages: []map[string]any{
+			emptyPage("t1"),
+			{"RequestId": "req-2", "Images": []any{map[string]any{"Tag": "v1"}}, "Code": "success", "IsSuccess": true},
+		}}
+		_, err := hook(context.Background(), caller, baseRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "RepositoryNotEmpty" || appErr.Payload().Kind != "client" {
+			t.Fatalf("err = %v, want client RepositoryNotEmpty", err)
+		}
+		if caller.calls != 2 {
+			t.Fatalf("calls = %d", caller.calls)
+		}
+	})
+
+	t.Run("mid-page query failure blocks the delete", func(t *testing.T) {
+		caller := &pagedCaller{
+			pages: []map[string]any{emptyPage("t1")},
+			errs:  []error{nil, ecerrors.Service("CloudAPIError", "boom", false)},
+		}
+		_, err := hook(context.Background(), caller, baseRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
+			t.Fatalf("err = %v, want CloudAPIError", err)
+		}
+		if caller.calls != 2 {
+			t.Fatalf("calls = %d", caller.calls)
+		}
+	})
+
+	t.Run("HTTP200 business code failure blocks the delete", func(t *testing.T) {
+		caller := &pagedCaller{pages: []map[string]any{
+			{"RequestId": "req-1", "Code": "InternalError", "Message": "unknown error", "Images": []any{}},
+		}}
+		_, err := hook(context.Background(), caller, baseRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
+			t.Fatalf("err = %v, want CloudAPIError", err)
+		}
+	})
+
+	t.Run("IsSuccess=false blocks the delete", func(t *testing.T) {
+		caller := &pagedCaller{pages: []map[string]any{
+			{"RequestId": "req-1", "Code": "success", "IsSuccess": false, "Images": []any{}},
+		}}
+		_, err := hook(context.Background(), caller, baseRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
+			t.Fatalf("err = %v, want CloudAPIError", err)
+		}
+	})
+
+	t.Run("missing repo id fails closed", func(t *testing.T) {
+		caller := &pagedCaller{}
+		_, err := hook(context.Background(), caller, map[string]any{"InstanceId": "cri-1"})
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "MissingParameter" || caller.calls != 0 {
+			t.Fatalf("err = %v calls = %d", err, caller.calls)
+		}
+	})
+}

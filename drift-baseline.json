@@ -2143,6 +2143,74 @@
       ]
     },
     {
+      "product": "acr",
+      "resource": "repository",
+      "binding": "create_repository",
+      "api": "CreateRepository",
+      "parameters": [
+        "Detail",
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName",
+        "RepoType",
+        "Summary",
+        "TagImmutability"
+      ],
+      "covered": [
+        "Detail",
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName",
+        "RepoType",
+        "Summary",
+        "TagImmutability"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "repository",
+      "binding": "delete_repository",
+      "api": "DeleteRepository",
+      "parameters": [
+        "InstanceId",
+        "RepoId",
+        "RepoName",
+        "RepoNamespaceName"
+      ],
+      "covered": [
+        "InstanceId",
+        "RepoId",
+        "RepoName",
+        "RepoNamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "repository",
+      "binding": "update_repository",
+      "api": "UpdateRepository",
+      "parameters": [
+        "Detail",
+        "InstanceId",
+        "RepoId",
+        "RepoName",
+        "RepoNamespaceName",
+        "RepoType",
+        "Summary",
+        "TagImmutability"
+      ],
+      "covered": [
+        "Detail",
+        "InstanceId",
+        "RepoId",
+        "RepoName",
+        "RepoNamespaceName",
+        "RepoType",
+        "Summary",
+        "TagImmutability"
+      ]
+    },
+    {
       "product": "agentrun",
       "resource": "sandbox",
       "binding": "create_sandbox",
