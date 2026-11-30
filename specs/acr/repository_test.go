@@ -3,6 +3,7 @@ package acr
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
@@ -163,6 +164,34 @@ func TestEnsureRepositoryEmpty(t *testing.T) {
 		}
 		if caller.requests[1]["NextToken"] != "t1" || caller.requests[2]["NextToken"] != "t2" {
 			t.Fatalf("token traversal = %#v", caller.requests)
+		}
+	})
+
+	t.Run("repeated next token fails closed", func(t *testing.T) {
+		caller := &pagedCaller{pages: []map[string]any{emptyPage("t1"), emptyPage("t1")}}
+		_, err := hook(context.Background(), caller, baseRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "IncompletePagination" || appErr.Payload().Kind != "service" {
+			t.Fatalf("err = %v, want service IncompletePagination", err)
+		}
+		if caller.calls != 2 {
+			t.Fatalf("calls = %d, want 2", caller.calls)
+		}
+	})
+
+	t.Run("distinct tokens beyond the page cap fail closed", func(t *testing.T) {
+		pages := make([]map[string]any, 0, 101)
+		for index := 1; index <= 101; index++ {
+			pages = append(pages, emptyPage(fmt.Sprintf("t%d", index)))
+		}
+		caller := &pagedCaller{pages: pages}
+		_, err := hook(context.Background(), caller, baseRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "IncompletePagination" {
+			t.Fatalf("err = %v, want IncompletePagination", err)
+		}
+		if caller.calls != 100 {
+			t.Fatalf("calls = %d, want 100", caller.calls)
 		}
 	})
 
