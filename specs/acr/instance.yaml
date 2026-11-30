@@ -117,10 +117,9 @@ controls:
       zh-CN: 等待完成前返回
   timeout:
     type: duration
-    default: 300s
     description:
-      en: wait timeout
-      zh-CN: 等待超时时间
+      en: wait timeout; defaults to the operation's waiter timeout (create 600s, delete 300s)
+      zh-CN: 等待超时时间；默认取操作 waiter 的超时（create 600s、delete 300s）
 
 probes:
   list:
