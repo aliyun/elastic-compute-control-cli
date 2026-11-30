@@ -332,9 +332,10 @@ type BindingResponseMatch struct {
 }
 
 type BindingHooks struct {
-	Before     []string      `yaml:"before"`
-	AfterError []string      `yaml:"after_error"`
-	APICalls   []HookAPICall `yaml:"api_calls"`
+	Before         []string      `yaml:"before"`
+	AfterError     []string      `yaml:"after_error"`
+	APICalls       []HookAPICall `yaml:"api_calls"`
+	RecordAPICalls bool          `yaml:"record_api_calls"`
 }
 
 type HookAPICall struct {

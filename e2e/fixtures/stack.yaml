@@ -407,3 +407,35 @@ provision:
     capture:
       lingjun_node_group_cluster: id
     teardown: ecctl lingjun cluster delete {{.lingjun_node_group_cluster}} --timeout 30m
+
+  # ACR image repositories live inside an Enterprise Edition instance. The
+  # instance is a protected lookup prerequisite (acr.instance) declared in the
+  # cn-beijing region profile; the suite never creates or deletes it. The
+  # namespace is a free, run-scoped resource created here and removed after the
+  # repository cases join, so cleanup order is repository then namespace.
+  - id: acr_namespace
+    resource: acr/namespace
+    lifetime: execution
+    requires_prerequisites: [acr.instance]
+    run: >
+      ecctl call cr CreateNamespace
+      --request '{"InstanceId":"{{.prerequisites.acr.instance.instance_id}}","NamespaceName":"{{.resource_prefix}}-ns"}'
+      --region cn-beijing --output=json
+    teardown: >
+      ecctl call cr DeleteNamespace
+      --request '{"InstanceId":"{{.prerequisites.acr.instance.instance_id}}","NamespaceName":"{{.resource_prefix}}-ns"}'
+      --region cn-beijing --output=json
+
+  - id: acr_namespace_info
+    resource: acr/namespace
+    mode: lookup
+    lifetime: execution
+    needs: [acr_namespace]
+    requires_prerequisites: [acr.instance]
+    run: >
+      ecctl call cr GetNamespace
+      --request '{"InstanceId":"{{.prerequisites.acr.instance.instance_id}}","NamespaceName":"{{.resource_prefix}}-ns"}'
+      --region cn-beijing --output=json
+    at: $.response
+    capture:
+      acr_namespace: NamespaceName

@@ -45,12 +45,13 @@ Manage Container Service for Kubernetes (ACK) clusters across their full lifecyc
 
 Manage Container Registry enterprise edition resources
 
-**2 resources**
+**3 resources**
 
 | Resource | Description |
 |---|---|
 | [instance](./resources/acr/instance.md) | Query Container Registry enterprise edition instances |
 | [namespace](./resources/acr/namespace.md) | Manage Container Registry enterprise edition namespaces |
+| [repository](./resources/acr/repository.md) | Manage image repositories in an ACR Enterprise Edition instance |
 
 ## [AGENTRUN](../category/agentrun)
 

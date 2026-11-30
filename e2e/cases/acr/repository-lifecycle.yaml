@@ -1,0 +1,184 @@
+# ACR image repository lifecycle inside a protected Enterprise Edition instance.
+# The instance (acr.instance) is a lookup prerequisite declared in the cn-beijing
+# region profile and is never created or deleted by the suite. The run-scoped
+# namespace is fixture-owned (acr_namespace_info); cleanup order is repository
+# then namespace. Without --force, delete first confirms across every ListRepoTag
+# page that the repository holds no images (fail-closed); --force skips that check
+# and acknowledges cascade deletion of all images. The non-empty delete protection
+# step is gated on the pending acr.repository_image fixture and stays offline until
+# that fixture is prepared under separate authorization.
+resource: acr/repository
+execution: dag
+needs: [acr_namespace_info]
+requires_prerequisites: [acr.instance]
+serial: true
+
+steps:
+  - name: create
+    run: >
+      ecctl acr repository create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.stack.acr_namespace}}
+      --name {{.resource_prefix}}-repo-a
+      --repo-type PRIVATE
+      --summary "ecctl E2E {{.run_id}}"
+      --tag-immutability=true
+    at: $.repository
+    expect:
+      id: { type: string, prefix: "crr-" }
+      name: { eq: "{{.resource_prefix}}-repo-a" }
+      namespace: { eq: "{{.stack.acr_namespace}}" }
+      instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
+      repo_type: { eq: PRIVATE }
+      summary: { eq: "ecctl E2E {{.run_id}}" }
+      tag_immutability: { eq: true }
+    capture:
+      repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.repo_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - name: get by id
+    depends_on: [create]
+    run: >
+      ecctl acr repository get {{.repo_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.repository
+    expect:
+      id: { eq: "{{.repo_id}}" }
+      name: { eq: "{{.resource_prefix}}-repo-a" }
+      namespace: { eq: "{{.stack.acr_namespace}}" }
+      repo_type: { eq: PRIVATE }
+      tag_immutability: { eq: true }
+
+  - name: get by name pair
+    depends_on: [create]
+    run: >
+      ecctl acr repository get
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.stack.acr_namespace}}
+      --name {{.resource_prefix}}-repo-a
+    at: $.repository
+    expect:
+      id: { eq: "{{.repo_id}}" }
+
+  - name: list
+    depends_on: [create]
+    run: >
+      ecctl acr repository list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --filter repo-namespace={{.stack.acr_namespace}}
+      --limit 100
+    assert:
+      - len($.repositories[?(@.id == "{{.repo_id}}")]) == 1
+
+  - name: update
+    depends_on: [create]
+    run: >
+      ecctl acr repository update {{.repo_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repo-type PUBLIC
+      --summary "ecctl E2E updated {{.run_id}}"
+      --tag-immutability=false
+    at: $.repository
+    expect:
+      id: { eq: "{{.repo_id}}" }
+      repo_type: { eq: PUBLIC }
+      summary: { eq: "ecctl E2E updated {{.run_id}}" }
+      tag_immutability: { eq: false }
+
+  - name: delete empty without force
+    depends_on: [get by id, get by name pair, list, update]
+    run: >
+      ecctl acr repository delete {{.repo_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - len($.actions[?(@.action_name == "ListRepoTag")]) >= 1
+      - len($.actions[?(@.action_name == "DeleteRepository")]) >= 1
+
+  - name: deleted repository is absent
+    depends_on: [delete empty without force]
+    run: >
+      ecctl acr repository get {{.repo_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # Non-empty delete protection. The dedicated acr.repository_image fixture is a
+  # pending prerequisite (not yet prepared); these steps stay offline until it is
+  # configured. The guard refuses to run the block assertion against an empty
+  # fixture so a regression can never silently delete it.
+  - name: fixture has images
+    requires_prerequisites: [acr.repository_image]
+    run: >
+      ecctl call cr ListRepoTag
+      --request '{"InstanceId":"{{.prerequisites.acr.repository_image.instance_id}}","RepoId":"{{.prerequisites.acr.repository_image.repo_id}}","MaxResults":100}'
+      --region cn-beijing --output=json
+    assert:
+      - $.response.TotalCount >= 1
+
+  - name: delete non-empty is blocked
+    depends_on: [fixture has images]
+    requires_prerequisites: [acr.repository_image]
+    run: >
+      ecctl acr repository delete {{.prerequisites.acr.repository_image.repo_id}}
+      --instance {{.prerequisites.acr.repository_image.instance_id}}
+    exit: 1
+    expect:
+      $.error.code: { eq: RepositoryNotEmpty }
+
+  - name: non-empty fixture still exists
+    depends_on: [delete non-empty is blocked]
+    requires_prerequisites: [acr.repository_image]
+    run: >
+      ecctl acr repository get {{.prerequisites.acr.repository_image.repo_id}}
+      --instance {{.prerequisites.acr.repository_image.instance_id}}
+    at: $.repository
+    expect:
+      id: { eq: "{{.prerequisites.acr.repository_image.repo_id}}" }
+
+  # --force skips the empty check; the name pair still resolves RepoId first.
+  - name: create force target
+    depends_on: [create]
+    run: >
+      ecctl acr repository create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.stack.acr_namespace}}
+      --name {{.resource_prefix}}-repo-b
+      --repo-type PRIVATE
+      --summary "ecctl E2E force {{.run_id}}"
+    at: $.repository
+    expect:
+      id: { type: string, prefix: "crr-" }
+      name: { eq: "{{.resource_prefix}}-repo-b" }
+    capture:
+      repo_b_id: id
+    teardown: >
+      ecctl acr repository delete {{.repo_b_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - name: delete by name pair with force
+    depends_on: [create force target]
+    run: >
+      ecctl acr repository delete
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.stack.acr_namespace}}
+      --name {{.resource_prefix}}-repo-b
+      --force
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - len($.actions[?(@.action_name == "GetRepository")]) >= 1
+      - len($.actions[?(@.action_name == "ListRepoTag")]) == 0
+
+  - name: force-deleted repository is absent
+    depends_on: [delete by name pair with force]
+    run: >
+      ecctl acr repository get {{.repo_b_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }

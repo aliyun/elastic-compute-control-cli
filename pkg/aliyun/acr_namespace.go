@@ -1,7 +1,6 @@
 package aliyun
 
 import (
-	"fmt"
 	"strings"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
@@ -16,10 +15,10 @@ func acrNamespaceAbsenceCode(code string) bool {
 }
 
 func (c *OpenAPICaller) acrNamespaceResponseError(req *openAPIRequest, response map[string]any) error {
-	code, message, requestID := openAPIBusinessFields(response)
+	code, message, requestID, failed := openAPIBusinessFields(response)
 	switch req.ApiName {
 	case "GetNamespace", "UpdateNamespace", "DeleteNamespace":
-		if acrNamespaceAbsenceCode(code) {
+		if failed && acrNamespaceAbsenceCode(code) {
 			return ecerrors.NotFound("NotFound", cloudNotFoundMessage(nil, code),
 				ecerrors.WithRequestID(requestID),
 				ecerrors.WithRawCause(code, message),
@@ -27,14 +26,4 @@ func (c *OpenAPICaller) acrNamespaceResponseError(req *openAPIRequest, response 
 		}
 	}
 	return openAPIBusinessError(response)
-}
-
-func openAPIBusinessFields(response map[string]any) (string, string, string) {
-	code := strings.TrimSpace(fmt.Sprint(response["Code"]))
-	message := strings.TrimSpace(fmt.Sprint(response["Message"]))
-	if message == "" || message == "<nil>" {
-		message = "Alibaba Cloud API returned an unsuccessful business response"
-	}
-	requestID := strings.TrimSpace(fmt.Sprint(response["RequestId"]))
-	return code, message, requestID
 }

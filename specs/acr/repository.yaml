@@ -1,0 +1,408 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: repository
+kind: regional
+aliases: [repo]
+display_name:
+  en: repository
+  zh-CN: 镜像仓库
+description:
+  en: Manage image repositories in an ACR Enterprise Edition instance
+  zh-CN: 管理 ACR 企业版实例内的镜像仓库
+examples:
+  - ecctl acr repository list --instance <cri-id>
+  - ecctl acr repository get <crr-id> --instance <cri-id>
+  - ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
+  - ecctl acr repository update <crr-id> --instance <cri-id> --repo-type PUBLIC --summary <text>
+
+identity:
+  field: id
+  prefix: crr-
+  output_root:
+    one: repository
+    many: repositories
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: repository ID (RepoId)
+        zh-CN: 镜像仓库 ID（RepoId）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    namespace:
+      type: string
+      description:
+        en: repository namespace name (RepoNamespaceName)
+        zh-CN: 仓库命名空间名称（RepoNamespaceName）
+    name:
+      type: string
+      description:
+        en: repository name (RepoName)
+        zh-CN: 仓库名称（RepoName）
+    repo_type:
+      type: string
+      description:
+        en: repository visibility
+        zh-CN: 仓库可见性
+      enum: [PUBLIC, PRIVATE]
+    summary:
+      type: string
+      description:
+        en: repository summary
+        zh-CN: 仓库摘要
+    detail:
+      type: string
+      description:
+        en: repository detail description
+        zh-CN: 仓库详细描述
+    tag_immutability:
+      type: boolean
+      description:
+        en: whether image tags other than latest are immutable
+        zh-CN: 除 latest 外的镜像版本是否不可覆盖
+    repo_status:
+      type: string
+      description:
+        en: repository status filter
+        zh-CN: 仓库状态过滤
+      enum: [NORMAL, DELETING, DELETED, ALL]
+
+controls:
+  filter:
+    type: key_value
+    repeatable: true
+    description:
+      en: filter expression key=value
+      zh-CN: 过滤表达式 key=value
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum repositories to return
+      zh-CN: 最多返回仓库数量
+  next_token:
+    type: string
+    description:
+      en: token for the next result page
+      zh-CN: 下一页查询 Token
+  force:
+    type: boolean
+    default: false
+    description:
+      en: skip the empty-repository check and confirm that deleting the repository also deletes all its images
+      zh-CN: 跳过空仓库检查，并确认删除仓库会一并删除其下所有镜像
+  api_param:
+    type: key_value
+    repeatable: true
+    description:
+      en: additional request parameter key=value
+      zh-CN: 额外请求参数 key=value
+
+probes:
+  detail:
+    api: GetRepository
+    request:
+      InstanceId: $.instance
+      RepoId: $.id
+      RepoNamespaceName: $.namespace
+      RepoName: $.name
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.RepoId
+      state: $.RepoStatus
+      fields:
+        id: $.RepoId
+        name: $.RepoName
+        namespace: $.RepoNamespaceName
+        instance: $.InstanceId
+        repo_type: $.RepoType
+        repo_status: $.RepoStatus
+        summary: $.Summary
+        detail: $.Detail
+        tag_immutability: $.TagImmutability
+        repo_build_type: $.RepoBuildType
+        resource_group: $.ResourceGroupId
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  list:
+    api: ListRepository
+    request:
+      InstanceId: $.instance
+      RepoStatus: $.repo_status
+      RepoName: $.name
+      RepoNamespaceName: $.namespace
+      MaxResults: $.limit
+      NextToken: $.next_token
+    response:
+      items: $.Repositories
+      total: $.TotalCount
+      next_token: $.NextToken
+      request_id: $.RequestId
+      id: $.RepoId
+      state: $.RepoStatus
+      fields:
+        id: $.RepoId
+        name: $.RepoName
+        namespace: $.RepoNamespaceName
+        instance: $.InstanceId
+        repo_type: $.RepoType
+        repo_status: $.RepoStatus
+        summary: $.Summary
+        tag_immutability: $.TagImmutability
+        repo_build_type: $.RepoBuildType
+        resource_group: $.ResourceGroupId
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+
+bindings:
+  create_repository:
+    api: CreateRepository
+    request:
+      InstanceId: $.instance
+      RepoName: $.name
+      RepoNamespaceName: $.namespace
+      RepoType: $.repo_type
+      Summary: $.summary
+      Detail: $.detail
+      TagImmutability: $.tag_immutability
+      ApiParam:
+        raw: $.api_param
+    require_all:
+      - request: InstanceId
+      - request: RepoName
+      - request: RepoNamespaceName
+      - request: RepoType
+      - request: Summary
+    id_from: $.RepoId
+    request_id_from: $.RequestId
+  update_repository:
+    api: UpdateRepository
+    hooks:
+      before: [resolve_repo_id]
+      api_calls:
+        - hook: resolve_repo_id
+          api: GetRepository
+          phase: preflight
+          condition: input.id == "" && input.namespace != "" && input.name != ""
+          purpose:
+            en: Resolve the namespace and name pair to a RepoId before updating the repository.
+            zh-CN: 更新仓库前，将命名空间与名称对解析为 RepoId。
+    request:
+      InstanceId: $.instance
+      RepoId: $.id
+      RepoNamespaceName: $.namespace
+      RepoName: $.name
+      RepoType: $.repo_type
+      Summary: $.summary
+      Detail: $.detail
+      TagImmutability: $.tag_immutability
+      ApiParam:
+        raw: $.api_param
+    require_all:
+      - request: InstanceId
+      - request: RepoType
+      - request: Summary
+    request_id_from: $.RequestId
+  delete_repository:
+    api: DeleteRepository
+    hooks:
+      before: [resolve_repo_id, ensure_repository_empty]
+      record_api_calls: true
+      api_calls:
+        - hook: resolve_repo_id
+          api: GetRepository
+          phase: preflight
+          condition: input.id == "" && input.namespace != "" && input.name != ""
+          purpose:
+            en: Resolve the namespace and name pair to a RepoId before deleting the repository.
+            zh-CN: 删除仓库前，将命名空间与名称对解析为 RepoId。
+        - hook: ensure_repository_empty
+          api: ListRepoTag
+          phase: preflight
+          condition: input.force != true
+          purpose:
+            en: Confirm the repository holds no images across all pages before deleting it without --force.
+            zh-CN: 未加 --force 删除前，逐页确认仓库内没有镜像。
+    request:
+      InstanceId: $.instance
+      RepoId: $.id
+      RepoNamespaceName: $.namespace
+      RepoName: $.name
+      Force: $.force
+      ApiParam:
+        raw: $.api_param
+    require_all:
+      - request: InstanceId
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    description:
+      en: Create repository
+      zh-CN: 创建镜像仓库
+    examples:
+      - ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
+      - ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text> --tag-immutability true
+    input:
+      fields:
+        - instance:
+            required: true
+        - namespace:
+            required: true
+        - name:
+            required: true
+        - repo_type:
+            required: true
+        - summary:
+            required: true
+        - detail
+        - tag_immutability
+      controls:
+        - api_param
+    workflow:
+      - binding: create_repository
+      - probe: detail
+        ids:
+          - $context.id
+        as: final
+  update:
+    description:
+      en: Update repository
+      zh-CN: 更新镜像仓库
+    examples:
+      - ecctl acr repository update <crr-id> --instance <cri-id> --repo-type PUBLIC --summary <text>
+      - ecctl acr repository update --instance <cri-id> --namespace <ns> --name <repo> --repo-type PUBLIC --summary <text>
+    require_any:
+      - raw: $.id
+      - raw: $.namespace
+    require_when:
+      - when_any: [namespace]
+        require_any: [name]
+      - when_any: [name]
+        require_any: [namespace]
+    conflicts:
+      - any: [id]
+        with_any: [namespace, name]
+    input:
+      fields:
+        - id:
+            positional: true
+        - instance:
+            required: true
+        - namespace
+        - name
+        - repo_type:
+            required: true
+        - summary:
+            required: true
+        - detail
+        - tag_immutability
+      controls:
+        - api_param
+    workflow:
+      - binding: update_repository
+      - probe: detail
+        ids:
+          - $input.id
+        as: final
+  delete:
+    description:
+      en: Delete repository
+      zh-CN: 删除镜像仓库
+    examples:
+      - ecctl acr repository delete <crr-id> --instance <cri-id>
+      - ecctl acr repository delete --instance <cri-id> --namespace <ns> --name <repo>
+      - ecctl acr repository delete <crr-id> --instance <cri-id> --force
+    require_any:
+      - raw: $.id
+      - raw: $.namespace
+    require_when:
+      - when_any: [namespace]
+        require_any: [name]
+      - when_any: [name]
+        require_any: [namespace]
+    conflicts:
+      - any: [id]
+        with_any: [namespace, name]
+    input:
+      fields:
+        - id:
+            positional: true
+        - instance:
+            required: true
+        - namespace
+        - name
+      controls:
+        - force
+        - api_param
+    workflow:
+      - binding: delete_repository
+      - emit:
+          fields:
+            id: $input.id
+          deleted: true
+  get:
+    aliases: [show, describe]
+    description:
+      en: Get repository
+      zh-CN: 获取镜像仓库
+    examples:
+      - ecctl acr repository get <crr-id> --instance <cri-id>
+      - ecctl acr repository get --instance <cri-id> --namespace <ns> --name <repo>
+    require_any:
+      - raw: $.id
+      - raw: $.namespace
+    require_when:
+      - when_any: [namespace]
+        require_any: [name]
+      - when_any: [name]
+        require_any: [namespace]
+    conflicts:
+      - any: [id]
+        with_any: [namespace, name]
+    input:
+      fields:
+        - id:
+            positional: true
+        - instance:
+            required: true
+        - namespace
+        - name
+    workflow:
+      - probe: detail
+        ids:
+          - $input.id
+        not_found: error
+  list:
+    description:
+      en: List repositories
+      zh-CN: 列出镜像仓库
+    examples:
+      - ecctl acr repository list --instance <cri-id>
+      - ecctl acr repository list --instance <cri-id> --filter repo-namespace=<ns>
+    input:
+      fields:
+        - instance:
+            required: true
+      controls:
+        - filter
+        - limit
+        - next_token
+    filters:
+      repo-status:
+        target: repo_status
+      repo-name:
+        target: name
+      repo-namespace:
+        target: namespace
+    workflow:
+      - probe: list
+        many: true

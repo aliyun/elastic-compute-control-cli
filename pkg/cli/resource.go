@@ -434,6 +434,10 @@ func publicCLIResourceIdentifier(product string, requested string) bool {
 		case "np":
 			return publicCLIResource(product, "nodepool")
 		}
+	case "acr":
+		if requested == "repo" {
+			return publicCLIResource(product, "repository")
+		}
 	case "lingjun":
 		if requested == "ng" {
 			return publicCLIResource(product, "node-group")

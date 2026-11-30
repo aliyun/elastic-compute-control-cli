@@ -765,24 +765,32 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 }
 
 func openAPIBusinessError(response map[string]any) error {
-	rawCode, ok := response["Code"]
-	if !ok {
+	code, message, requestID, failed := openAPIBusinessFields(response)
+	if !failed {
 		return nil
 	}
-	code := strings.TrimSpace(fmt.Sprint(rawCode))
-	switch strings.ToLower(code) {
-	case "", "0", "200", "ok", "success", "successful":
-		return nil
-	}
-	message := strings.TrimSpace(fmt.Sprint(response["Message"]))
-	if message == "" || message == "<nil>" {
-		message = "Alibaba Cloud API returned an unsuccessful business response"
-	}
-	requestID := strings.TrimSpace(fmt.Sprint(response["RequestId"]))
 	return ecerrors.Service("CloudAPIError", message, false,
 		ecerrors.WithRequestID(requestID),
 		ecerrors.WithRawCause(code, message),
 	)
+}
+
+func openAPIBusinessFields(response map[string]any) (code, message, requestID string, failed bool) {
+	rawCode, ok := response["Code"]
+	if !ok {
+		return "", "", "", false
+	}
+	code = strings.TrimSpace(fmt.Sprint(rawCode))
+	switch strings.ToLower(code) {
+	case "", "0", "200", "ok", "success", "successful":
+		return code, "", "", false
+	}
+	message = strings.TrimSpace(fmt.Sprint(response["Message"]))
+	if message == "" || message == "<nil>" {
+		message = "Alibaba Cloud API returned an unsuccessful business response"
+	}
+	requestID = strings.TrimSpace(fmt.Sprint(response["RequestId"]))
+	return code, message, requestID, true
 }
 
 // executeOpenAPIRequest calls OpenAPI, retrying with exponential backoff and

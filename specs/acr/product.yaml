@@ -4,9 +4,12 @@ priority: 8
 resources:
   - instance
   - namespace
+  - repository
 description:
   en: Manage Container Registry enterprise edition resources
   zh-CN: 管理容器镜像服务企业版资源
 examples:
   - ecctl acr instance list
   - ecctl acr instance get <cri-id>
+  - ecctl acr repository list --instance <cri-id>
+  - ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>

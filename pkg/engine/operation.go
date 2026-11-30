@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"strings"
 
@@ -378,10 +379,23 @@ func (e *Executor) runSingleBinding(ctx context.Context, req Request, step spec.
 		}
 	}
 	beforeHookRequest := cloneMap(request)
-	request, err = e.applyBeforeBindingHooks(ctx, binding, request)
+	var hookActions []ecerrors.Action
+	request, hookActions, err = e.applyBeforeBindingHooks(ctx, binding, request)
 	if err != nil {
+		if binding.Hooks.RecordAPICalls {
+			actions := append(append([]ecerrors.Action(nil), result.Actions...), hookActions...)
+			var appErr *ecerrors.AppError
+			if stderrors.As(err, &appErr) {
+				actions = append(actions, appErr.Actions()...)
+			}
+			if len(actions) == 0 {
+				actions = actionsFromError(err, transition.Call)
+			}
+			return nil, ecerrors.WithActions(err, actions)
+		}
 		return nil, err
 	}
+	result.Actions = append(result.Actions, hookActions...)
 	response, err := e.callTransition(ctx, transition, request, execCtx)
 	if err != nil {
 		if e.spec.Product == "sandbox" && e.spec.Resource == "volume" && req.Action == "create" && transition.Call == "CreateVolume" {
@@ -702,19 +716,24 @@ func recordCapture(result *Result, execCtx ExecutionContext, name string, captur
 	execCtx.Captures[name] = capture
 }
 
-func (e *Executor) applyBeforeBindingHooks(ctx context.Context, binding spec.Binding, request map[string]any) (map[string]any, error) {
+func (e *Executor) applyBeforeBindingHooks(ctx context.Context, binding spec.Binding, request map[string]any) (map[string]any, []ecerrors.Action, error) {
+	var actions []ecerrors.Action
+	var collector *[]ecerrors.Action
+	if binding.Hooks.RecordAPICalls {
+		collector = &actions
+	}
 	for _, name := range binding.Hooks.Before {
 		hook, ok := spechooks.BeforeOperationHook(e.spec.Product, e.spec.Resource, name)
 		if !ok {
-			return nil, ecerrors.Client("UnknownHook", fmt.Sprintf("before hook %q is not registered", name))
+			return nil, actions, ecerrors.Client("UnknownHook", fmt.Sprintf("before hook %q is not registered", name))
 		}
-		resolved, err := hook(ctx, operationHookCaller{caller: e.caller}, request)
+		resolved, err := hook(ctx, operationHookCaller{caller: e.caller, actions: collector}, request)
 		if err != nil {
-			return nil, err
+			return nil, actions, err
 		}
 		request = resolved
 	}
-	return request, nil
+	return request, actions, nil
 }
 
 func (e *Executor) applyAfterErrorBindingHooks(ctx context.Context, binding spec.Binding, request map[string]any, err error) error {
@@ -739,16 +758,28 @@ func afterErrorHookRequest(before, resolved map[string]any) map[string]any {
 }
 
 type operationHookCaller struct {
-	caller Caller
+	caller  Caller
+	actions *[]ecerrors.Action
 }
 
 func (c operationHookCaller) CallRaw(ctx context.Context, operation string, request map[string]any) (map[string]any, error) {
+	var response map[string]any
+	var err error
 	if raw, ok := c.caller.(interface {
 		CallRaw(context.Context, string, map[string]any) (map[string]any, error)
 	}); ok {
-		return raw.CallRaw(ctx, operation, request)
+		response, err = raw.CallRaw(ctx, operation, request)
+	} else {
+		response, err = c.caller.Call(ctx, operation, request)
 	}
-	return c.caller.Call(ctx, operation, request)
+	if err == nil && c.actions != nil {
+		requestID := ExtractString(response, "RequestId")
+		if requestID == "" {
+			requestID = ExtractString(response, "requestId")
+		}
+		recordAction(c.actions, ecerrors.Action{RequestID: requestID, ActionName: operation})
+	}
+	return response, err
 }
 
 func requireAnyBindingInput(binding spec.Binding, request map[string]any, execCtx ExecutionContext) error {

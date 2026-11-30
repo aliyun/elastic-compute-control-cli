@@ -107,6 +107,8 @@ func buildLocalizer(tag string, specs map[string]map[string]string) *Localizer {
 		&i18n.Message{ID: "VolumeNotFound", Other: "volume not found"},
 		&i18n.Message{ID: "ApiKeyNotFound", Other: "API key not found"},
 		&i18n.Message{ID: "InvalidApiKeyResponse", Other: "the FC API Key API returned an invalid response"},
+		&i18n.Message{ID: "InvalidRepositoryResponse", Other: "the ACR Repository API returned an invalid response"},
+		&i18n.Message{ID: "RepositoryNotEmpty", Other: "repository {{.RepoId}} still contains images; delete them first or rerun with --force to confirm cascade deletion"},
 		&i18n.Message{ID: "VolumeInitialWaitFailed", Other: "volume reached failure state {{.State}}"},
 		&i18n.Message{ID: "TeamReadOnly", Other: "the team is read-only and cannot be changed or deleted"},
 		&i18n.Message{ID: "TeamRenameNotAllowed", Other: "the team name cannot be changed"},
@@ -424,6 +426,8 @@ func buildLocalizer(tag string, specs map[string]map[string]string) *Localizer {
 		&i18n.Message{ID: "VolumeNotFound", Other: "未找到存储卷"},
 		&i18n.Message{ID: "ApiKeyNotFound", Other: "未找到访问密钥"},
 		&i18n.Message{ID: "InvalidApiKeyResponse", Other: "FC 访问密钥 API 返回了无效响应"},
+		&i18n.Message{ID: "InvalidRepositoryResponse", Other: "ACR 镜像仓库 API 返回了无效响应"},
+		&i18n.Message{ID: "RepositoryNotEmpty", Other: "仓库 {{.RepoId}} 仍包含镜像；请先删除镜像，或重新运行并加上 --force 以确认级联删除"},
 		&i18n.Message{ID: "VolumeInitialWaitFailed", Other: "存储卷进入失败状态 {{.State}}"},
 		&i18n.Message{ID: "TeamReadOnly", Other: "该团队为只读，不能修改或删除"},
 		&i18n.Message{ID: "TeamRenameNotAllowed", Other: "该团队不允许修改名称"},
@@ -864,6 +868,10 @@ func (l *Localizer) ErrorPayload(payload ecerrors.ErrorPayload, hasActions bool)
 	}
 	if payload.Code == "WaitFailed" && payload.CurrentState != "" && payload.Message == NewLocalizer("en").MessageData("VolumeInitialWaitFailed", map[string]any{"State": payload.CurrentState}) {
 		payload.Message = l.MessageData("VolumeInitialWaitFailed", map[string]any{"State": payload.CurrentState})
+		return payload
+	}
+	if payload.Code == "RepositoryNotEmpty" && payload.Field != "" {
+		payload.Message = l.MessageData("RepositoryNotEmpty", map[string]any{"RepoId": payload.Field})
 		return payload
 	}
 	// API-shaped input errors carry a catalog message ID and a separate path.
