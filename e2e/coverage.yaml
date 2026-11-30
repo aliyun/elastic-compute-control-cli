@@ -7,8 +7,8 @@ summary:
   resources: 68
   operations: 320
   missing_cases: 0
-  passed: 296
-  not_passed: 24
+  passed: 301
+  not_passed: 19
 resources:
   ack:
     ack:
@@ -509,35 +509,35 @@ resources:
     namespace:
       operations:
         create:
-          status: offline
+          status: live-pass
           case: cases/acr/namespace-lifecycle.yaml
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
-          time: "2026-11-30T10:42:52.867115144+08:00"
-          reason: not-run
+          time: "2026-11-30T11:08:39+08:00"
+          reason: live-verified
         delete:
-          status: offline
+          status: live-pass
           case: cases/acr/namespace-lifecycle.yaml
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
-          time: "2026-11-30T10:42:52.867115144+08:00"
-          reason: not-run
+          time: "2026-11-30T11:08:39+08:00"
+          reason: live-verified
         get:
-          status: offline
+          status: live-pass
           case: cases/acr/namespace-lifecycle.yaml
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
-          time: "2026-11-30T10:42:52.867115144+08:00"
-          reason: not-run
+          time: "2026-11-30T11:08:39+08:00"
+          reason: live-verified
         list:
-          status: offline
+          status: live-pass
           case: cases/acr/namespace-lifecycle.yaml
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
-          time: "2026-11-30T10:42:52.867115144+08:00"
-          reason: not-run
+          time: "2026-11-30T11:08:39+08:00"
+          reason: live-verified
         update:
-          status: offline
+          status: live-pass
           case: cases/acr/namespace-lifecycle.yaml
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
-          time: "2026-11-30T10:42:52.867115144+08:00"
-          reason: not-run
+          time: "2026-11-30T11:08:39+08:00"
+          reason: live-verified
   agentrun:
     sandbox:
       operations:
