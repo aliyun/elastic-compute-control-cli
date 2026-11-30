@@ -744,6 +744,9 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 					}
 				}
 			}
+			if c.scrubsTemplate() && !c.isFCTemplate() {
+				err = c.scrubRoutedResponseError(err)
+			}
 			return nil, err
 		}
 	}

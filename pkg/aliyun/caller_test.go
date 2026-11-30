@@ -2854,4 +2854,42 @@ func TestOpenAPICallerCallerForProductPreservesTemplateScrubbing(t *testing.T) {
 			t.Fatalf("ordinary ACR->BSS route must not gain template scrub state: %#v", bss)
 		}
 	})
+	t.Run("cross_product_business_error_scrub", func(t *testing.T) {
+		fake := &fakeOpenAPIExecutor{response: `{"Code":"InvalidParameter","Message":"registry login failed for ` + secret + ` please retry","RequestId":"` + secret + `"}`}
+		caller := newTemplateCaller(fake)
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		_, err = routed.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err == nil {
+			t.Fatalf("routed caller must surface the business error")
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("routed business error text must not retain template secret: %v", err)
+		}
+		action := ecerrors.ActionFromError("CreateInstance", err)
+		if strings.Contains(action.Message, secret) || strings.Contains(action.RequestID, secret) || strings.Contains(action.Code, secret) {
+			t.Fatalf("routed business error action must not retain template secret: %#v", action)
+		}
+	})
+	t.Run("cross_product_lowercase_code_scrub", func(t *testing.T) {
+		fake := &fakeOpenAPIExecutor{response: `{"code":"` + secret + `","requestId":"req-1"}`}
+		caller := newTemplateCaller(fake)
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		resp, err := routed.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err != nil {
+			t.Fatalf("CallRaw: %v", err)
+		}
+		if resp["code"] != "[REDACTED]" {
+			t.Fatalf("routed caller must not restore a remembered secret into lowercase code: %#v", resp["code"])
+		}
+	})
 }
