@@ -6315,9 +6315,11 @@
         "NewNodeGroupName",
         "NodeGroupId",
         "RamRoleName",
+        "SystemDisk.Category",
         "SystemDisk.Encrypted",
         "SystemDisk.KMSKeyId",
         "SystemDisk.PerformanceLevel",
+        "SystemDisk.Size",
         "UserData"
       ],
       "covered": [
@@ -6712,7 +6714,9 @@
       "binding": "create_group",
       "api": "CreateResourceGroup",
       "parameters": [
+        "ClientToken",
         "DisplayName",
+        "DryRun",
         "Name",
         "Tag.Key",
         "Tag.Value"
@@ -6729,6 +6733,8 @@
       "binding": "delete_group",
       "api": "DeleteResourceGroup",
       "parameters": [
+        "ClientToken",
+        "DryRun",
         "ResourceGroupId"
       ],
       "covered": [
@@ -7557,6 +7563,7 @@
       "api": "ModifyVSwitchAttribute",
       "parameters": [
         "Description",
+        "EnableDns64",
         "EnableIPv6",
         "Ipv6CidrBlock",
         "Ipv6CidrMask",
