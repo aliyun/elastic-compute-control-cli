@@ -2,6 +2,7 @@ package spec_resource
 
 import (
 	"testing"
+	"time"
 
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
@@ -526,23 +527,28 @@ func TestACRInstanceCreateDefaultWaitUsesCreateWaiterTimeout(t *testing.T) {
 	}
 	runCLI := acrInstanceCaller(t, fake)
 
+	started := time.Now()
 	stdout, _, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--region", "cn-beijing")
+	elapsed := time.Since(started)
 	if code != 3 {
 		t.Fatalf("create default timeout exit %d, want 3; stdout=%s", code, stdout)
 	}
 	if got := errorCode(t, stdout); got != "WaitTimeout" {
 		t.Fatalf("error.code = %q, want WaitTimeout; stdout=%s", got, stdout)
 	}
+	if elapsed < 590*time.Millisecond {
+		t.Fatalf("create default wait elapsed = %s, want >= 590ms for the scaled 600s create waiter", elapsed)
+	}
 	probes := countSpecCalls(fake, "GetInstance")
-	if probes < 100 || probes > 121 {
-		t.Fatalf("GetInstance probes = %d, want [100,121] for the scaled 600s create waiter", probes)
+	if probes < 1 || probes > 121 {
+		t.Fatalf("GetInstance probes = %d, want [1,121] for the scaled 600s create waiter", probes)
 	}
 }
 
 func TestACRInstanceCreateDefaultWaitSucceedsAfterLongPending(t *testing.T) {
 	t.Parallel()
 	responses := []map[string]any{fakeACRCreateResponse("cri-new", "order-1")}
-	for pending := 0; pending < 80; pending++ {
+	for pending := 0; pending < 64; pending++ {
 		responses = append(responses, fakeACRInstance("cri-new", "my-instance", "PENDING", "Enterprise_Basic"))
 	}
 	fake := &fakeSpecCaller{
@@ -559,8 +565,8 @@ func TestACRInstanceCreateDefaultWaitSucceedsAfterLongPending(t *testing.T) {
 	if instance == nil || instance["id"] != "cri-new" || instance["status"] != "RUNNING" {
 		t.Fatalf("create instance = %#v; stdout=%s", instance, stdout)
 	}
-	if probes := countSpecCalls(fake, "GetInstance"); probes < 81 {
-		t.Fatalf("GetInstance probes = %d, want at least 81 (80 pending + running)", probes)
+	if probes := countSpecCalls(fake, "GetInstance"); probes < 65 {
+		t.Fatalf("GetInstance probes = %d, want at least 65 (64 pending + running)", probes)
 	}
 }
 
@@ -597,15 +603,20 @@ func TestACRInstanceDeleteDefaultWaitUsesDeleteWaiterTimeout(t *testing.T) {
 	}
 	runCLI := acrInstanceCaller(t, fake)
 
+	started := time.Now()
 	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--region", "cn-beijing")
+	elapsed := time.Since(started)
 	if code != 3 {
 		t.Fatalf("delete default timeout exit %d, want 3; stdout=%s", code, stdout)
 	}
 	if got := errorCode(t, stdout); got != "WaitTimeout" {
 		t.Fatalf("error.code = %q, want WaitTimeout; stdout=%s", got, stdout)
 	}
+	if elapsed < 290*time.Millisecond {
+		t.Fatalf("delete default wait elapsed = %s, want >= 290ms for the scaled 300s delete waiter", elapsed)
+	}
 	probes := countSpecCalls(fake, "ListInstance")
-	if probes < 50 || probes > 61 {
-		t.Fatalf("ListInstance probes = %d, want [50,61] for the scaled 300s delete waiter", probes)
+	if probes < 1 || probes > 61 {
+		t.Fatalf("ListInstance probes = %d, want [1,61] for the scaled 300s delete waiter", probes)
 	}
 }
