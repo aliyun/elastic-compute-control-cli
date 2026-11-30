@@ -167,6 +167,10 @@ API calls in default tests.
 - Before a live run, run `make -C e2e lint`.
 - Offline review validates the entire matching capability surface without
   `--fail-on-not-live` and rejects invalid registry entries.
+- Maintainer-approved resource-level E2E exclusions are recorded in the
+  `exclusions` list of `e2e/coverage.yaml` (with reason and approval source).
+  An excluded resource has no registry operation entries and no automated case;
+  the capability-surface gates exempt it via that list.
 - Live completion is delta-based: every changed or newly exposed operation must
   be `live-pass`, and the branch may introduce no new `offline` or invalid
   entries relative to its base. Existing prerequisite-bound `offline` entries

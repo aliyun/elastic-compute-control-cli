@@ -50,10 +50,23 @@ var allowedOfflineReasons = map[string]bool{
 
 // Registry is e2e/coverage.yaml.
 type Registry struct {
-	Version   int                        `yaml:"version" json:"version"`
-	Generated RegistryGenerated          `yaml:"generated,omitempty" json:"generated,omitempty"`
-	Summary   RegistryPublicSummary      `yaml:"summary" json:"summary"`
-	Resources map[string]RegistryProduct `yaml:"resources" json:"resources"`
+	Version    int                        `yaml:"version" json:"version"`
+	Generated  RegistryGenerated          `yaml:"generated,omitempty" json:"generated,omitempty"`
+	Summary    RegistryPublicSummary      `yaml:"summary" json:"summary"`
+	Exclusions []RegistryExclusion        `yaml:"exclusions,omitempty" json:"exclusions,omitempty"`
+	Resources  map[string]RegistryProduct `yaml:"resources" json:"resources"`
+}
+
+// RegistryExclusion records a maintainer-approved resource-level withdrawal from
+// automated E2E. An excluded resource has no registry operation entries and no
+// automated case may use it as its primary resource; cross-resource dependency
+// steps (for example a sibling case reading a prerequisite instance) remain
+// legal. Restoring automated E2E requires a new design approval that explicitly
+// removes the exclusion.
+type RegistryExclusion struct {
+	Resource string `yaml:"resource" json:"resource"`
+	Reason   string `yaml:"reason" json:"reason"`
+	Approval string `yaml:"approval" json:"approval"`
 }
 
 type RegistryGenerated struct {
@@ -376,8 +389,20 @@ func initRegistry(specsDir, casesDir string, existing *Registry, public PublicSu
 		Generated: RegistryGenerated{SpecsDir: specsDir, CasesDir: casesDir},
 		Resources: map[string]RegistryProduct{},
 	}
+	if existing != nil {
+		reg.Exclusions = existing.Exclusions
+	}
+	excluded := ExcludedResources(reg)
+	for cap, info := range covered {
+		if excluded[cap.Resource] && info.SuiteResource == cap.Resource {
+			return nil, fmt.Errorf("case %s uses excluded resource %s as its primary resource; remove the exclusion via a new design approval before restoring automated E2E", info.Case, cap.Resource)
+		}
+	}
 	timestamp := now.Format(time.RFC3339Nano)
 	for _, cap := range sortedCapabilities(declared) {
+		if excluded[cap.Resource] {
+			continue
+		}
 		info, isCovered := covered[cap]
 		if !isCovered {
 			continue
@@ -501,6 +526,8 @@ func CheckRegistry(reg *Registry, declared map[Capability]bool, covered map[Capa
 	}
 	validatePublicSummary(rep, reg, opts.PublicSurface)
 	validateCapabilitySelection(rep, declared, opts.CapabilityFilter)
+	excluded := ExcludedResources(reg)
+	validateExclusions(rep, reg, declared)
 
 	entries := map[Capability]RegistryOperation{}
 	for _, productName := range sortedRegistryProducts(reg.Resources) {
@@ -512,6 +539,10 @@ func CheckRegistry(reg *Registry, declared map[Capability]bool, covered map[Capa
 		for _, resourceName := range sortedRegistryResources(product) {
 			resourceKey := productName + "/" + resourceName
 			if !resourceSelected(resourceKey, opts.ResourceFilter) {
+				continue
+			}
+			if excluded[resourceKey] {
+				rep.add(resourceKey, "", "excluded_resource_entry", "excluded resource must not have registry operation entries")
 				continue
 			}
 			resource := product[resourceName]
@@ -536,6 +567,9 @@ func CheckRegistry(reg *Registry, declared map[Capability]bool, covered map[Capa
 		if !declared[capability] || !capabilitySelected(capability, opts) {
 			continue
 		}
+		if excluded[capability.Resource] {
+			continue
+		}
 		if _, ok := entries[capability]; !ok {
 			rep.add(capability.Resource, capability.Verb, "covered_missing_entry", "case-backed operation is missing from the registry")
 		}
@@ -543,6 +577,9 @@ func CheckRegistry(reg *Registry, declared map[Capability]bool, covered map[Capa
 	if opts.FailOnNotLive {
 		for cap := range declared {
 			if !capabilitySelected(cap, opts) {
+				continue
+			}
+			if excluded[cap.Resource] {
 				continue
 			}
 			if _, ok := entries[cap]; !ok {
@@ -916,4 +953,57 @@ func caseFingerprint(path string) (string, error) {
 	}
 	digest := sha256.Sum256(data)
 	return fmt.Sprintf("sha256:%x", digest), nil
+}
+
+// ExcludedResources returns the set of resources withdrawn from automated E2E
+// by maintainer-approved exclusions.
+func ExcludedResources(reg *Registry) map[string]bool {
+	out := map[string]bool{}
+	if reg == nil {
+		return out
+	}
+	for _, exclusion := range reg.Exclusions {
+		out[exclusion.Resource] = true
+	}
+	return out
+}
+
+// LoadExclusions reads the exclusion resource set from a registry file. An empty
+// path yields an empty set.
+func LoadExclusions(path string) (map[string]bool, error) {
+	if path == "" {
+		return map[string]bool{}, nil
+	}
+	reg, err := LoadRegistryFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return ExcludedResources(reg), nil
+}
+
+func validateExclusions(rep *RegistryCheckReport, reg *Registry, declared map[Capability]bool) {
+	declaredResources := map[string]bool{}
+	for cap := range declared {
+		declaredResources[cap.Resource] = true
+	}
+	seen := map[string]bool{}
+	for _, exclusion := range reg.Exclusions {
+		if exclusion.Resource == "" {
+			rep.add("", "", "invalid_exclusion", "exclusion resource must not be empty")
+			continue
+		}
+		if seen[exclusion.Resource] {
+			rep.add(exclusion.Resource, "", "duplicate_exclusion", "exclusion resource is declared more than once")
+		}
+		seen[exclusion.Resource] = true
+		if !declaredResources[exclusion.Resource] {
+			rep.add(exclusion.Resource, "", "unknown_exclusion_resource", "exclusion resource is not declared in specs")
+		}
+		if strings.TrimSpace(exclusion.Reason) == "" {
+			rep.add(exclusion.Resource, "", "invalid_exclusion_reason", "exclusion reason must not be empty")
+		}
+		if strings.TrimSpace(exclusion.Approval) == "" {
+			rep.add(exclusion.Resource, "", "invalid_exclusion_approval", "exclusion approval must not be empty")
+		}
+	}
 }

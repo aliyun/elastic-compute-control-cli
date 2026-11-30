@@ -13,6 +13,58 @@ Query Container Registry enterprise edition instances
 
 Run `ecctl acr instance <action> -h` for usage, or `ecctl schema acr.instance.<action> --full` for the complete, agent-readable spec of every parameter and behavior.
 
+## create
+
+```bash
+ecctl acr instance create [flags]
+```
+
+Create (subscribe to) an enterprise edition instance
+
+- Kind: `mutation` · Risk: medium
+- Synchronous: waits for `RUNNING` (waiter `running_after_create`, timeout `600s`); use `--no-wait` to skip.
+- Idempotent via `ClientToken`.
+
+| API | When called | Purpose |
+|---|---|---|
+| `CreateInstance` | Every time the command runs. | Perform the resource operation. |
+| `GetInstance` | When `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
+| `GetInstance` | When `--no-wait` is not specified. | Return the final resource view. (cached; no additional request) |
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `--name` | string | ✓ | instance name (3-30 characters; lowercase letters, digits, and separators, not at the start or end) |
+| `--region` | string | ✓ | Alibaba Cloud region |
+| `--default-oss-bucket` | boolean |  | use the default OSS bucket for instance storage (default: `true`) |
+| `--instance-storage-name` | string |  | custom OSS bucket name; required when default-oss-bucket is false |
+| `--period` | integer |  | subscription period in months (default: `1`) |
+| `--renew-period` | integer |  | auto-renewal period in months; required when renewal-status is auto |
+| `--renewal-status` | string |  | renewal status for a new purchase (default: `manual`) |
+| `--site` | string |  | purchase site; selects ProductType and the BSS endpoint (default: `cn`) |
+| `--spec` | string |  | instance edition for a new purchase (default: `basic`) |
+
+## delete
+
+```bash
+ecctl acr instance delete <id> [flags]
+```
+
+Delete (refund and release) an enterprise edition instance
+
+- Kind: `mutation` · Risk: high
+- Synchronous: waits for `absent` (waiter `deleted_after_delete`, timeout `300s`); use `--no-wait` to skip.
+- Idempotent via `ClientToken`.
+
+| API | When called | Purpose |
+|---|---|---|
+| `RefundInstance` | Every time the command runs. | Perform the resource operation. |
+| `ListInstance` | When `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `--region` | string | ✓ | Alibaba Cloud region |
+| `--site` | string |  | purchase site; selects ProductType and the BSS endpoint (default: `cn`) |
+
 ## get
 
 ```bash

@@ -22,6 +22,7 @@ import (
 	"github.com/alibabacloud-go/tea/tea"
 
 	ecconfig "github.com/aliyun/elastic-compute-control-cli/pkg/config"
+	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/telemetry"
@@ -61,9 +62,12 @@ type resolvedOpenAPIProfile struct {
 const topLevelArrayResponseMarker = "__ecctl_top_level_array_response"
 
 type OpenAPICaller struct {
-	Product               string
-	Resource              string
-	Region                string
+	Product  string
+	Resource string
+	Region   string
+	// endpointRegion pins the region used only for endpoint resolution. It does
+	// not change the RegionId request parameter or the configured region.
+	endpointRegion        string
 	Profile               resolvedOpenAPIProfile
 	executor              openAPIExecutor
 	endpointResolver      func(OpenAPIProduct, string, string) (string, error)
@@ -144,6 +148,32 @@ func (c *OpenAPICaller) PrepareOperationContext(ctx context.Context) (context.Co
 		return ctx, credentialResolutionError(err)
 	}
 	return context.WithValue(ctx, credentialLeaseContextKey{}, lease), nil
+}
+
+// CallerForProduct builds a caller for a different API product and an optional
+// endpoint-only region while preserving the same resolved profile, credential
+// pin, executor, and endpoint resolver. An empty apiProduct keeps the current
+// product; an empty endpointRegion keeps region-based endpoint resolution. It
+// satisfies engine.ProductCallerResolver so specs can route individual probes
+// or bindings to another product without a resource-specific Go hook.
+func (c *OpenAPICaller) CallerForProduct(apiProduct, endpointRegion string) (engine.Caller, error) {
+	product := apiProduct
+	if product == "" {
+		product = c.Product
+	}
+	return &OpenAPICaller{
+		Product:           product,
+		Resource:          c.Resource,
+		Region:            c.Region,
+		endpointRegion:    endpointRegion,
+		Profile:           c.Profile,
+		executor:          c.executor,
+		endpointResolver:  c.endpointResolver,
+		retryMaxAttempts:  c.retryMaxAttempts,
+		retryBaseInterval: c.retryBaseInterval,
+		retryMaxInterval:  c.retryMaxInterval,
+		sleepFn:           c.sleepFn,
+	}, nil
 }
 
 func (c *OpenAPICaller) acquireCredentialLease(ctx context.Context) (*credentialLease, error) {
@@ -925,7 +955,7 @@ func (c *OpenAPICaller) commonRequest(operation string, values map[string]any) (
 	if req.RegionId != "" && !ecconfig.ValidRegion(req.RegionId) {
 		return nil, ecerrors.Client("InvalidRegion", "region is not supported")
 	}
-	endpoint, err := c.productEndpoint(product, req.RegionId)
+	endpoint, err := c.productEndpoint(product, firstNonEmptyString(c.endpointRegion, req.RegionId))
 	if err != nil {
 		return nil, err
 	}

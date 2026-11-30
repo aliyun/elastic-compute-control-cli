@@ -373,15 +373,20 @@ func TestResolveLeavesRequiresCanonicalOperation(t *testing.T) {
 // Every API declaration is checked, including bindings not currently referenced
 // by operations. Operation calls/workflows and waiters only reference these
 // probes and bindings; hook preflight calls are the other API-bearing field.
-func resourceAPICalls(resource spec.ResourceSpec) map[string]string {
-	calls := map[string]string{}
+type resourceAPICall struct {
+	api     string
+	product string
+}
+
+func resourceAPICalls(resource spec.ResourceSpec) map[string]resourceAPICall {
+	calls := map[string]resourceAPICall{}
 	for name, probe := range resource.Probes {
-		calls["probes."+name] = probe.API
+		calls["probes."+name] = resourceAPICall{api: probe.API, product: probe.APIProduct}
 	}
 	for name, binding := range resource.Bindings {
-		calls["bindings."+name] = binding.API
+		calls["bindings."+name] = resourceAPICall{api: binding.API, product: binding.APIProduct}
 		for index, call := range binding.Hooks.APICalls {
-			calls[fmt.Sprintf("bindings.%s.hooks.api_calls.%d", name, index)] = call.API
+			calls[fmt.Sprintf("bindings.%s.hooks.api_calls.%d", name, index)] = resourceAPICall{api: call.API}
 		}
 	}
 	return calls
@@ -452,7 +457,6 @@ func TestRepoAliyunOperationsResolveStrictly(t *testing.T) {
 		if code == "" {
 			code = resource.Product
 		}
-		key := strings.ToLower(code)
 		calls := resourceAPICalls(resource)
 		paths := make([]string, 0, len(calls))
 		for path := range calls {
@@ -460,10 +464,16 @@ func TestRepoAliyunOperationsResolveStrictly(t *testing.T) {
 		}
 		sort.Strings(paths)
 		for _, path := range paths {
-			api := calls[path]
+			call := calls[path]
+			api := call.api
+			callCode := code
+			if call.product != "" {
+				callCode = call.product
+			}
+			key := strings.ToLower(callCode)
 			t.Run(resource.Product+"/"+resource.Resource+"/"+path, func(t *testing.T) {
 				// Exercise both the declared casing and case-insensitive lookup.
-				for _, productCode := range []string{code, strings.ToUpper(code)} {
+				for _, productCode := range []string{callCode, strings.ToUpper(callCode)} {
 					_, operation, err := resolver.OperationLeaves(productCode, api, false)
 					if err != nil {
 						t.Errorf("strict OperationLeaves(%q, %q): %v", productCode, api, err)
@@ -522,6 +532,7 @@ schema:
 probes:
   call:
     api: DescribeInstances
+    api_product: ecs
   workflow:
     api: DescribeDisks
   waiter:
@@ -562,13 +573,13 @@ operations:
 	if err := spec.Validate(resource); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{
-		"probes.call":                     "DescribeInstances",
-		"probes.workflow":                 "DescribeDisks",
-		"probes.waiter":                   "DescribeTasks",
-		"bindings.used":                   "RunInstances",
-		"bindings.used.hooks.api_calls.0": "DescribeImages",
-		"bindings.unreferenced":           "CloneDisks",
+	want := map[string]resourceAPICall{
+		"probes.call":                     {api: "DescribeInstances", product: "ecs"},
+		"probes.workflow":                 {api: "DescribeDisks"},
+		"probes.waiter":                   {api: "DescribeTasks"},
+		"bindings.used":                   {api: "RunInstances"},
+		"bindings.used.hooks.api_calls.0": {api: "DescribeImages"},
+		"bindings.unreferenced":           {api: "CloneDisks"},
 	}
 	if got := resourceAPICalls(resource); !reflect.DeepEqual(got, want) {
 		t.Fatalf("resourceAPICalls = %v, want %v", got, want)

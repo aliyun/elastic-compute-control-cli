@@ -13,6 +13,58 @@ description: "查询容器镜像服务企业版实例"
 
 运行 `ecctl acr instance <action> -h` 查看用法，或 `ecctl schema acr.instance.<action> --full` 获取该命令完整的结构化规格——每个参数与行为，便于 Agent 读取和填参。
 
+## create
+
+```bash
+ecctl acr instance create [flags]
+```
+
+创建（订阅新购）企业版实例
+
+- 类型：`mutation` · 风险：medium
+- 同步：等待 `RUNNING`（waiter `running_after_create`，超时 `600s`）；用 `--no-wait` 跳过等待。
+- 通过 `ClientToken` 幂等。
+
+| API | 调用时机 | 用途 |
+|---|---|---|
+| `CreateInstance` | 每次执行命令时 | 执行资源操作。 |
+| `GetInstance` | 未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
+| `GetInstance` | 未指定 `--no-wait` 时 | 返回最终资源视图。（复用等待结果，不额外请求） |
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `--name` | string | ✓ | 实例名称（3~30 个字符；小写字母、数字、分隔符，不能位于首位或末位） |
+| `--region` | string | ✓ | Alibaba Cloud region |
+| `--default-oss-bucket` | boolean |  | 使用默认 OSS Bucket 作为实例存储（默认：`true`） |
+| `--instance-storage-name` | string |  | 自定义 OSS Bucket 名称；default-oss-bucket 为 false 时必填 |
+| `--period` | integer |  | 订阅周期，单位月（默认：`1`） |
+| `--renew-period` | integer |  | 自动续费周期，单位月；renewal-status 为 auto 时必填 |
+| `--renewal-status` | string |  | 新购续费状态（默认：`manual`） |
+| `--site` | string |  | 购买站点；决定 ProductType 与 BSS 接入点（默认：`cn`） |
+| `--spec` | string |  | 新购实例版本（默认：`basic`） |
+
+## delete
+
+```bash
+ecctl acr instance delete <id> [flags]
+```
+
+删除（退订释放）企业版实例
+
+- 类型：`mutation` · 风险：high
+- 同步：等待 `absent`（waiter `deleted_after_delete`，超时 `300s`）；用 `--no-wait` 跳过等待。
+- 通过 `ClientToken` 幂等。
+
+| API | 调用时机 | 用途 |
+|---|---|---|
+| `RefundInstance` | 每次执行命令时 | 执行资源操作。 |
+| `ListInstance` | 未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `--region` | string | ✓ | Alibaba Cloud region |
+| `--site` | string |  | 购买站点；决定 ProductType 与 BSS 接入点（默认：`cn`） |
+
 ## get
 
 ```bash

@@ -52,7 +52,11 @@ func (e *Executor) runProbe(ctx context.Context, name string, execCtx ExecutionC
 	if err != nil {
 		return ProbeResult{}, err
 	}
-	response, err := e.caller.Call(ctx, probe.API, request)
+	caller, err := e.callerFor(probe.APIProduct, probe.EndpointRegion, probeCtx)
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	response, err := caller.Call(ctx, probe.API, request)
 	if err != nil {
 		return ProbeResult{}, ecerrors.WithActions(err, []ecerrors.Action{ecerrors.ActionFromError(probe.API, err)})
 	}

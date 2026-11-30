@@ -152,10 +152,19 @@ type SchemaField struct {
 }
 
 type Probe struct {
-	API      string            `yaml:"api"`
-	Request  map[string]any    `yaml:"request"`
-	Response ProbeResponse     `yaml:"response"`
-	Errors   map[string]string `yaml:"errors"`
+	API string `yaml:"api"`
+	// APIProduct optionally routes this probe to a different OpenAPI product
+	// than the resource-level api_product, using the same profile and credential
+	// pin. Empty keeps the resource-level product.
+	APIProduct string `yaml:"api_product"`
+	// EndpointRegion optionally pins the region used only for endpoint
+	// resolution of this probe. It may be a literal region or a mapping
+	// expression resolved against the execution context. It does not change
+	// $context.region or any RegionId request parameter.
+	EndpointRegion string            `yaml:"endpoint_region"`
+	Request        map[string]any    `yaml:"request"`
+	Response       ProbeResponse     `yaml:"response"`
+	Errors         map[string]string `yaml:"errors"`
 }
 
 type ProbeResponse struct {
@@ -237,13 +246,15 @@ type WaiterPending struct {
 }
 
 type Transition struct {
-	Call          string          `yaml:"-"`
-	Request       map[string]any  `yaml:"-"`
-	Idempotency   Idempotency     `yaml:"-"`
-	Retry         TransitionRetry `yaml:"-"`
-	IDFrom        string          `yaml:"-"`
-	RequestIDFrom string          `yaml:"-"`
-	Wait          string          `yaml:"-"`
+	Call           string          `yaml:"-"`
+	APIProduct     string          `yaml:"-"`
+	EndpointRegion string          `yaml:"-"`
+	Request        map[string]any  `yaml:"-"`
+	Idempotency    Idempotency     `yaml:"-"`
+	Retry          TransitionRetry `yaml:"-"`
+	IDFrom         string          `yaml:"-"`
+	RequestIDFrom  string          `yaml:"-"`
+	Wait           string          `yaml:"-"`
 }
 
 type TransitionRetry struct {
@@ -277,7 +288,16 @@ func OperationIdempotency(resource ResourceSpec, operation Operation) (Idempoten
 }
 
 type Binding struct {
-	API               string            `yaml:"api"`
+	API string `yaml:"api"`
+	// APIProduct optionally routes this binding to a different OpenAPI product
+	// than the resource-level api_product, using the same profile and credential
+	// pin. Empty keeps the resource-level product.
+	APIProduct string `yaml:"api_product"`
+	// EndpointRegion optionally pins the region used only for endpoint
+	// resolution of this binding. It may be a literal region or a mapping
+	// expression resolved against the execution context. It does not change
+	// $context.region or any RegionId request parameter.
+	EndpointRegion    string            `yaml:"endpoint_region"`
 	Each              string            `yaml:"each"`
 	Capture           any               `yaml:"capture"`
 	Hooks             BindingHooks      `yaml:"hooks"`
@@ -1206,7 +1226,13 @@ func Validate(spec ResourceSpec) error {
 			if len(requirement.WhenAny) == 0 || len(requirement.RequireAny) == 0 {
 				return fmt.Errorf("operation %q require_when entry %d requires when_any and require_any", name, i)
 			}
-			for _, field := range append(append([]string{}, requirement.WhenAny...), requirement.RequireAny...) {
+			for _, condition := range requirement.WhenAny {
+				field, _, _ := strings.Cut(condition, "=")
+				if !inputs[field] {
+					return fmt.Errorf("operation %q require_when entry %d references unknown input %q", name, i, field)
+				}
+			}
+			for _, field := range requirement.RequireAny {
 				if !inputs[field] {
 					return fmt.Errorf("operation %q require_when entry %d references unknown input %q", name, i, field)
 				}

@@ -19,6 +19,15 @@ type Caller interface {
 	Call(ctx context.Context, operation string, request map[string]any) (map[string]any, error)
 }
 
+// ProductCallerResolver lets a provider build a caller for a different API
+// product and an optional endpoint-only region while preserving the same
+// profile, configuration, and credential pin. A probe or binding that declares
+// api_product or endpoint_region is routed through this interface; callers that
+// do not implement it reject such routing.
+type ProductCallerResolver interface {
+	CallerForProduct(apiProduct, endpointRegion string) (Caller, error)
+}
+
 type operationContextPreparer interface {
 	PrepareOperationContext(context.Context) (context.Context, error)
 }
@@ -80,6 +89,34 @@ func NewExecutor(resource spec.ResourceSpec, caller Caller) *Executor {
 	return &Executor{spec: resource, caller: caller}
 }
 
+// callerFor resolves the caller for a probe or binding. When neither
+// apiProduct nor endpointRegion is declared it returns the resource-level
+// caller unchanged. endpointRegion may be a mapping expression resolved
+// against the execution context; it only pins endpoint resolution and never
+// changes $context.region or RegionId request parameters.
+func (e *Executor) callerFor(apiProduct, endpointRegion string, execCtx ExecutionContext) (Caller, error) {
+	if apiProduct == "" && endpointRegion == "" {
+		return e.caller, nil
+	}
+	resolvedRegion := endpointRegion
+	if strings.HasPrefix(endpointRegion, "$") {
+		value, ok, err := ResolveExpression(endpointRegion, execCtx)
+		if err != nil {
+			return nil, err
+		}
+		if ok && !isEmpty(value) {
+			resolvedRegion = strings.TrimSpace(fmt.Sprint(value))
+		} else {
+			resolvedRegion = ""
+		}
+	}
+	resolver, ok := e.caller.(ProductCallerResolver)
+	if !ok {
+		return nil, ecerrors.Client("UnsupportedProductRouting", "caller does not support per-probe api_product or endpoint_region")
+	}
+	return resolver.CallerForProduct(apiProduct, resolvedRegion)
+}
+
 func (e *Executor) Execute(ctx context.Context, req Request) (Result, error) {
 	if req.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -124,6 +161,10 @@ type transitionRetryConfig struct {
 }
 
 func (e *Executor) callTransition(ctx context.Context, transition spec.Transition, request map[string]any, execCtx ExecutionContext) (map[string]any, error) {
+	caller, err := e.callerFor(transition.APIProduct, transition.EndpointRegion, execCtx)
+	if err != nil {
+		return nil, err
+	}
 	retry, enabled, err := transitionRetryConfigFor(transition.Retry)
 	if err != nil {
 		return nil, err
@@ -136,7 +177,7 @@ func (e *Executor) callTransition(ctx context.Context, transition spec.Transitio
 		enabled = matched
 	}
 	if !enabled {
-		return e.caller.Call(ctx, transition.Call, request)
+		return caller.Call(ctx, transition.Call, request)
 	}
 
 	retryCtx, cancel := context.WithTimeout(ctx, scaleDuration(retry.timeout))
@@ -145,7 +186,7 @@ func (e *Executor) callTransition(ctx context.Context, transition spec.Transitio
 	interval := retry.initialInterval
 	var lastErr error
 	for {
-		response, err := e.caller.Call(retryCtx, transition.Call, request)
+		response, err := caller.Call(retryCtx, transition.Call, request)
 		if err == nil {
 			return response, nil
 		}

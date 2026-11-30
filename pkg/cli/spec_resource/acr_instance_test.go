@@ -228,3 +228,282 @@ func TestACRInstanceGetServiceErrorPassesThrough(t *testing.T) {
 		t.Fatalf("action = %#v; stdout=%s", action, stdout)
 	}
 }
+
+func fakeACRCreateResponse(id, orderID string) map[string]any {
+	return map[string]any{
+		"RequestId": "req-create",
+		"Code":      "Success",
+		"Success":   true,
+		"Data":      map[string]any{"InstanceId": id, "OrderId": orderID},
+	}
+}
+
+func fakeACRRefundResponse(orderID string) map[string]any {
+	return map[string]any{
+		"RequestId": "req-refund",
+		"Code":      "Success",
+		"Success":   true,
+		"Data":      map[string]any{"OrderId": orderID},
+	}
+}
+
+func TestACRInstanceCreateMapsBSSRequest(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		fakeACRCreateResponse("cri-new", "order-1"),
+		fakeACRInstance("cri-new", "my-instance", "RUNNING", "Enterprise_Basic"),
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("create exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 2 || fake.calls[0].operation != "CreateInstance" || fake.calls[1].operation != "GetInstance" {
+		t.Fatalf("calls = %#v", fake.calls)
+	}
+	if len(fake.routes) != 1 || fake.routes[0].apiProduct != "bssopenapi" || fake.routes[0].endpointRegion != "cn-hangzhou" {
+		t.Fatalf("routes = %#v", fake.routes)
+	}
+	request := fake.calls[0].request
+	if request["ProductCode"] != "acr" || request["SubscriptionType"] != "Subscription" ||
+		request["ProductType"] != "acr_ee_public_cn" || request["Period"] != 1 || request["RenewalStatus"] != "ManualRenewal" {
+		t.Fatalf("create request = %#v", request)
+	}
+	if request["Parameter.1.Code"] != "InstanceType" || request["Parameter.1.Value"] != "Basic" ||
+		request["Parameter.2.Code"] != "InstanceName" || request["Parameter.2.Value"] != "my-instance" ||
+		request["Parameter.3.Code"] != "Region" || request["Parameter.3.Value"] != "cn-beijing" ||
+		request["Parameter.4.Code"] != "DefaultOssBucket" || request["Parameter.4.Value"] != true {
+		t.Fatalf("create Parameter.N = %#v", request)
+	}
+	if _, ok := request["Parameter.5.Code"]; ok {
+		t.Fatalf("InstanceStorageName must be omitted by default: %#v", request)
+	}
+	if token, _ := request["ClientToken"].(string); token == "" {
+		t.Fatalf("ClientToken must be auto-generated: %#v", request)
+	}
+	instance, _ := decodeObject(t, stdout)["instance"].(map[string]any)
+	if instance == nil || instance["id"] != "cri-new" || instance["order_id"] != "order-1" || instance["status"] != "RUNNING" {
+		t.Fatalf("create instance = %#v; stdout=%s", instance, stdout)
+	}
+}
+
+func TestACRInstanceCreateIntlSiteAndSpec(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		fakeACRCreateResponse("cri-new", "order-1"),
+		fakeACRInstance("cri-new", "my-instance", "RUNNING", "Enterprise_Advanced"),
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--spec", "advanced", "--site", "intl", "--region", "ap-southeast-1")
+	if code != 0 {
+		t.Fatalf("create intl exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	request := fake.calls[0].request
+	if request["ProductType"] != "acr_ee_public_intl" || request["Parameter.1.Value"] != "Advanced" {
+		t.Fatalf("intl create request = %#v", request)
+	}
+	if fake.routes[0].endpointRegion != "ap-southeast-1" {
+		t.Fatalf("intl endpoint route = %#v", fake.routes)
+	}
+}
+
+func TestACRInstanceCreateAutoRenewalAndStorage(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		fakeACRCreateResponse("cri-new", "order-1"),
+		fakeACRInstance("cri-new", "my-instance", "RUNNING", "Enterprise_Basic"),
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "create", "--name", "my-instance",
+		"--renewal-status", "auto", "--renew-period", "3",
+		"--default-oss-bucket=false", "--instance-storage-name", "my-bucket", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("create auto renewal exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	request := fake.calls[0].request
+	if request["RenewalStatus"] != "AutoRenewal" || request["RenewPeriod"] != 3 {
+		t.Fatalf("renewal request = %#v", request)
+	}
+	if request["Parameter.4.Value"] != false || request["Parameter.5.Code"] != "InstanceStorageName" || request["Parameter.5.Value"] != "my-bucket" {
+		t.Fatalf("storage Parameter.N = %#v", request)
+	}
+}
+
+func TestACRInstanceCreateIdempotencyKey(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		fakeACRCreateResponse("cri-new", "order-1"),
+		fakeACRInstance("cri-new", "my-instance", "RUNNING", "Enterprise_Basic"),
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	_, stderr, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--idempotency-key", "token-abc", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("create idempotency exit %d stderr=%s", code, stderr)
+	}
+	if fake.calls[0].request["ClientToken"] != "token-abc" {
+		t.Fatalf("ClientToken = %#v", fake.calls[0].request["ClientToken"])
+	}
+}
+
+func TestACRInstanceCreateNoWaitReturnsOnlyIDAndOrder(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{fakeACRCreateResponse("cri-new", "order-1")}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--no-wait", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("create no-wait exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 1 || fake.calls[0].operation != "CreateInstance" {
+		t.Fatalf("no-wait must not read back: %#v", fake.calls)
+	}
+	instance, _ := decodeObject(t, stdout)["instance"].(map[string]any)
+	if instance == nil || instance["id"] != "cri-new" || instance["order_id"] != "order-1" {
+		t.Fatalf("no-wait instance = %#v; stdout=%s", instance, stdout)
+	}
+	if _, ok := instance["status"]; ok {
+		t.Fatalf("no-wait must not claim status: %#v", instance)
+	}
+}
+
+func TestACRInstanceCreateRequireWhen(t *testing.T) {
+	t.Parallel()
+	cases := [][]string{
+		{"--renewal-status", "auto"},
+		{"--default-oss-bucket=false"},
+	}
+	for _, extra := range cases {
+		fake := &fakeSpecCaller{}
+		runCLI := acrInstanceCaller(t, fake)
+		args := append([]string{"acr", "instance", "create", "--name", "my-instance", "--region", "cn-beijing"}, extra...)
+		stdout, _, code := runCLI(args...)
+		if code == 0 || len(fake.calls) != 0 {
+			t.Fatalf("require_when %v must fail client-side: code=%d calls=%#v stdout=%s", extra, code, fake.calls, stdout)
+		}
+		if got := errorCode(t, stdout); got != "MissingParameter" {
+			t.Fatalf("require_when %v error.code = %q, want MissingParameter; stdout=%s", extra, got, stdout)
+		}
+	}
+}
+
+func TestACRInstanceCreateInitErrorFailsWaiter(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		fakeACRCreateResponse("cri-new", "order-1"),
+		fakeACRInstance("cri-new", "my-instance", "INIT_ERROR", "Enterprise_Basic"),
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--region", "cn-beijing")
+	if code == 0 {
+		t.Fatalf("INIT_ERROR must fail the waiter: stdout=%s", stdout)
+	}
+}
+
+func TestACRInstanceDeleteMapsBSSRequestAndWaitsAbsent(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		fakeACRRefundResponse("refund-order-1"),
+		{"RequestId": "req-list", "TotalCount": 0, "Instances": []any{}},
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "delete", "cri-123", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("delete exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 2 || fake.calls[0].operation != "RefundInstance" || fake.calls[1].operation != "ListInstance" {
+		t.Fatalf("delete calls = %#v", fake.calls)
+	}
+	if len(fake.routes) != 1 || fake.routes[0].apiProduct != "bssopenapi" || fake.routes[0].endpointRegion != "cn-hangzhou" {
+		t.Fatalf("delete routes = %#v", fake.routes)
+	}
+	request := fake.calls[0].request
+	if request["ProductCode"] != "acr" || request["ProductType"] != "acr_ee_public_cn" ||
+		request["ImmediatelyRelease"] != 1 || request["InstanceId"] != "cri-123" {
+		t.Fatalf("delete request = %#v", request)
+	}
+	if token, _ := request["ClientToken"].(string); token == "" {
+		t.Fatalf("delete ClientToken must be auto-generated: %#v", request)
+	}
+	out := decodeObject(t, stdout)
+	if out["id"] != "cri-123" || out["order_id"] != "refund-order-1" || out["deleted"] != true {
+		t.Fatalf("delete output = %#v; stdout=%s", out, stdout)
+	}
+	if _, ok := out["deletion_requested"]; ok {
+		t.Fatalf("waited delete must not report deletion_requested: %#v", out)
+	}
+}
+
+func TestACRInstanceDeleteNoWaitReportsDeletionRequested(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{fakeACRRefundResponse("refund-order-1")}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "delete", "cri-123", "--no-wait", "--site", "intl", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("delete no-wait exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 1 || fake.calls[0].operation != "RefundInstance" {
+		t.Fatalf("no-wait delete must not probe list: %#v", fake.calls)
+	}
+	if fake.calls[0].request["ProductType"] != "acr_ee_public_intl" || fake.routes[0].endpointRegion != "ap-southeast-1" {
+		t.Fatalf("intl delete request/route = %#v / %#v", fake.calls[0].request, fake.routes)
+	}
+	out := decodeObject(t, stdout)
+	if out["id"] != "cri-123" || out["order_id"] != "refund-order-1" || out["deletion_requested"] != true {
+		t.Fatalf("no-wait delete output = %#v; stdout=%s", out, stdout)
+	}
+	if _, ok := out["deleted"]; ok {
+		t.Fatalf("no-wait delete must not claim deleted: %#v", out)
+	}
+}
+
+func TestACRInstanceDeleteNotFoundExit4(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{errors: []error{
+		ecerrors.NotFound("NotFound", "The specific resource is not exists.", ecerrors.WithRequestID("req-nf")),
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-missing", "--region", "cn-beijing")
+	if code != 4 {
+		t.Fatalf("delete not found exit %d, want 4; stdout=%s", code, stdout)
+	}
+}
+
+func TestACRInstanceDeleteNotApplicablePassesThrough(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{errors: []error{
+		ecerrors.Service("NotApplicable", "The API is not applicable to the user", false, ecerrors.WithRequestID("req-na")),
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--region", "cn-beijing")
+	if code != 2 {
+		t.Fatalf("delete NotApplicable exit %d, want 2; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "NotApplicable" {
+		t.Fatalf("error.code = %q, want NotApplicable; stdout=%s", got, stdout)
+	}
+}
+
+func TestACRInstanceCreateBusinessErrorPassesThrough(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{errors: []error{
+		ecerrors.Service("CloudAPIError", "balance not enough", false, ecerrors.WithRequestID("req-biz"), ecerrors.WithRawCause("InvalidParameter", "balance not enough")),
+	}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--region", "cn-beijing")
+	if code != 2 {
+		t.Fatalf("create business error exit %d, want 2; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "CloudAPIError" {
+		t.Fatalf("error.code = %q, want CloudAPIError; stdout=%s", got, stdout)
+	}
+}

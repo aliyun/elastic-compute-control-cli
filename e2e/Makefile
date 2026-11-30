@@ -48,10 +48,10 @@ coverage-full: build-full ## Enforce the full capability registry is fully live-
 	$(BIN) coverage registry check --specs ../specs --cases cases --registry coverage.yaml --ecctl-bin $(FULL_ECCTL) --surface full --fail-on-not-live
 
 coverage-resources: build-public ## Enforce that every implemented spec resource has at least one E2E case
-	$(BIN) coverage --specs ../specs --cases cases --ecctl-bin $(PUBLIC_ECCTL) --surface public --fail-on-resource-gap
+	$(BIN) coverage --specs ../specs --cases cases --registry coverage.yaml --ecctl-bin $(PUBLIC_ECCTL) --surface public --fail-on-resource-gap
 
 coverage-operations: build-public ## Enforce that every implemented spec operation has an E2E case step
-	$(BIN) coverage --specs ../specs --cases cases --ecctl-bin $(PUBLIC_ECCTL) --surface public --fail-on-gap
+	$(BIN) coverage --specs ../specs --cases cases --registry coverage.yaml --ecctl-bin $(PUBLIC_ECCTL) --surface public --fail-on-gap
 
 sweep: sweep-public ## Sweep leftovers created by public-surface cases
 
@@ -72,7 +72,7 @@ validate-full: lint build-full ## Validate full case YAML and hidden command sur
 
 lint: build-public ## Validate cases, stack dependencies, run config, and registry links offline
 	$(BIN) lint cases --config e2e.yaml --cases cases --stack fixtures/stack.yaml --coverage coverage.yaml --parameter-policy fixtures/parameter-policy.yaml
-	$(BIN) coverage --specs ../specs --cases cases --ecctl-bin $(PUBLIC_ECCTL) --surface public --fail-on-gap --output json >/dev/null
+	$(BIN) coverage --specs ../specs --cases cases --registry coverage.yaml --ecctl-bin $(PUBLIC_ECCTL) --surface public --fail-on-gap --output json >/dev/null
 
 test: metadata-check ## Run unit tests
 	go test ./...

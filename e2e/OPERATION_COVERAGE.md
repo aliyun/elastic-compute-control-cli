@@ -30,6 +30,27 @@ bound to the matching public case fingerprint, the SHA-256 of
 (`sha256:7ec0fabd680083964376fe014b1d971173dd00feba044394d8764a1c1c34b451`);
 a case change requires live re-verification under the new fingerprint.
 
+## Maintainer-approved resource exclusions
+
+`coverage.yaml` carries an optional top-level `exclusions` list. Each entry
+records a resource withdrawn from automated E2E by maintainer approval, with a
+`reason` and an `approval` source. An excluded resource has no registry operation
+entries and no automated case may use it as its primary resource; its operations
+count toward `missing_cases` and are exempt from the operation/resource gap gates
+(`coverage --registry coverage.yaml`) and from `registry check`
+(`covered_missing_entry` and `--fail-on-not-live`). Cross-resource dependency
+steps remain legal: a sibling case may still read an excluded resource as a
+prerequisite. `lint cases` keeps excluded resources legal as command resources
+but rejects a case whose primary resource is excluded; `registry init` preserves
+exclusions, skips excluded capabilities, and rejects a primary case covering an
+excluded resource. Re-introducing an excluded resource's case or registry entry
+fails lint/check. Restoring automated E2E requires a new design approval that
+explicitly removes the exclusion.
+
+| Resource | Reason | Approval |
+|---|---|---|
+| `acr/instance` | create/delete are paid, billing-impacting operations and refund is irreversible; the maintainer directed the whole resource (including the merged read-only list/get) out of automated E2E on 2026-11-30, and that direction was not revoked when delete was implemented via BSS RefundInstance. | Work item 6cc8501f maintainer 2026-11-30 instance design review supplement and the human approval of this resource design. |
+
 ## Gap closure and prerequisite model
 
 | Resource | Former gaps | Why list/get-only coverage was insufficient | Case and cleanup model |

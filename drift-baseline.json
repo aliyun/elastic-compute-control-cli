@@ -2026,6 +2026,54 @@
     },
     {
       "product": "acr",
+      "resource": "instance",
+      "binding": "create_to_running",
+      "api": "CreateInstance",
+      "parameters": [
+        "ClientToken",
+        "Logistics",
+        "Parameter.Code",
+        "Parameter.Value",
+        "Period",
+        "PricingCycle",
+        "ProductCode",
+        "ProductType",
+        "RenewPeriod",
+        "RenewalStatus",
+        "SubscriptionType"
+      ],
+      "covered": [
+        "Parameter.Code",
+        "Parameter.Value",
+        "Period",
+        "ProductCode",
+        "ProductType",
+        "RenewPeriod",
+        "RenewalStatus",
+        "SubscriptionType"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "instance",
+      "binding": "delete_to_absent",
+      "api": "RefundInstance",
+      "parameters": [
+        "ClientToken",
+        "ImmediatelyRelease",
+        "InstanceId",
+        "ProductCode",
+        "ProductType"
+      ],
+      "covered": [
+        "ImmediatelyRelease",
+        "InstanceId",
+        "ProductCode",
+        "ProductType"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "namespace",
       "binding": "create_namespace",
       "api": "CreateNamespace",
