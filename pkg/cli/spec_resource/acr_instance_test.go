@@ -507,3 +507,105 @@ func TestACRInstanceCreateBusinessErrorPassesThrough(t *testing.T) {
 		t.Fatalf("error.code = %q, want CloudAPIError; stdout=%s", got, stdout)
 	}
 }
+
+func countSpecCalls(fake *fakeSpecCaller, operation string) int {
+	count := 0
+	for _, call := range fake.calls {
+		if call.operation == operation {
+			count++
+		}
+	}
+	return count
+}
+
+func TestACRInstanceCreateDefaultWaitUsesCreateWaiterTimeout(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		responses:             []map[string]any{fakeACRCreateResponse("cri-new", "order-1")},
+		responseWhenExhausted: fakeACRInstance("cri-new", "my-instance", "PENDING", "Enterprise_Basic"),
+	}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--region", "cn-beijing")
+	if code != 3 {
+		t.Fatalf("create default timeout exit %d, want 3; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "WaitTimeout" {
+		t.Fatalf("error.code = %q, want WaitTimeout; stdout=%s", got, stdout)
+	}
+	probes := countSpecCalls(fake, "GetInstance")
+	if probes < 100 || probes > 121 {
+		t.Fatalf("GetInstance probes = %d, want [100,121] for the scaled 600s create waiter", probes)
+	}
+}
+
+func TestACRInstanceCreateDefaultWaitSucceedsAfterLongPending(t *testing.T) {
+	t.Parallel()
+	responses := []map[string]any{fakeACRCreateResponse("cri-new", "order-1")}
+	for pending := 0; pending < 80; pending++ {
+		responses = append(responses, fakeACRInstance("cri-new", "my-instance", "PENDING", "Enterprise_Basic"))
+	}
+	fake := &fakeSpecCaller{
+		responses:             responses,
+		responseWhenExhausted: fakeACRInstance("cri-new", "my-instance", "RUNNING", "Enterprise_Basic"),
+	}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("create long pending exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	instance, _ := decodeObject(t, stdout)["instance"].(map[string]any)
+	if instance == nil || instance["id"] != "cri-new" || instance["status"] != "RUNNING" {
+		t.Fatalf("create instance = %#v; stdout=%s", instance, stdout)
+	}
+	if probes := countSpecCalls(fake, "GetInstance"); probes < 81 {
+		t.Fatalf("GetInstance probes = %d, want at least 81 (80 pending + running)", probes)
+	}
+}
+
+func TestACRInstanceCreateExplicitTimeoutOverridesWaiter(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		responses:             []map[string]any{fakeACRCreateResponse("cri-new", "order-1")},
+		responseWhenExhausted: fakeACRInstance("cri-new", "my-instance", "PENDING", "Enterprise_Basic"),
+	}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--timeout", "50ms", "--region", "cn-beijing")
+	if code != 3 {
+		t.Fatalf("create explicit timeout exit %d, want 3; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "WaitTimeout" {
+		t.Fatalf("error.code = %q, want WaitTimeout; stdout=%s", got, stdout)
+	}
+	probes := countSpecCalls(fake, "GetInstance")
+	if probes < 1 || probes > 25 {
+		t.Fatalf("GetInstance probes = %d, want [1,25] for explicit --timeout 50ms", probes)
+	}
+}
+
+func TestACRInstanceDeleteDefaultWaitUsesDeleteWaiterTimeout(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		responses: []map[string]any{fakeACRRefundResponse("refund-order-1")},
+		responseWhenExhausted: map[string]any{
+			"RequestId":  "req-list",
+			"TotalCount": 1,
+			"Instances":  []any{fakeACRInstance("cri-123", "my-instance", "DELETING", "Enterprise_Basic")},
+		},
+	}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--region", "cn-beijing")
+	if code != 3 {
+		t.Fatalf("delete default timeout exit %d, want 3; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "WaitTimeout" {
+		t.Fatalf("error.code = %q, want WaitTimeout; stdout=%s", got, stdout)
+	}
+	probes := countSpecCalls(fake, "ListInstance")
+	if probes < 50 || probes > 61 {
+		t.Fatalf("ListInstance probes = %d, want [50,61] for the scaled 300s delete waiter", probes)
+	}
+}
