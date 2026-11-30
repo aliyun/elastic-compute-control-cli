@@ -760,6 +760,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 	// still cleaned through the case journal and declared non-sweepable, so
 	// requiring sweep tags here would reject valid, untaggable resources.
 	if resource == "rg/role" ||
+		resource == "acr/namespace" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||

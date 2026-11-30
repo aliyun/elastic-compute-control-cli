@@ -1,0 +1,354 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: namespace
+kind: regional
+aliases: [ns]
+display_name:
+  en: namespace
+  zh-CN: 命名空间
+description:
+  en: Manage Container Registry enterprise edition namespaces
+  zh-CN: 管理容器镜像服务企业版命名空间
+examples:
+  - ecctl acr namespace list --instance <cri-id>
+  - ecctl acr namespace get <namespace-name> --instance <cri-id>
+  - ecctl acr namespace create --instance <cri-id> --name <namespace-name>
+  - ecctl acr namespace delete <namespace-name> --instance <cri-id>
+
+identity:
+  field: name
+  output_root:
+    one: namespace
+    many: namespaces
+
+schema:
+  fields:
+    name:
+      type: string
+      description:
+        en: namespace name
+        zh-CN: 命名空间名称
+    instance:
+      type: string
+      description:
+        en: ACR enterprise edition instance ID
+        zh-CN: ACR 企业版实例 ID
+    status:
+      type: string
+      description:
+        en: namespace status
+        zh-CN: 命名空间状态
+      enum: [NORMAL, DELETING]
+    auto_create_repo:
+      type: boolean
+      description:
+        en: automatically create repositories on image push
+        zh-CN: 推送镜像时自动创建仓库
+    default_repo_configuration:
+      type: object
+      description:
+        en: default repository configuration as a JSON object or @file
+        zh-CN: 默认仓库配置，JSON 对象或 @file
+      fields:
+        repo_type:
+          type: string
+          required: true
+          enum: [PUBLIC, PRIVATE]
+          description:
+            en: default repository type for automatic creation
+            zh-CN: 自动创建仓库的默认类型
+        tag_immutability:
+          type: boolean
+          required: true
+          description:
+            en: prevent overwriting image tags other than latest
+            zh-CN: 除 latest 外的镜像版本不可被覆盖
+        artifact_build_rule_parameters:
+          type: object
+          description:
+            en: default image build rule parameters
+            zh-CN: 镜像构建规则的默认参数
+          fields:
+            image_index_only:
+              type: boolean
+              required: true
+              description:
+                en: build only the image index
+                zh-CN: 是否仅构建镜像索引
+
+controls:
+  force:
+    type: boolean
+    default: false
+    description:
+      en: allow cascading deletion of repositories and images in the namespace
+      zh-CN: 允许级联删除命名空间下的仓库与镜像
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    default: 300s
+    description:
+      en: wait timeout
+      zh-CN: 等待超时时间
+  filter:
+    type: key_value
+    repeatable: true
+    description:
+      en: filter expression key=value
+      zh-CN: 过滤表达式 key=value
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum namespaces to return
+      zh-CN: 最多返回命名空间数量
+  page:
+    type: integer
+    default: 1
+    description:
+      en: results page to return
+      zh-CN: 返回结果页码
+
+probes:
+  attribute:
+    api: GetNamespace
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.NamespaceName
+      state: $.NamespaceStatus
+      fields:
+        name: $.NamespaceName
+        namespace_id: $.NamespaceId
+        status: $.NamespaceStatus
+        auto_create_repo: $.AutoCreateRepo
+        default_repo_configuration: $.DefaultRepoConfiguration
+        default_repo_type: $.DefaultRepoType
+        resource_group: $.ResourceGroupId
+        instance: $.InstanceId
+  list:
+    api: ListNamespace
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+      NamespaceStatus: $.status
+      NamespaceName: $.name
+    response:
+      items: $.Namespaces
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.NamespaceName
+      state: $.NamespaceStatus
+      fields:
+        name: $.NamespaceName
+        namespace_id: $.NamespaceId
+        status: $.NamespaceStatus
+        auto_create_repo: $.AutoCreateRepo
+        default_repo_configuration: $.DefaultRepoConfiguration
+        default_repo_type: $.DefaultRepoType
+        resource_group: $.ResourceGroupId
+        instance: $.InstanceId
+
+waiters:
+  absent_after_delete:
+    probe: attribute
+    target: absent
+    interval: 2s
+    timeout: 300s
+
+bindings:
+  create_namespace:
+    api: CreateNamespace
+    hooks:
+      before: [normalize_default_repo_configuration]
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+      AutoCreateRepo: $.auto_create_repo
+      DefaultRepoConfiguration: $.default_repo_configuration
+    require_all:
+      - request: InstanceId
+      - request: NamespaceName
+    request_id_from: $.RequestId
+  update_namespace:
+    api: UpdateNamespace
+    hooks:
+      before: [normalize_default_repo_configuration]
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+      AutoCreateRepo: $.auto_create_repo
+      DefaultRepoConfiguration: $.default_repo_configuration
+    require_all:
+      - request: InstanceId
+      - request: NamespaceName
+    require_any:
+      - request: AutoCreateRepo
+      - request: DefaultRepoConfiguration
+    request_id_from: $.RequestId
+  delete_namespace:
+    api: DeleteNamespace
+    hooks:
+      before: [ensure_namespace_empty]
+      api_calls:
+        - hook: ensure_namespace_empty
+          api: ListRepository
+          phase: preflight
+          purpose:
+            en: reject deletion when the namespace still contains repositories
+            zh-CN: 命名空间下仍有仓库时拒绝删除
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+    require_all:
+      - request: InstanceId
+      - request: NamespaceName
+    request_id_from: $.RequestId
+  delete_namespace_cascade:
+    api: DeleteNamespace
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+    require_all:
+      - request: InstanceId
+      - request: NamespaceName
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    examples:
+      - ecctl acr namespace create --instance <cri-id> --name <namespace-name>
+      - 'ecctl acr namespace create --instance <cri-id> --name <namespace-name> --auto-create-repo=true --default-repo-configuration ''{"repo_type":"PRIVATE","tag_immutability":true}'''
+    description:
+      en: Create a namespace
+      zh-CN: 创建命名空间
+    input:
+      fields:
+        - instance:
+            required: true
+        - name:
+            required: true
+        - auto_create_repo
+        - default_repo_configuration
+    workflow:
+      - binding: create_namespace
+      - probe: attribute
+        ids:
+          - $input.name
+        as: final
+      - emit:
+          fields:
+            name: $input.name
+            instance: $input.instance
+  update:
+    examples:
+      - ecctl acr namespace update <namespace-name> --instance <cri-id> --auto-create-repo=true
+    description:
+      en: Update namespace attributes
+      zh-CN: 更新命名空间属性
+    input:
+      fields:
+        - name:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - auto_create_repo
+        - default_repo_configuration
+    require_any:
+      - raw: $.auto_create_repo
+      - raw: $.default_repo_configuration
+    workflow:
+      - binding: update_namespace
+      - probe: attribute
+        ids:
+          - $input.name
+        as: final
+      - emit:
+          fields:
+            name: $input.name
+            instance: $input.instance
+  delete:
+    examples:
+      - ecctl acr namespace delete <namespace-name> --instance <cri-id>
+      - ecctl acr namespace delete <namespace-name> --instance <cri-id> --force
+    description:
+      en: Delete a namespace
+      zh-CN: 删除命名空间
+    input:
+      fields:
+        - name:
+            required: true
+            positional: true
+        - instance:
+            required: true
+      controls:
+        - force
+        - no_wait
+        - timeout
+    workflow:
+      - binding: delete_namespace
+        unless: input.force
+      - binding: delete_namespace_cascade
+        when: input.force
+      - wait: absent_after_delete
+        ids:
+          - $input.name
+        unless: input.no_wait
+      - emit:
+          fields:
+            name: $input.name
+            instance: $input.instance
+          deleted: true
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr namespace get <namespace-name> --instance <cri-id>
+    description:
+      en: Get a namespace
+      zh-CN: 获取命名空间
+    input:
+      fields:
+        - name:
+            required: true
+            positional: true
+        - instance:
+            required: true
+    workflow:
+      - probe: attribute
+        ids:
+          - $input.name
+        not_found: error
+  list:
+    examples:
+      - ecctl acr namespace list --instance <cri-id>
+      - ecctl acr namespace list --instance <cri-id> --filter status=NORMAL --page 2 --limit 30
+    description:
+      en: List namespaces
+      zh-CN: 列出命名空间
+    input:
+      fields:
+        - instance:
+            required: true
+      controls:
+        - filter
+        - limit
+        - page
+    filters:
+      status:
+        target: status
+      name:
+        target: name
+    workflow:
+      - probe: list
+        many: true

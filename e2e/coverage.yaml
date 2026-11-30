@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 67
-  operations: 315
+  resources: 68
+  operations: 320
   missing_cases: 0
   passed: 296
-  not_passed: 19
+  not_passed: 24
 resources:
   ack:
     ack:
@@ -506,6 +506,38 @@ resources:
           fingerprint: sha256:b19473158df87b3e46362b0db331f3b5944c164578e19be6de31bf91c2e756f8
           time: "2026-11-28T12:55:08+08:00"
           reason: live-verified
+    namespace:
+      operations:
+        create:
+          status: offline
+          case: cases/acr/namespace-lifecycle.yaml
+          fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
+          time: "2026-11-30T10:42:52.867115144+08:00"
+          reason: not-run
+        delete:
+          status: offline
+          case: cases/acr/namespace-lifecycle.yaml
+          fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
+          time: "2026-11-30T10:42:52.867115144+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/namespace-lifecycle.yaml
+          fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
+          time: "2026-11-30T10:42:52.867115144+08:00"
+          reason: not-run
+        list:
+          status: offline
+          case: cases/acr/namespace-lifecycle.yaml
+          fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
+          time: "2026-11-30T10:42:52.867115144+08:00"
+          reason: not-run
+        update:
+          status: offline
+          case: cases/acr/namespace-lifecycle.yaml
+          fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
+          time: "2026-11-30T10:42:52.867115144+08:00"
+          reason: not-run
   agentrun:
     sandbox:
       operations:

@@ -1,0 +1,98 @@
+# ACR enterprise edition namespace lifecycle inside the shared lookup-only
+# prerequisite instance. The namespace is run-scoped and free; the instance is
+# never created, deleted, or reconfigured here.
+resource: acr/namespace
+requires_prerequisites: [acr.instance]
+serial: true
+timeout: 10m
+
+steps:
+  - name: create
+    run: >
+      ecctl acr namespace create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --name {{.resource_prefix}}-ns
+      --auto-create-repo=false
+    at: $.namespace
+    expect:
+      name: {eq: "{{.resource_prefix}}-ns"}
+      status: {eq: NORMAL}
+      auto_create_repo: {eq: false}
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateNamespace")]) == 1'
+    capture:
+      namespace_name: name
+    teardown: >
+      ecctl acr namespace delete {{.namespace_name}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - name: get
+    run: >
+      ecctl acr namespace get {{.namespace_name}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.namespace
+    expect:
+      name: {eq: "{{.namespace_name}}"}
+      status: {eq: NORMAL}
+      namespace_id: {type: string, prefix: "crn-"}
+      instance: {eq: "{{.prerequisites.acr.instance.instance_id}}"}
+
+  - name: list by name
+    run: >
+      ecctl acr namespace list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --filter name={{.namespace_name}}
+    expect:
+      $.total: {ge: 1}
+      $.namespaces: {type: array, min_len: 1}
+    assert:
+      - 'len($.namespaces[?(@.name == "{{.namespace_name}}")]) == 1'
+
+  - name: list first page
+    run: >
+      ecctl acr namespace list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --limit 1
+    expect:
+      $.pagination.limit: {eq: 1}
+      $.pagination.returned: {eq: 1}
+      $.namespaces: {type: array, len: 1}
+    assert:
+      - '$.pagination.has_more == ($.total > 1)'
+      - '$.pagination.has_more == false || $.pagination.next_page =~ "^2$"'
+
+  - name: update
+    run: >
+      ecctl acr namespace update {{.namespace_name}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --auto-create-repo=true
+      --default-repo-configuration '{"repo_type":"PRIVATE","tag_immutability":true}'
+    at: $.namespace
+    expect:
+      name: {eq: "{{.namespace_name}}"}
+      auto_create_repo: {eq: true}
+      default_repo_configuration.repo_type: {eq: PRIVATE}
+      default_repo_configuration.tag_immutability: {eq: true}
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateNamespace")]) == 1'
+
+  - name: delete
+    run: >
+      ecctl acr namespace delete {{.namespace_name}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    expect:
+      $.deleted: {eq: true}
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteNamespace")]) == 1'
+
+  - name: namespace absent after delete
+    run: >
+      ecctl acr namespace get {{.namespace_name}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: {eq: not_found}
+      $.error.code: {eq: NotFound}
+      $.actions[0].action_name: {eq: GetNamespace}
+      $.actions[0].code: {eq: NAMESPACE_NOT_EXIST}
+      $.actions[0].request_id: {type: string, min_len: 1}

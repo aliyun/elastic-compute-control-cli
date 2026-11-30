@@ -3,6 +3,7 @@ product: acr
 priority: 8
 resources:
   - instance
+  - namespace
 description:
   en: Manage Container Registry enterprise edition resources
   zh-CN: 管理容器镜像服务企业版资源
