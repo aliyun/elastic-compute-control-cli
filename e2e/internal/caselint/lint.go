@@ -619,6 +619,9 @@ func checkCoverageCases(rep *Report, suites []*scenario.Suite, opts Options) err
 	if err != nil {
 		return err
 	}
+	if err := coverage.ValidateExclusionFields(reg); err != nil {
+		return err
+	}
 	resources := map[string]bool{}
 	for productName, product := range reg.Resources {
 		for resourceName := range product {
@@ -907,6 +910,9 @@ func loadCoverageResources(path string) (map[string]bool, error) {
 	}
 	reg, err := coverage.LoadRegistryFile(path)
 	if err != nil {
+		return nil, err
+	}
+	if err := coverage.ValidateExclusionFields(reg); err != nil {
 		return nil, err
 	}
 	for productName, product := range reg.Resources {
