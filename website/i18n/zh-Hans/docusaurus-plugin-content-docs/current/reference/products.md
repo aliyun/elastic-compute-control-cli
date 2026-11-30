@@ -45,11 +45,12 @@ description: "浏览 ecctl 支持的全部公开产品和资源。"
 
 管理容器镜像服务企业版资源
 
-**1 个资源**
+**2 个资源**
 
 | 资源 | 描述 |
 |---|---|
 | [instance](./resources/acr/instance.md) | 查询容器镜像服务企业版实例 |
+| [namespace](./resources/acr/namespace.md) | 管理容器镜像服务企业版命名空间 |
 
 ## [AGENTRUN](../category/agentrun)
 

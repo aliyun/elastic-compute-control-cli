@@ -282,6 +282,11 @@ non_sweepable:
   - resource: ack/vuls
     reason: provider-no-delete
     review_after: "2026-10-27"
+  # ACR namespace/repository APIs do not accept the E2E resource tags; the
+  # run-scoped case teardown and cleanup journal are the recovery path.
+  - resource: acr/namespace
+    reason: provider-limitation
+    review_after: "2026-12-30"
   - resource: lingjun/node-group
     reason: provider-limitation
     review_after: "2026-10-27"

@@ -54,6 +54,9 @@ func (c *OpenAPICaller) resourceResponseError(req *openAPIRequest, response map[
 	if c.isFCSandboxAPIKey() {
 		return c.fcApiKeyResponseError(req, response)
 	}
+	if c.isACRNamespace() {
+		return c.acrNamespaceResponseError(req, response)
+	}
 	if !c.isFCSandboxTeam() {
 		return openAPIBusinessError(response)
 	}

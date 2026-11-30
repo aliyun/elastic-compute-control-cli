@@ -222,6 +222,7 @@ API 转译：
 - ECS image name：`ecs instance create --image <name>` 可通过 DescribeImages 派生为 `ImageId`；显式 `.vhd` / 镜像 ID 不做额外查询。
 - lingjun vcc delete: 灵骏 VCC 没有独立 DeleteVcc 接口，CLI delete 实际调用 RefundVcc。两者语义一致（释放 VCC 资源），CLI 层保持 delete 形态；底层 OpenAPI 调用 RefundVcc。如果 eflo 后续上线真正的 DeleteVcc，把 spec 的 delete_to_absent binding api 字段改回 DeleteVcc 即可。
 - lingjun vcc update --bandwidth: UpdateVcc 在 OpenAPI 元数据中 OrderId 标记为可选，但 PAI 商业流程要求带宽变更必须先购买变配订单。CLI 层通过 require_when 强制 --bandwidth ⇒ --order-id，缺一不可，避免静默失败；如上游放宽限制可移除该约束。
+- acr namespace delete --force=false: DeleteNamespace 会级联删除命名空间下所有仓库及镜像，且云 API 无关闭级联的参数。CLI 默认 `--force=false` 时在 delete binding 的 before hook 调 ListRepository（InstanceId + RepoNamespaceName，PageSize=1）预检，`TotalCount>0` 以客户端 `DependencyViolation`（exit 2）拒绝，不调用 DeleteNamespace、不隐式删除依赖资源；`--force` 跳过预检，显式允许级联。预检只覆盖镜像仓库，Chart 命名空间/仓库属另一 API 族不在范围内；预检与删除之间存在竞态窗口。该转译经 acr.namespace 设计审批（docs/design/acr/namespace.md）人工 review。
 
 新增或修改本节条目必须人工 review。
 

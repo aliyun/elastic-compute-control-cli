@@ -2025,6 +2025,76 @@
       ]
     },
     {
+      "product": "acr",
+      "resource": "namespace",
+      "binding": "create_namespace",
+      "api": "CreateNamespace",
+      "parameters": [
+        "AutoCreateRepo",
+        "DefaultRepoConfiguration.ArtifactBuildRuleParameters.ImageIndexOnly",
+        "DefaultRepoConfiguration.RepoType",
+        "DefaultRepoConfiguration.TagImmutability",
+        "DefaultRepoType",
+        "InstanceId",
+        "NamespaceName"
+      ],
+      "covered": [
+        "AutoCreateRepo",
+        "DefaultRepoConfiguration",
+        "InstanceId",
+        "NamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "namespace",
+      "binding": "delete_namespace",
+      "api": "DeleteNamespace",
+      "parameters": [
+        "InstanceId",
+        "NamespaceName"
+      ],
+      "covered": [
+        "InstanceId",
+        "NamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "namespace",
+      "binding": "delete_namespace_cascade",
+      "api": "DeleteNamespace",
+      "parameters": [
+        "InstanceId",
+        "NamespaceName"
+      ],
+      "covered": [
+        "InstanceId",
+        "NamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "namespace",
+      "binding": "update_namespace",
+      "api": "UpdateNamespace",
+      "parameters": [
+        "AutoCreateRepo",
+        "DefaultRepoConfiguration.ArtifactBuildRuleParameters.ImageIndexOnly",
+        "DefaultRepoConfiguration.RepoType",
+        "DefaultRepoConfiguration.TagImmutability",
+        "DefaultRepoType",
+        "InstanceId",
+        "NamespaceName"
+      ],
+      "covered": [
+        "AutoCreateRepo",
+        "DefaultRepoConfiguration",
+        "InstanceId",
+        "NamespaceName"
+      ]
+    },
+    {
       "product": "agentrun",
       "resource": "sandbox",
       "binding": "create_sandbox",
