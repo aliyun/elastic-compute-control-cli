@@ -310,11 +310,15 @@ func CompareMetadataResources(baseDir, candidateDir string, resources []spec.Res
 				report.Skipped = append(report.Skipped, Skipped{Product: resource.Product, Resource: resource.Resource, Binding: ref.name, API: ref.api, Reason: "non-POP provider"})
 				continue
 			}
-			before, err := base.operation(code, ref.api)
+			refCode := code
+			if ref.product != "" {
+				refCode = ref.product
+			}
+			before, err := base.operation(refCode, ref.api)
 			if err != nil {
 				return MetadataDiffReport{}, err
 			}
-			after, err := candidate.operation(code, ref.api)
+			after, err := candidate.operation(refCode, ref.api)
 			if err != nil {
 				return MetadataDiffReport{}, err
 			}
@@ -332,9 +336,9 @@ func CompareMetadataResources(baseDir, candidateDir string, resources []spec.Res
 				}
 				report.Changes = append(report.Changes, MetadataChange{Product: resource.Product, Resource: resource.Resource, Binding: ref.name, Operations: ref.operations, API: ref.api, Path: path, Kind: changeKind(old, next), Before: old, After: next, Compatibility: compatibility})
 			}
-			makeChange("api_version", base.products[strings.ToLower(code)].Version, candidate.products[strings.ToLower(code)].Version)
+			makeChange("api_version", base.products[strings.ToLower(refCode)].Version, candidate.products[strings.ToLower(refCode)].Version)
 			makeChange("version_style", operationStyle(before), operationStyle(after))
-			diffMetadataMaps("product", base.catalog[strings.ToLower(code)], candidate.catalog[strings.ToLower(code)], makeChange)
+			diffMetadataMaps("product", base.catalog[strings.ToLower(refCode)], candidate.catalog[strings.ToLower(refCode)], makeChange)
 			makeChange("api", operationName(before), operationName(after))
 			makeChange("deprecated", operationDeprecated(before), operationDeprecated(after))
 			makeChange("deprecated_detail", operationDetailDeprecated(before), operationDetailDeprecated(after))
@@ -376,19 +380,20 @@ func CompareMetadataResources(baseDir, candidateDir string, resources []spec.Res
 
 type resourceAPIRef struct {
 	name, api  string
+	product    string
 	operations []string
 }
 
 func resourceAPIRefs(resource spec.ResourceSpec) []resourceAPIRef {
 	refs := []resourceAPIRef{}
 	for name, binding := range resource.Bindings {
-		refs = append(refs, resourceAPIRef{name: name, api: binding.API, operations: operationNames(resource, name)})
+		refs = append(refs, resourceAPIRef{name: name, api: binding.API, product: binding.APIProduct, operations: operationNames(resource, name)})
 		for _, call := range binding.Hooks.APICalls {
 			refs = append(refs, resourceAPIRef{name: "hook:" + name + ":" + call.API, api: call.API, operations: operationNames(resource, name)})
 		}
 	}
 	for name, probe := range resource.Probes {
-		refs = append(refs, resourceAPIRef{name: "probe:" + name, api: probe.API, operations: operationNames(resource, name)})
+		refs = append(refs, resourceAPIRef{name: "probe:" + name, api: probe.API, product: probe.APIProduct, operations: operationNames(resource, name)})
 	}
 	sort.Slice(refs, func(i, j int) bool { return refs[i].name < refs[j].name })
 	return refs

@@ -39,6 +39,56 @@ schema:
       description:
         en: resource group ID
         zh-CN: 资源组 ID
+    name:
+      type: string
+      description:
+        en: instance name (3-30 characters; lowercase letters, digits, and separators, not at the start or end)
+        zh-CN: 实例名称（3~30 个字符；小写字母、数字、分隔符，不能位于首位或末位）
+    spec:
+      type: string
+      default: basic
+      enum: [basic, standard, advanced]
+      description:
+        en: instance edition for a new purchase
+        zh-CN: 新购实例版本
+    period:
+      type: integer
+      default: 1
+      min: 1
+      description:
+        en: subscription period in months
+        zh-CN: 订阅周期，单位月
+    site:
+      type: string
+      default: cn
+      enum: [cn, intl]
+      description:
+        en: purchase site; selects ProductType and the BSS endpoint
+        zh-CN: 购买站点；决定 ProductType 与 BSS 接入点
+    renewal_status:
+      type: string
+      default: manual
+      enum: [manual, auto]
+      description:
+        en: renewal status for a new purchase
+        zh-CN: 新购续费状态
+    renew_period:
+      type: integer
+      min: 1
+      description:
+        en: auto-renewal period in months; required when renewal-status is auto
+        zh-CN: 自动续费周期，单位月；renewal-status 为 auto 时必填
+    default_oss_bucket:
+      type: boolean
+      default: true
+      description:
+        en: use the default OSS bucket for instance storage
+        zh-CN: 使用默认 OSS Bucket 作为实例存储
+    instance_storage_name:
+      type: string
+      description:
+        en: custom OSS bucket name; required when default-oss-bucket is false
+        zh-CN: 自定义 OSS Bucket 名称；default-oss-bucket 为 false 时必填
 
 controls:
   filter:
@@ -60,6 +110,17 @@ controls:
     description:
       en: results page to return
       zh-CN: 返回结果页码
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    default: 300s
+    description:
+      en: wait timeout
+      zh-CN: 等待超时时间
 
 probes:
   list:
@@ -106,7 +167,166 @@ probes:
         modified_time: $.ModifiedTime
         instance_issue: $.InstanceIssue
 
+waiters:
+  running_after_create:
+    probe: attribute
+    target: RUNNING
+    interval: 5s
+    timeout: 600s
+    pending:
+      - field: status
+        values: [PENDING, STARTING]
+    failure:
+      states: [INIT_ERROR]
+  deleted_after_delete:
+    probe: list
+    target: absent
+    interval: 5s
+    timeout: 300s
+
+bindings:
+  create_to_running:
+    api: CreateInstance
+    api_product: bssopenapi
+    endpoint_region: $map_value($.site, "cn=cn-hangzhou", "intl=ap-southeast-1")
+    idempotency:
+      field: ClientToken
+      prefix: acr-instance-create
+    request:
+      ProductCode: acr
+      ProductType: $map_value($.site, "cn=acr_ee_public_cn", "intl=acr_ee_public_intl")
+      SubscriptionType: Subscription
+      Period: $.period
+      RenewalStatus: $map_value($.renewal_status, "manual=ManualRenewal", "auto=AutoRenewal")
+      RenewPeriod: $.renew_period
+      Parameter:
+        each:
+          sources:
+            - from_fields:
+                Code: InstanceType
+                Value: $map_value($.spec, "basic=Basic", "standard=Standard", "advanced=Advanced")
+            - from_fields:
+                Code: InstanceName
+                Value: $.name
+            - from_fields:
+                Code: Region
+                Value: $context.region
+            - from_fields:
+                Code: DefaultOssBucket
+                Value: $.default_oss_bucket
+            - from_fields:
+                Code: InstanceStorageName
+                Value: $.instance_storage_name
+              when_any: [Value]
+        fields:
+          Code: $.Code
+          Value: $.Value
+    require_all:
+      - request: ProductCode
+      - request: SubscriptionType
+    id_from: $.Data.InstanceId
+    request_id_from: $.RequestId
+    context_from:
+      order_id: $.Data.OrderId
+    wait: running_after_create
+  delete_to_absent:
+    api: RefundInstance
+    api_product: bssopenapi
+    endpoint_region: $map_value($.site, "cn=cn-hangzhou", "intl=ap-southeast-1")
+    idempotency:
+      field: ClientToken
+      prefix: acr-instance-delete
+    request:
+      ProductCode: acr
+      ProductType: $map_value($.site, "cn=acr_ee_public_cn", "intl=acr_ee_public_intl")
+      ImmediatelyRelease: 1
+      InstanceId: $.id
+    require_all:
+      - raw: $.id
+    request_id_from: $.RequestId
+    context_from:
+      order_id: $.Data.OrderId
+    wait: deleted_after_delete
+
 operations:
+  create:
+    examples:
+      - ecctl acr instance create --name <name>
+      - ecctl acr instance create --name <name> --spec standard --period 3 --site cn
+      - ecctl acr instance create --name <name> --renewal-status auto --renew-period 1
+    description:
+      en: "Create (subscribe to) an enterprise edition instance. Paid operation: creates a subscription order that is paid automatically (prepaid); there is no free tier."
+      zh-CN: "创建（订阅新购）企业版实例。付费操作：生成订阅订单并自动支付（包年包月预付费），无免费额度。"
+    help:
+      en: "Paid operation: creating an instance places a subscription order and pays it automatically (prepaid, monthly). There is no free tier. --site selects the purchase site (cn/intl), the ProductType, and the BSS endpoint. By default the command waits for the instance to reach RUNNING; --no-wait returns only id/order_id without claiming readiness."
+      zh-CN: "付费操作：创建实例会生成订阅订单并自动支付（包年包月预付费），无免费额度。--site 选择购买站点（cn/intl）、ProductType 与 BSS 接入点。默认等待实例进入 RUNNING；--no-wait 仅返回 id/order_id，不声称实例已就绪。"
+    input:
+      fields:
+        - name:
+            required: true
+        - spec
+        - period
+        - site
+        - renewal_status
+        - renew_period
+        - default_oss_bucket
+        - instance_storage_name
+      controls:
+        - no_wait
+        - timeout
+    require_when:
+      - when_any: [renewal_status=auto]
+        require_any: [renew_period]
+      - when_any: [default_oss_bucket=false]
+        require_any: [instance_storage_name]
+    workflow:
+      - binding: create_to_running
+        wait_unless: input.no_wait
+      - probe: attribute
+        ids:
+          - $context.id
+        as: final
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $context.id
+            order_id: $context.order_id
+  delete:
+    examples:
+      - ecctl acr instance delete <cri-id>
+      - ecctl acr instance delete <cri-id> --site intl
+    description:
+      en: "Delete (refund and release) an enterprise edition instance. Billing-impacting and irreversible: only the actually paid amount is refunded, used vouchers are not refunded, and a refunded instance cannot be recovered. Refund is available only to direct-sales customers; product support is not guaranteed, and product-support restrictions require the maintainer to request enablement via a ticket."
+      zh-CN: "删除（退订释放）企业版实例。计费影响且不可恢复：仅退还实付金额，已使用代金券不退还，退订后的实例无法恢复。仅支持直销客户调用；产品支持不保证，若返回产品支持限制须由维护者提交工单申请开通。"
+    help:
+      en: "Billing-impacting, irreversible operation: delete refunds the instance through the BSS RefundInstance API and releases it immediately (ImmediatelyRelease=1). Only the actually paid amount is refunded; used vouchers are not refunded, and a refunded instance cannot be recovered. RefundInstance is available only to direct-sales customers and product support is not guaranteed; if a product-support restriction is returned, the maintainer must request enablement via a ticket. --site selects the ProductType and BSS endpoint. By default the command waits until the instance disappears from the list; --no-wait reports only request acceptance (id/order_id)."
+      zh-CN: "计费影响且不可恢复操作：delete 通过 BSS RefundInstance 通用退订 API 退订并立即释放实例（ImmediatelyRelease=1）。仅退还实付金额部分，已使用代金券不退还，退订后的实例无法恢复。RefundInstance 仅支持直销客户调用，产品支持不保证；若返回产品支持限制，须由维护者提交工单申请开通。--site 选择 ProductType 与 BSS 接入点。默认等待实例从列表消失；--no-wait 仅报告请求已受理（id/order_id）。"
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - site
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: delete_to_absent
+        wait_unless: input.no_wait
+      - emit:
+          fields:
+            id: $input.id
+            order_id: $context.order_id
+      - emit:
+          deleted: true
+        unless: input.no_wait
+    output:
+      fields:
+        actions: $result.actions
+        id: $result.item.id
+        order_id: $result.item.order_id
+        deleted: {value: $result.deleted, unless: $input.no_wait}
+        deletion_requested: {value: true, when: $input.no_wait}
   get:
     aliases: [show, describe]
     examples:

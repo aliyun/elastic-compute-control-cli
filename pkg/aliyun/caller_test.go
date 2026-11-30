@@ -2650,3 +2650,55 @@ func TestCallRawDoesNotRetryTransientNetworkErrorOnWriteOperation(t *testing.T) 
 		t.Fatalf("attempts = %d, want 1 (no retry for a write op)", len(fake.requests))
 	}
 }
+
+func TestOpenAPICallerCallerForProductPinsBSSEndpoint(t *testing.T) {
+	caller := &OpenAPICaller{
+		Product: "cr",
+		Region:  "cn-beijing",
+		Profile: resolvedOpenAPIProfile{ExpectedAccountID: "1234567890", PinCredentialIdentity: true},
+	}
+	for _, tc := range []struct {
+		endpointRegion string
+		wantDomain     string
+	}{
+		{"cn-hangzhou", "business.aliyuncs.com"},
+		{"ap-southeast-1", "business.ap-southeast-1.aliyuncs.com"},
+	} {
+		routed, err := caller.CallerForProduct("bssopenapi", tc.endpointRegion)
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		bss, ok := routed.(*OpenAPICaller)
+		if !ok {
+			t.Fatalf("routed caller type %T", routed)
+		}
+		if bss.Product != "bssopenapi" || bss.Profile.ExpectedAccountID != "1234567890" || !bss.Profile.PinCredentialIdentity {
+			t.Fatalf("routed caller must keep product routing and credential pin: %#v", bss)
+		}
+		req, err := bss.commonRequest("CreateInstance", map[string]any{
+			"ProductCode":      "acr",
+			"SubscriptionType": "Subscription",
+			"ProductType":      "acr_ee_public_cn",
+		})
+		if err != nil {
+			t.Fatalf("commonRequest: %v", err)
+		}
+		if req.Domain != tc.wantDomain {
+			t.Fatalf("endpointRegion %q domain = %q, want %q", tc.endpointRegion, req.Domain, tc.wantDomain)
+		}
+		if req.RegionId != "cn-beijing" {
+			t.Fatalf("endpoint_region must not change RegionId: %q", req.RegionId)
+		}
+	}
+}
+
+func TestOpenAPICallerCallerForProductEmptyProductKeepsCurrent(t *testing.T) {
+	caller := &OpenAPICaller{Product: "cr", Region: "cn-beijing"}
+	routed, err := caller.CallerForProduct("", "cn-hangzhou")
+	if err != nil {
+		t.Fatalf("CallerForProduct: %v", err)
+	}
+	if routed.(*OpenAPICaller).Product != "cr" {
+		t.Fatalf("empty apiProduct must keep current product")
+	}
+}

@@ -74,3 +74,21 @@ func TestResolveExpressionKeyValuePairs(t *testing.T) {
 		t.Fatalf("kv_pairs = %#v, want %#v", value, want)
 	}
 }
+
+func TestResolveExpressionMapValue(t *testing.T) {
+	ctx := ExecutionContext{Input: map[string]any{"site": "intl", "empty": ""}}
+	value, ok, err := ResolveExpression(`$map_value($.site, "cn=acr_ee_public_cn", "intl=acr_ee_public_intl")`, ctx)
+	if err != nil || !ok || value != "acr_ee_public_intl" {
+		t.Fatalf("map_value intl = %#v ok=%v err=%v", value, ok, err)
+	}
+	value, ok, err = ResolveExpression(`$map_value($.empty, "cn=x")`, ctx)
+	if err != nil || !isEmpty(value) {
+		t.Fatalf("map_value empty must resolve empty: %#v ok=%v err=%v", value, ok, err)
+	}
+	if _, _, err = ResolveExpression(`$map_value($.site, "cn=x")`, ctx); err == nil {
+		t.Fatalf("map_value unmapped value must error")
+	}
+	if _, _, err = ResolveExpression(`$map_value($.site, "cn")`, ctx); err == nil {
+		t.Fatalf("map_value malformed pair must error")
+	}
+}

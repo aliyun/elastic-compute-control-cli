@@ -2195,7 +2195,7 @@ func validateOperationRequireWhen(resource spec.ResourceSpec, operation spec.Ope
 	missing := []string{}
 	seen := map[string]bool{}
 	for _, requirement := range operation.RequireWhen {
-		if !anyOperationFieldPresent(requirement.WhenAny, input) || anyOperationFieldPresent(requirement.RequireAny, input) {
+		if !anyOperationConditionMatched(requirement.WhenAny, input) || anyOperationFieldPresent(requirement.RequireAny, input) {
 			continue
 		}
 		for _, field := range operationFieldDisplayNames(resource, operation, requirement.RequireAny) {
@@ -2215,6 +2215,24 @@ func validateOperationRequireWhen(resource spec.ResourceSpec, operation spec.Ope
 func anyOperationFieldPresent(names []string, input map[string]any) bool {
 	for _, name := range names {
 		if value, ok := input[name]; ok && !isInputValueEmpty(value) {
+			return true
+		}
+	}
+	return false
+}
+
+// anyOperationConditionMatched evaluates require_when when_any entries. A plain
+// entry matches when the field is present and non-empty. A "field=value" entry
+// matches only when the field is present and its value equals the given value,
+// enabling value-conditional requirements (for example renewal_status=auto).
+func anyOperationConditionMatched(names []string, input map[string]any) bool {
+	for _, name := range names {
+		field, want, hasValue := strings.Cut(name, "=")
+		value, ok := input[field]
+		if !ok || isInputValueEmpty(value) {
+			continue
+		}
+		if !hasValue || strings.EqualFold(strings.TrimSpace(fmt.Sprint(value)), strings.TrimSpace(want)) {
 			return true
 		}
 	}

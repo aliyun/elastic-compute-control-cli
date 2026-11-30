@@ -1113,7 +1113,7 @@ func sweepCheckCmd() *cobra.Command {
 }
 
 func coverageCmd() *cobra.Command {
-	var specsDir, casesDir, output, ecctlBin, capabilitiesPath, surface string
+	var specsDir, casesDir, output, ecctlBin, capabilitiesPath, surface, registryPath string
 	var failOnGap, failOnResourceGap bool
 	cmd := &cobra.Command{
 		Use:   "coverage",
@@ -1123,11 +1123,15 @@ func coverageCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			excluded, err := coverage.LoadExclusions(registryPath)
+			if err != nil {
+				return err
+			}
 			var rep *coverage.Report
 			if selection == nil {
-				rep, err = coverage.Analyze(specsDir, casesDir)
+				rep, err = coverage.AnalyzeWithExclusions(specsDir, casesDir, nil, excluded)
 			} else {
-				rep, err = coverage.AnalyzeForCapabilities(specsDir, casesDir, selection.Filter)
+				rep, err = coverage.AnalyzeWithExclusions(specsDir, casesDir, selection.Filter, excluded)
 			}
 			if err != nil {
 				return err
@@ -1163,6 +1167,7 @@ func coverageCmd() *cobra.Command {
 	f.StringVar(&ecctlBin, "ecctl-bin", "", "ecctl binary whose capabilities define the selected surface")
 	f.StringVar(&capabilitiesPath, "capabilities", "", "capabilities JSON file used to filter coverage")
 	f.StringVar(&surface, "surface", string(scenario.SurfacePublic), "capability surface: public|full")
+	f.StringVar(&registryPath, "registry", "", "coverage registry file whose exclusions exempt resources from gaps")
 	f.BoolVar(&failOnGap, "fail-on-gap", false, "exit non-zero if any capability is uncovered")
 	f.BoolVar(&failOnResourceGap, "fail-on-resource-gap", false, "exit non-zero if any implemented resource has no E2E case")
 	cmd.AddCommand(coverageRegistryCmd())

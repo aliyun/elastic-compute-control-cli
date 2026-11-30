@@ -625,6 +625,20 @@ func checkCoverageCases(rep *Report, suites []*scenario.Suite, opts Options) err
 			resources[productName+"/"+resourceName] = true
 		}
 	}
+	excluded := coverage.ExcludedResources(reg)
+	for resource := range excluded {
+		resources[resource] = true
+	}
+	for _, suite := range suites {
+		if excluded[suite.Resource] {
+			rep.add(suite.Path, "", "excluded_primary_resource", fmt.Sprintf("resource %s is excluded from automated E2E and must not be the primary resource of a case", suite.Resource))
+		}
+		for _, resource := range suite.Covers {
+			if excluded[resource] {
+				rep.add(suite.Path, "", "excluded_primary_resource", fmt.Sprintf("resource %s is excluded from automated E2E and must not be covered as a primary resource", resource))
+			}
+		}
+	}
 	caseCapabilities := map[string]map[coverage.Capability]bool{}
 	for _, suite := range suites {
 		resolved := normalizePath(suite.Path, "")
@@ -899,6 +913,11 @@ func loadCoverageResources(path string) (map[string]bool, error) {
 		for resourceName := range product {
 			out[productName+"/"+resourceName] = true
 		}
+	}
+	// Excluded resources remain legal command resources so sibling cases may
+	// still reference them in cross-resource dependency steps.
+	for resource := range coverage.ExcludedResources(reg) {
+		out[resource] = true
 	}
 	return out, nil
 }

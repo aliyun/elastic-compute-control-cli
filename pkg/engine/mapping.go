@@ -162,6 +162,26 @@ func ResolveExpression(expr string, ctx ExecutionContext) (any, bool, error) {
 			return nil, false, nil
 		}
 		return items[0], true, nil
+	case strings.HasPrefix(expr, "$map_value(") && strings.HasSuffix(expr, ")"):
+		args := splitExpressionArgs(expr[len("$map_value(") : len(expr)-1])
+		if len(args) < 2 {
+			return nil, false, fmt.Errorf("mapping expression %q expects a source and at least one key=value pair", expr)
+		}
+		source, ok, err := resolveExpressionArgument(strings.TrimSpace(args[0]), ctx)
+		if err != nil || !ok || isEmpty(source) {
+			return nil, ok, err
+		}
+		key := strings.TrimSpace(fmt.Sprint(source))
+		for _, pair := range args[1:] {
+			from, to, found := strings.Cut(strings.TrimSpace(pair), "=")
+			if !found {
+				return nil, false, fmt.Errorf("mapping expression %q expects key=value pairs", expr)
+			}
+			if strings.Trim(strings.TrimSpace(from), `"'`) == key {
+				return strings.Trim(strings.TrimSpace(to), `"'`), true, nil
+			}
+		}
+		return nil, false, ecerrors.Client("InvalidParameter", fmt.Sprintf("value %q is not one of the mapped values", key))
 	case strings.HasPrefix(expr, "$."):
 		source := any(ctx.Input)
 		if ctx.Current != nil {

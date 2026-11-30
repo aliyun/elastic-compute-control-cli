@@ -2516,3 +2516,34 @@ func fakeVPCSpecForEngine(t *testing.T) spec.ResourceSpec {
 func testContext() context.Context {
 	return context.Background()
 }
+
+type routingFakeCaller struct {
+	fakeCaller
+	routes []string
+}
+
+func (f *routingFakeCaller) CallerForProduct(apiProduct, endpointRegion string) (Caller, error) {
+	f.routes = append(f.routes, apiProduct+"|"+endpointRegion)
+	return f, nil
+}
+
+func TestExecutorCallerForRouting(t *testing.T) {
+	plain := &fakeCaller{}
+	executor := NewExecutor(spec.ResourceSpec{}, plain)
+	if caller, err := executor.callerFor("", "", ExecutionContext{}); err != nil || caller != plain {
+		t.Fatalf("no routing must return the resource caller: %v %v", caller, err)
+	}
+	if _, err := executor.callerFor("bssopenapi", "cn-hangzhou", ExecutionContext{}); err == nil {
+		t.Fatalf("caller without ProductCallerResolver must reject api_product routing")
+	}
+
+	routing := &routingFakeCaller{}
+	executor = NewExecutor(spec.ResourceSpec{}, routing)
+	caller, err := executor.callerFor("bssopenapi", `$map_value($.site, "cn=cn-hangzhou", "intl=ap-southeast-1")`, ExecutionContext{Input: map[string]any{"site": "intl"}})
+	if err != nil || caller != routing {
+		t.Fatalf("routing caller: %v %v", caller, err)
+	}
+	if len(routing.routes) != 1 || routing.routes[0] != "bssopenapi|ap-southeast-1" {
+		t.Fatalf("endpoint_region expression must resolve before routing: %#v", routing.routes)
+	}
+}

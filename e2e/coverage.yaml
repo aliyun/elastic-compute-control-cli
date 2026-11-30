@@ -5,10 +5,14 @@ generated:
 summary:
   surface: public
   resources: 68
-  operations: 320
-  missing_cases: 0
-  passed: 301
+  operations: 322
+  missing_cases: 4
+  passed: 299
   not_passed: 19
+exclusions:
+  - resource: acr/instance
+    reason: create/delete 均为付费/计费影响操作且退订不可恢复；维护者 2026-11-30 指示整个资源撤出自动化 E2E（delete 经 RefundInstance 实现后该指示未被撤销）
+    approval: 工作项 6cc8501f 维护者 2026-11-30 实例设计复审补充与本资源设计人工批准
 resources:
   ack:
     ack:
@@ -492,20 +496,6 @@ resources:
           time: "2026-07-28T18:10:09.278946+08:00"
           reason: live-verified
   acr:
-    instance:
-      operations:
-        get:
-          status: live-pass
-          case: cases/acr/instance-lifecycle.yaml
-          fingerprint: sha256:b19473158df87b3e46362b0db331f3b5944c164578e19be6de31bf91c2e756f8
-          time: "2026-11-28T12:55:08+08:00"
-          reason: live-verified
-        list:
-          status: live-pass
-          case: cases/acr/instance-lifecycle.yaml
-          fingerprint: sha256:b19473158df87b3e46362b0db331f3b5944c164578e19be6de31bf91c2e756f8
-          time: "2026-11-28T12:55:08+08:00"
-          reason: live-verified
     namespace:
       operations:
         create:

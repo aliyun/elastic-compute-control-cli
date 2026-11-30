@@ -217,7 +217,11 @@ func CollectBaseline(specDir string, opts Options) (Baseline, error) {
 			code = resource.Product
 		}
 		for bindingName, binding := range resource.Bindings {
-			leaves, _, err := resolveLeaves(resolver, code, binding.API)
+			bindingCode := code
+			if binding.APIProduct != "" {
+				bindingCode = binding.APIProduct
+			}
+			leaves, _, err := resolveLeaves(resolver, bindingCode, binding.API)
 			if err != nil {
 				return Baseline{}, fmt.Errorf("resolve metadata for %s/%s binding %s (%s): %w",
 					resource.Product, resource.Resource, bindingName, binding.API, err)
@@ -290,7 +294,11 @@ func DetectResources(resources []spec.ResourceSpec, baseline Baseline, opts Opti
 				report.addSkipped(resource, bindingName, binding, "no drift baseline entry; refresh the baseline")
 				continue
 			}
-			leaves, operation, err := resolveLeaves(resolver, code, binding.API)
+			bindingCode := code
+			if binding.APIProduct != "" {
+				bindingCode = binding.APIProduct
+			}
+			leaves, operation, err := resolveLeaves(resolver, bindingCode, binding.API)
 			if err != nil {
 				return Report{}, fmt.Errorf("resolve metadata for baseline binding %s/%s %s (%s): %w",
 					resource.Product, resource.Resource, bindingName, binding.API, err)
@@ -524,6 +532,16 @@ func resourceProductCodes(resources []spec.ResourceSpec) []string {
 			code = resource.Product
 		}
 		codes[strings.ToLower(strings.TrimSpace(code))] = true
+		for _, binding := range resource.Bindings {
+			if binding.APIProduct != "" {
+				codes[strings.ToLower(strings.TrimSpace(binding.APIProduct))] = true
+			}
+		}
+		for _, probe := range resource.Probes {
+			if probe.APIProduct != "" {
+				codes[strings.ToLower(strings.TrimSpace(probe.APIProduct))] = true
+			}
+		}
 	}
 	return sortedKeys(codes)
 }

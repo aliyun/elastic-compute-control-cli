@@ -156,11 +156,25 @@ type fakeSpecCall struct {
 	request   map[string]any
 }
 
+type fakeSpecRoute struct {
+	apiProduct     string
+	endpointRegion string
+}
+
 type fakeSpecCaller struct {
 	calls                 []fakeSpecCall
 	errors                []error
 	responses             []map[string]any
 	responseWhenExhausted map[string]any
+	routes                []fakeSpecRoute
+}
+
+// CallerForProduct satisfies engine.ProductCallerResolver so specs that route a
+// probe or binding to another api_product can be exercised with the fake. It
+// records the routing and reuses the same fake for the routed calls.
+func (f *fakeSpecCaller) CallerForProduct(apiProduct, endpointRegion string) (engine.Caller, error) {
+	f.routes = append(f.routes, fakeSpecRoute{apiProduct: apiProduct, endpointRegion: endpointRegion})
+	return f, nil
 }
 
 func (f *fakeSpecCaller) Call(_ context.Context, operation string, request map[string]any) (map[string]any, error) {

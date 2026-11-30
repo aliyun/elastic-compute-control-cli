@@ -42,7 +42,7 @@ type specFile struct {
 
 // Analyze loads specs and cases and computes the coverage gap.
 func Analyze(specsDir, casesDir string) (*Report, error) {
-	return analyze(specsDir, casesDir, nil)
+	return analyze(specsDir, casesDir, nil, nil)
 }
 
 // AnalyzeForCapabilities computes coverage only for the selected command
@@ -50,10 +50,17 @@ func Analyze(specsDir, casesDir string) (*Report, error) {
 // public E2E case while the unfiltered Analyze contract remains available for
 // full-spec audits.
 func AnalyzeForCapabilities(specsDir, casesDir string, filter map[Capability]bool) (*Report, error) {
-	return analyze(specsDir, casesDir, filter)
+	return analyze(specsDir, casesDir, filter, nil)
 }
 
-func analyze(specsDir, casesDir string, filter map[Capability]bool) (*Report, error) {
+// AnalyzeWithExclusions computes coverage after subtracting maintainer-approved
+// resource-level exclusions. Excluded resources are exempt from both operation
+// gaps and resource gaps.
+func AnalyzeWithExclusions(specsDir, casesDir string, filter map[Capability]bool, excluded map[string]bool) (*Report, error) {
+	return analyze(specsDir, casesDir, filter, excluded)
+}
+
+func analyze(specsDir, casesDir string, filter map[Capability]bool, excluded map[string]bool) (*Report, error) {
 	declared, index, err := loadDeclared(specsDir)
 	if err != nil {
 		return nil, err
@@ -63,6 +70,11 @@ func analyze(specsDir, casesDir string, filter map[Capability]bool) (*Report, er
 			if !filter[capability] {
 				delete(declared, capability)
 			}
+		}
+	}
+	for capability := range declared {
+		if excluded[capability.Resource] {
+			delete(declared, capability)
 		}
 	}
 	covered, primaryCoveredResources, err := loadCovered(casesDir, index)

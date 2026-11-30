@@ -362,13 +362,15 @@ func (e *Executor) runSingleBinding(ctx context.Context, req Request, step spec.
 	}
 
 	transition := spec.Transition{
-		Call:          binding.API,
-		Request:       binding.Request,
-		Idempotency:   binding.Idempotency,
-		Retry:         binding.Retry,
-		IDFrom:        binding.IDFrom,
-		RequestIDFrom: binding.RequestIDFrom,
-		Wait:          binding.Wait,
+		Call:           binding.API,
+		APIProduct:     binding.APIProduct,
+		EndpointRegion: binding.EndpointRegion,
+		Request:        binding.Request,
+		Idempotency:    binding.Idempotency,
+		Retry:          binding.Retry,
+		IDFrom:         binding.IDFrom,
+		RequestIDFrom:  binding.RequestIDFrom,
+		Wait:           binding.Wait,
 	}
 	if transition.Idempotency.Field != "" {
 		if _, ok := request[transition.Idempotency.Field]; !ok {
