@@ -66,6 +66,21 @@ const sidebars: SidebarsConfig = {
     },
     {
       type: 'category',
+      label: 'Examples',
+      items: [
+        'examples/ecs',
+        'examples/ack',
+        'examples/acr',
+        'examples/agentrun',
+        'examples/lingjun',
+        'examples/rg',
+        'examples/sandbox',
+        'examples/tag',
+        'examples/vpc',
+      ],
+    },
+    {
+      type: 'category',
       label: 'Reference',
       items: [
         {

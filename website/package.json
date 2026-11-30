@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "gen:reference": "node scripts/gen-reference.mjs",
+    "gen:examples": "node scripts/gen-examples.mjs",
     "docusaurus": "docusaurus",
     "start": "docusaurus start",
     "test": "node --test src/clientModules/*.test.cjs src/theme/*.test.cjs scripts/*.test.mjs",

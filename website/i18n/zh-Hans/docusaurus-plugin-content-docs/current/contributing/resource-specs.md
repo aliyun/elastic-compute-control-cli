@@ -60,6 +60,19 @@ npm --prefix website run gen:reference
 
 提交重新生成的 Markdown：`website/docs/reference/resources/` 及其 `zh-Hans` 对应目录。
 
+## 示例页
+
+**示例** 下的按产品页面由 `ecctl examples` 生成，而非手写。
+修改 spec 后，重新构建二进制并重新生成：
+
+```bash
+make metadata-prepare
+make build
+npm --prefix website run gen:examples
+```
+
+提交重新生成的 Markdown：`website/docs/examples/` 及其 `zh-Hans` 对应目录。
+
 ## 验证
 
 优先使用项目目标：
