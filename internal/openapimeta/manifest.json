@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "77bb12a9a78a6620000924a9af5c5a5235f28c19",
-  "index_sha256": "132682d7e5d4e46bba104c2ee3649258b94d36afe5b295ac8188581357678eb3",
-  "products": 361,
-  "operations": 27369,
-  "files": 27732,
-  "uncompressed_bytes": 193239688,
+  "revision": "04f3e0a26f7033cf7f23e4c943047ed9a06e5f09",
+  "index_sha256": "82f6a92f904d3210cf86376a2f9c2311a06369b28b0ccdf527f0f1b8fa140cb7",
+  "products": 362,
+  "operations": 27453,
+  "files": 27817,
+  "uncompressed_bytes": 194408195,
   "default_versions": [
     {
       "code": "acc",
@@ -78,7 +78,7 @@
       "code": "AgentCore",
       "canonical_code": "agentcore",
       "version": "2026-08-04",
-      "operations": 194
+      "operations": 211
     },
     {
       "code": "AgentExplorer",
@@ -108,7 +108,7 @@
       "code": "AgentLoop",
       "canonical_code": "agentloop",
       "version": "2026-05-20",
-      "operations": 83
+      "operations": 86
     },
     {
       "code": "AgentRetailVision",
@@ -270,7 +270,7 @@
       "code": "APIG",
       "canonical_code": "apig",
       "version": "2024-03-27",
-      "operations": 280
+      "operations": 281
     },
     {
       "code": "appflow",
@@ -474,7 +474,7 @@
       "code": "cloudsso",
       "canonical_code": "cloudsso",
       "version": "2021-05-15",
-      "operations": 90
+      "operations": 96
     },
     {
       "code": "Cms",
@@ -588,7 +588,7 @@
       "code": "dataworks-public",
       "canonical_code": "dataworks-public",
       "version": "2024-05-18",
-      "operations": 452
+      "operations": 476
     },
     {
       "code": "DBFS",
@@ -918,7 +918,7 @@
       "code": "emr-serverless-spark",
       "canonical_code": "emr-serverless-spark",
       "version": "2023-08-08",
-      "operations": 92
+      "operations": 94
     },
     {
       "code": "EMRASSISTANT",
@@ -960,7 +960,7 @@
       "code": "ESA",
       "canonical_code": "esa",
       "version": "2024-09-10",
-      "operations": 483
+      "operations": 493
     },
     {
       "code": "Ess",
@@ -1560,13 +1560,13 @@
       "code": "pai-dlc",
       "canonical_code": "pai-dlc",
       "version": "2020-12-03",
-      "operations": 43
+      "operations": 50
     },
     {
       "code": "pai-dsw",
       "canonical_code": "pai-dsw",
       "version": "2022-01-01",
-      "operations": 45
+      "operations": 46
     },
     {
       "code": "paiAutoML",
@@ -1686,7 +1686,7 @@
       "code": "Qualitycheck",
       "canonical_code": "qualitycheck",
       "version": "2019-01-15",
-      "operations": 107
+      "operations": 112
     },
     {
       "code": "QuanMiaoLightApp",
@@ -1717,6 +1717,12 @@
       "canonical_code": "qwenb2bmed",
       "version": "2026-11-16",
       "operations": 3
+    },
+    {
+      "code": "QwenCreate",
+      "canonical_code": "qwencreate",
+      "version": "2026-11-20",
+      "operations": 1
     },
     {
       "code": "QwenEduAiSuite",
@@ -1818,7 +1824,7 @@
       "code": "rtc",
       "canonical_code": "rtc",
       "version": "2018-01-11",
-      "operations": 131
+      "operations": 132
     },
     {
       "code": "rtc-white-board",
@@ -1842,7 +1848,7 @@
       "code": "safconsole",
       "canonical_code": "safconsole",
       "version": "2025-05-21",
-      "operations": 41
+      "operations": 40
     },
     {
       "code": "Sandbox",
@@ -2076,7 +2082,7 @@
       "code": "vod",
       "canonical_code": "vod",
       "version": "2017-03-21",
-      "operations": 192
+      "operations": 196
     },
     {
       "code": "VoiceNavigator",
@@ -2088,7 +2094,7 @@
       "code": "Vpc",
       "canonical_code": "vpc",
       "version": "2016-04-28",
-      "operations": 408
+      "operations": 410
     },
     {
       "code": "VpcIpam",
@@ -2118,7 +2124,7 @@
       "code": "WebsiteBuild",
       "canonical_code": "websitebuild",
       "version": "2025-04-29",
-      "operations": 187
+      "operations": 188
     },
     {
       "code": "WinNexo",
