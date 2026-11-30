@@ -1,7 +1,9 @@
 package caselint
 
 import (
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -102,5 +104,54 @@ steps:
 	}
 	if !found {
 		t.Fatalf("covering an excluded resource as primary must be rejected: %+v", rep.Errors)
+	}
+}
+
+func TestCheckRejectsInvalidExclusionFields(t *testing.T) {
+	cases := []struct {
+		name     string
+		reason   string
+		approval string
+		field    string
+	}{
+		{"missing reason", "", "maintainer design approval", "reason"},
+		{"missing approval", "paid operations", "", "approval"},
+		{"whitespace reason", "   ", "maintainer design approval", "reason"},
+		{"whitespace approval", "paid operations", "\t ", "approval"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			casesDir, inputs, coveragePath := writeExclusionLintFixture(t)
+			mustWrite(t, coveragePath, fmt.Sprintf(`
+version: 3
+exclusions:
+  - resource: ecs/instance
+    reason: %q
+    approval: %q
+resources:
+  ecs:
+    disk:
+      operations:
+        list:
+          status: offline
+          case: cases/ecs/disk.yaml
+          fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
+          time: "2026-07-15T00:00:00Z"
+          reason: not-run
+`, tc.reason, tc.approval))
+			mustWrite(t, filepath.Join(casesDir, "ecs", "disk.yaml"), `
+resource: ecs/disk
+steps:
+  - name: list disks
+    run: ecctl ecs disk list
+`)
+			rep, err := Check(Options{CasesDir: casesDir, InputsDir: inputs, CoveragePath: coveragePath})
+			if err == nil {
+				t.Fatalf("lint must reject exclusion with %s: %+v", tc.name, rep)
+			}
+			if !strings.Contains(err.Error(), "ecs/instance") || !strings.Contains(err.Error(), tc.field) {
+				t.Fatalf("error must name resource and field, got: %v", err)
+			}
+		})
 	}
 }

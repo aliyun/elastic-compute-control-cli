@@ -969,7 +969,8 @@ func ExcludedResources(reg *Registry) map[string]bool {
 }
 
 // LoadExclusions reads the exclusion resource set from a registry file. An empty
-// path yields an empty set.
+// path yields an empty set. Exclusions without a non-blank reason and approval
+// are rejected.
 func LoadExclusions(path string) (map[string]bool, error) {
 	if path == "" {
 		return map[string]bool{}, nil
@@ -978,7 +979,37 @@ func LoadExclusions(path string) (map[string]bool, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := ValidateExclusionFields(reg); err != nil {
+		return nil, err
+	}
 	return ExcludedResources(reg), nil
+}
+
+// ValidateExclusionFields rejects a registry whose exclusions lack a non-blank
+// reason or approval. Consumers that exempt coverage gaps with exclusions call
+// it before honoring the set, so a malformed entry cannot hide gaps outside the
+// registry check report.
+func ValidateExclusionFields(reg *Registry) error {
+	if reg == nil {
+		return nil
+	}
+	for _, exclusion := range reg.Exclusions {
+		if fields := blankExclusionFields(exclusion); len(fields) > 0 {
+			return fmt.Errorf("exclusion %s: %s must not be empty", exclusion.Resource, strings.Join(fields, " and "))
+		}
+	}
+	return nil
+}
+
+func blankExclusionFields(exclusion RegistryExclusion) []string {
+	var fields []string
+	if strings.TrimSpace(exclusion.Reason) == "" {
+		fields = append(fields, "reason")
+	}
+	if strings.TrimSpace(exclusion.Approval) == "" {
+		fields = append(fields, "approval")
+	}
+	return fields
 }
 
 func validateExclusions(rep *RegistryCheckReport, reg *Registry, declared map[Capability]bool) {
@@ -999,11 +1030,8 @@ func validateExclusions(rep *RegistryCheckReport, reg *Registry, declared map[Ca
 		if !declaredResources[exclusion.Resource] {
 			rep.add(exclusion.Resource, "", "unknown_exclusion_resource", "exclusion resource is not declared in specs")
 		}
-		if strings.TrimSpace(exclusion.Reason) == "" {
-			rep.add(exclusion.Resource, "", "invalid_exclusion_reason", "exclusion reason must not be empty")
-		}
-		if strings.TrimSpace(exclusion.Approval) == "" {
-			rep.add(exclusion.Resource, "", "invalid_exclusion_approval", "exclusion approval must not be empty")
+		for _, field := range blankExclusionFields(exclusion) {
+			rep.add(exclusion.Resource, "", "invalid_exclusion_"+field, "exclusion "+field+" must not be empty")
 		}
 	}
 }

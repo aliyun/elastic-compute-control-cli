@@ -2,6 +2,7 @@ package coverage
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -137,6 +138,8 @@ func TestExclusionCheckRejectsInvalidExclusions(t *testing.T) {
 	}{
 		{"empty reason", RegistryExclusion{Resource: "ecs/instance", Reason: "", Approval: "a"}, "invalid_exclusion_reason"},
 		{"empty approval", RegistryExclusion{Resource: "ecs/instance", Reason: "r", Approval: ""}, "invalid_exclusion_approval"},
+		{"whitespace reason", RegistryExclusion{Resource: "ecs/instance", Reason: "   ", Approval: "a"}, "invalid_exclusion_reason"},
+		{"whitespace approval", RegistryExclusion{Resource: "ecs/instance", Reason: "r", Approval: "\t "}, "invalid_exclusion_approval"},
 		{"unknown resource", RegistryExclusion{Resource: "ecs/missing", Reason: "r", Approval: "a"}, "unknown_exclusion_resource"},
 	}
 	for _, tc := range cases {
@@ -273,5 +276,67 @@ func TestAnalyzeWithExclusionsExemptsOperationAndResourceGaps(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("without exclusions instance create must be a gap: %+v", unexcluded.Gaps)
+	}
+}
+
+func TestLoadExclusionsRejectsInvalidFields(t *testing.T) {
+	cases := []struct {
+		name      string
+		exclusion RegistryExclusion
+		field     string
+	}{
+		{"missing reason", RegistryExclusion{Resource: "ecs/instance", Approval: "a"}, "reason"},
+		{"missing approval", RegistryExclusion{Resource: "ecs/instance", Reason: "r"}, "approval"},
+		{"whitespace reason", RegistryExclusion{Resource: "ecs/instance", Reason: "   ", Approval: "a"}, "reason"},
+		{"whitespace approval", RegistryExclusion{Resource: "ecs/instance", Reason: "r", Approval: "\t "}, "approval"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _, casesDir := writeExclusionFixture(t)
+			registryPath := filepath.Join(root, "coverage.yaml")
+			writeExclusionRegistry(t, registryPath, []RegistryExclusion{tc.exclusion}, map[string]RegistryOperation{
+				"create": diskOperation(t, casesDir, StatusLivePass, ReasonLiveVerified),
+				"list":   diskOperation(t, casesDir, StatusOffline, ReasonNotRun),
+			})
+			excluded, err := LoadExclusions(registryPath)
+			if err == nil {
+				t.Fatalf("LoadExclusions must reject %s, got %v", tc.name, excluded)
+			}
+			if !strings.Contains(err.Error(), tc.exclusion.Resource) || !strings.Contains(err.Error(), tc.field) {
+				t.Fatalf("error must name resource and field, got: %v", err)
+			}
+		})
+	}
+}
+
+func TestLoadExclusionsAcceptsValidExclusion(t *testing.T) {
+	root, _, casesDir := writeExclusionFixture(t)
+	registryPath := filepath.Join(root, "coverage.yaml")
+	writeExclusionRegistry(t, registryPath, []RegistryExclusion{validExclusion()}, map[string]RegistryOperation{
+		"create": diskOperation(t, casesDir, StatusLivePass, ReasonLiveVerified),
+		"list":   diskOperation(t, casesDir, StatusOffline, ReasonNotRun),
+	})
+	excluded, err := LoadExclusions(registryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(excluded) != 1 || !excluded["ecs/instance"] {
+		t.Fatalf("valid exclusion must load, got %v", excluded)
+	}
+}
+
+func TestExclusionCheckReportsEveryBlankField(t *testing.T) {
+	root, specs, cases := writeExclusionFixture(t)
+	registryPath := filepath.Join(root, "coverage.yaml")
+	writeExclusionRegistry(t, registryPath, []RegistryExclusion{{Resource: "ecs/instance", Reason: " ", Approval: "\t"}}, map[string]RegistryOperation{
+		"create": diskOperation(t, cases, StatusLivePass, ReasonLiveVerified),
+		"list":   diskOperation(t, cases, StatusOffline, ReasonNotRun),
+	})
+	report, err := CheckRegistryFile(specs, cases, registryPath, RegistryCheckOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reportHasCode(report, "invalid_exclusion_reason") || !reportHasCode(report, "invalid_exclusion_approval") {
+		t.Fatalf("registry check must report both blank fields: %+v", report.Errors)
 	}
 }
