@@ -77,6 +77,7 @@ type OpenAPICaller struct {
 	templateCreatedID     string
 	templateCreatedTeam   string
 	templateCreatedRegion string
+	templateScrub         bool
 
 	// Throttle-retry knobs; zero values fall back to the defaults above. Exposed
 	// (unexported, same-package) so tests can shrink intervals and inject sleep.
@@ -161,7 +162,7 @@ func (c *OpenAPICaller) CallerForProduct(apiProduct, endpointRegion string) (eng
 	if product == "" {
 		product = c.Product
 	}
-	return &OpenAPICaller{
+	routed := &OpenAPICaller{
 		Product:           product,
 		Resource:          c.Resource,
 		Region:            c.Region,
@@ -173,7 +174,18 @@ func (c *OpenAPICaller) CallerForProduct(apiProduct, endpointRegion string) (eng
 		retryBaseInterval: c.retryBaseInterval,
 		retryMaxInterval:  c.retryMaxInterval,
 		sleepFn:           c.sleepFn,
-	}, nil
+	}
+	if c.scrubsTemplate() {
+		c.templateMu.Lock()
+		routed.templateSecrets = append([]string(nil), c.templateSecrets...)
+		routed.templateWait = c.templateWait
+		routed.templateCreatedID = c.templateCreatedID
+		routed.templateCreatedTeam = c.templateCreatedTeam
+		routed.templateCreatedRegion = c.templateCreatedRegion
+		c.templateMu.Unlock()
+		routed.templateScrub = true
+	}
+	return routed, nil
 }
 
 func (c *OpenAPICaller) acquireCredentialLease(ctx context.Context) (*credentialLease, error) {
@@ -552,12 +564,12 @@ func (c *OpenAPICaller) Call(ctx context.Context, operation string, request map[
 }
 
 func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request map[string]any) (map[string]any, error) {
-	if c.isFCTemplate() {
-		if operation == "CreateTemplate" {
-			c.templateMu.Lock()
-			c.templateCreatedID, c.templateCreatedTeam, c.templateCreatedRegion = "", "", ""
-			c.templateMu.Unlock()
-		}
+	if c.isFCTemplate() && operation == "CreateTemplate" {
+		c.templateMu.Lock()
+		c.templateCreatedID, c.templateCreatedTeam, c.templateCreatedRegion = "", "", ""
+		c.templateMu.Unlock()
+	}
+	if c.scrubsTemplate() {
 		c.rememberTemplateSecrets(request, false)
 	}
 	revealAPIKeyValue := false
@@ -568,8 +580,10 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 	if err != nil {
 		return nil, err
 	}
-	if c.isFCTemplate() {
+	if c.scrubsTemplate() {
 		c.rememberTemplateSecrets(req.BodyValue(), false)
+	}
+	if c.isFCTemplate() {
 		if err := c.validateFCTemplateRequest(req); err != nil {
 			return nil, err
 		}
@@ -594,7 +608,7 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 			return nil, credentialResolutionError(providerErr)
 		}
 		originalErr := err
-		if c.isFCTemplate() {
+		if c.scrubsTemplate() {
 			err = c.scrubTemplateError(err)
 		}
 		if callerBoolMapValue(request, "DryRun") && isDryRunPassed(originalErr) {
@@ -730,6 +744,9 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 					}
 				}
 			}
+			if c.scrubsTemplate() && !c.isFCTemplate() {
+				err = c.scrubRoutedResponseError(err)
+			}
 			return nil, err
 		}
 	}
@@ -758,7 +775,7 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 			resp = normalized
 		}
 	}
-	if c.isFCTemplate() {
+	if c.scrubsTemplate() {
 		resp = c.scrubTemplateResponse(req, resp)
 	}
 	return resp, nil
@@ -867,7 +884,7 @@ func (c *OpenAPICaller) executeOpenAPIRequest(ctx context.Context, operation str
 			resp = scrubVolumeResponse(resp)
 		}
 		spanErr := err
-		if c.isFCTemplate() {
+		if c.scrubsTemplate() {
 			c.rememberTemplateSecrets(resp, false)
 			spanErr = c.scrubTemplateError(err)
 		}
@@ -875,7 +892,7 @@ func (c *OpenAPICaller) executeOpenAPIRequest(ctx context.Context, operation str
 			spanErr = c.resourceResponseError(req, resp)
 		}
 		requestID := telemetryRequestIDForRequest(req, resp, spanErr, capture)
-		if c.isFCTemplate() {
+		if c.scrubsTemplate() {
 			requestID = validTelemetryRequestID(c.scrubTemplateRequestID(requestID))
 		}
 		if c.isFCSandboxTemplateCache() || c.isFCSandboxVolume() {

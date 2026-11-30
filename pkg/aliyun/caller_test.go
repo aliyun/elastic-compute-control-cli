@@ -2702,3 +2702,194 @@ func TestOpenAPICallerCallerForProductEmptyProductKeepsCurrent(t *testing.T) {
 		t.Fatalf("empty apiProduct must keep current product")
 	}
 }
+
+func TestOpenAPICallerCallerForProductPreservesTemplateScrubbing(t *testing.T) {
+	const secret = "SyntheticRegistryPass99"
+	newTemplateCaller := func(fake *fakeOpenAPIExecutor) *OpenAPICaller {
+		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+		input := map[string]any{
+			"name": "native",
+			"sandboxConfig": map[string]any{"registryConfig": map[string]any{
+				"authConfig": map[string]any{"password": secret, "userName": "synthetic-user"},
+			}},
+		}
+		if err := caller.ValidateOperation(context.Background(), "template", "create", input); err != nil {
+			t.Fatalf("ValidateOperation: %v", err)
+		}
+		return caller
+	}
+	providerError := errors.New("ErrorCode: InvalidParameter\nMessage: registry login failed for " + secret + " please retry\nRequestId: req-1")
+
+	t.Run("original_caller_scrubs", func(t *testing.T) {
+		caller := newTemplateCaller(&fakeOpenAPIExecutor{callError: providerError})
+		_, err := caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
+		if err == nil || strings.Contains(err.Error(), secret) {
+			t.Fatalf("original caller must scrub remembered secret: %v", err)
+		}
+	})
+	t.Run("cross_product_error_scrub", func(t *testing.T) {
+		caller := newTemplateCaller(&fakeOpenAPIExecutor{callError: providerError})
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		_, err = routed.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err == nil || strings.Contains(err.Error(), secret) {
+			t.Fatalf("routed caller error must not retain template secret: %v", err)
+		}
+	})
+	t.Run("endpoint_only_error_scrub", func(t *testing.T) {
+		caller := newTemplateCaller(&fakeOpenAPIExecutor{callError: providerError})
+		routed, err := caller.CallerForProduct("", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		_, err = routed.(*OpenAPICaller).CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
+		if err == nil || strings.Contains(err.Error(), secret) {
+			t.Fatalf("endpoint-routed caller error must not retain template secret: %v", err)
+		}
+	})
+	t.Run("cross_product_response_scrub", func(t *testing.T) {
+		fake := &fakeOpenAPIExecutor{response: `{"Code":"Success","RequestId":"req-1","Message":"echo ` + secret + `","Data":{"InstanceId":"i-1","OrderId":"o-1"}}`}
+		caller := newTemplateCaller(fake)
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		resp, err := routed.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err != nil {
+			t.Fatalf("CallRaw: %v", err)
+		}
+		if strings.Contains(resp["Message"].(string), secret) {
+			t.Fatalf("routed caller response must not retain template secret: %#v", resp)
+		}
+	})
+	t.Run("cross_product_request_id_scrub", func(t *testing.T) {
+		fake := &fakeOpenAPIExecutor{callError: errors.New("ErrorCode: InvalidParameter\nMessage: invalid request\nRequestId: " + secret)}
+		caller := newTemplateCaller(fake)
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		_, err = routed.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err == nil || strings.Contains(err.Error(), secret) {
+			t.Fatalf("routed caller must scrub a request ID equal to a remembered secret: %v", err)
+		}
+	})
+	t.Run("chained_routing_preserves_scrubbing", func(t *testing.T) {
+		caller := newTemplateCaller(&fakeOpenAPIExecutor{callError: providerError})
+		first, err := caller.CallerForProduct("", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct endpoint hop: %v", err)
+		}
+		second, err := first.(*OpenAPICaller).CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct product hop: %v", err)
+		}
+		_, err = second.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err == nil || strings.Contains(err.Error(), secret) {
+			t.Fatalf("chained routed caller error must not retain template secret: %v", err)
+		}
+	})
+	t.Run("routed_caller_snapshots_template_state", func(t *testing.T) {
+		fake := &fakeOpenAPIExecutor{response: `{"code":"200","templateID":"tpl-1","requestId":"req-1"}`}
+		caller := newTemplateCaller(fake)
+		if _, err := caller.CallRaw(context.Background(), "CreateTemplate", map[string]any{"body.name": "native", "body.teamID": "team-1"}); err != nil {
+			t.Fatalf("CreateTemplate: %v", err)
+		}
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		bss := routed.(*OpenAPICaller)
+		bss.templateMu.Lock()
+		defer bss.templateMu.Unlock()
+		if !bss.templateScrub || !bss.templateWait || bss.templateCreatedID != "tpl-1" || bss.templateCreatedTeam != "team-1" || bss.templateCreatedRegion != "cn-hangzhou" {
+			t.Fatalf("routed caller must snapshot template state: %#v", bss)
+		}
+		for _, known := range bss.templateSecrets {
+			if known == secret {
+				return
+			}
+		}
+		t.Fatalf("routed caller must keep remembered template secrets: %#v", bss.templateSecrets)
+	})
+	t.Run("cross_product_auth_key_scrub_without_remembered_secrets", func(t *testing.T) {
+		fake := &fakeOpenAPIExecutor{response: `{"Code":"Success","RequestId":"req-1","Data":{"authConfig":{"password":"UnrememberedPass123","userName":"synthetic-user"}}}`}
+		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		resp, err := routed.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err != nil {
+			t.Fatalf("CallRaw: %v", err)
+		}
+		auth := resp["Data"].(map[string]any)["authConfig"].(map[string]any)
+		if auth["password"] != "[REDACTED]" || auth["userName"] != "[REDACTED]" {
+			t.Fatalf("routed caller must redact auth values without remembered secrets: %#v", auth)
+		}
+	})
+	t.Run("acr_bss_route_unaffected", func(t *testing.T) {
+		caller := &OpenAPICaller{Product: "cr", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{ExpectedAccountID: "1234567890", PinCredentialIdentity: true}}
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		bss := routed.(*OpenAPICaller)
+		if bss.Product != "bssopenapi" || bss.Profile.ExpectedAccountID != "1234567890" || !bss.Profile.PinCredentialIdentity {
+			t.Fatalf("ordinary ACR->BSS route changed: %#v", bss)
+		}
+		if bss.templateScrub || len(bss.templateSecrets) != 0 {
+			t.Fatalf("ordinary ACR->BSS route must not gain template scrub state: %#v", bss)
+		}
+	})
+	t.Run("cross_product_business_error_scrub", func(t *testing.T) {
+		fake := &fakeOpenAPIExecutor{response: `{"Code":"InvalidParameter","Message":"registry login failed for ` + secret + ` please retry","RequestId":"` + secret + `"}`}
+		caller := newTemplateCaller(fake)
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		_, err = routed.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err == nil {
+			t.Fatalf("routed caller must surface the business error")
+		}
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("routed business error text must not retain template secret: %v", err)
+		}
+		action := ecerrors.ActionFromError("CreateInstance", err)
+		if strings.Contains(action.Message, secret) || strings.Contains(action.RequestID, secret) || strings.Contains(action.Code, secret) {
+			t.Fatalf("routed business error action must not retain template secret: %#v", action)
+		}
+	})
+	t.Run("cross_product_lowercase_code_scrub", func(t *testing.T) {
+		fake := &fakeOpenAPIExecutor{response: `{"code":"` + secret + `","requestId":"req-1"}`}
+		caller := newTemplateCaller(fake)
+		routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+		if err != nil {
+			t.Fatalf("CallerForProduct: %v", err)
+		}
+		resp, err := routed.(*OpenAPICaller).CallRaw(context.Background(), "CreateInstance", map[string]any{
+			"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+		})
+		if err != nil {
+			t.Fatalf("CallRaw: %v", err)
+		}
+		if resp["code"] != "[REDACTED]" {
+			t.Fatalf("routed caller must not restore a remembered secret into lowercase code: %#v", resp["code"])
+		}
+	})
+}

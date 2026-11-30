@@ -18,6 +18,10 @@ func (c *OpenAPICaller) isFCTemplate() bool {
 	return c.Resource == "template" && strings.EqualFold(c.Product, "FCSandbox")
 }
 
+func (c *OpenAPICaller) scrubsTemplate() bool {
+	return c.isFCTemplate() || c.templateScrub
+}
+
 // A resource caller is created for one command. Keep the sensitive values for
 // its later build probes too, since provider errors may echo registry inputs.
 func (c *OpenAPICaller) ValidateOperation(_ context.Context, resource, action string, input map[string]any) error {
@@ -384,6 +388,23 @@ func (c *OpenAPICaller) scrubTemplateError(err error) error {
 	return &nativeTemplateCloudError{code: c.scrubTemplateCode(code), message: c.scrubTemplateText(message), requestID: c.scrubTemplateRequestID(requestID)}
 }
 
+func (c *OpenAPICaller) scrubRoutedResponseError(err error) error {
+	if err == nil {
+		return nil
+	}
+	action := ecerrors.ActionFromError("", err)
+	message := c.scrubTemplateText(action.Message)
+	code, retryable := "CloudAPIError", false
+	var app *ecerrors.AppError
+	if errors.As(err, &app) {
+		payload := app.Payload()
+		code, retryable = payload.Code, payload.Retryable
+	}
+	return ecerrors.Service(code, message, retryable,
+		ecerrors.WithRequestID(c.scrubTemplateRequestID(action.RequestID)),
+		ecerrors.WithRawCause(c.scrubTemplateCode(action.Code), message))
+}
+
 // Codes are provider-controlled text too. Callers classify the original error;
 // only this sanitized copy enters public errors, actions and telemetry.
 func (c *OpenAPICaller) scrubTemplateCode(value string) string {
@@ -414,6 +435,9 @@ func (c *OpenAPICaller) scrubTemplateRequestID(value string) string {
 
 func (c *OpenAPICaller) scrubTemplateResponse(req *openAPIRequest, response map[string]any) map[string]any {
 	public := c.scrubTemplateValue(response, false).(map[string]any)
+	if !c.isFCTemplate() {
+		return public
+	}
 	// This runs after validation and allocation capture. Preserve only the
 	// protocol members at their documented response/template locations.
 	restore := func(raw, clean map[string]any) {
