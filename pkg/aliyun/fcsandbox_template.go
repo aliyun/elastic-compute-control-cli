@@ -18,6 +18,10 @@ func (c *OpenAPICaller) isFCTemplate() bool {
 	return c.Resource == "template" && strings.EqualFold(c.Product, "FCSandbox")
 }
 
+func (c *OpenAPICaller) scrubsTemplate() bool {
+	return c.isFCTemplate() || c.templateScrub
+}
+
 // A resource caller is created for one command. Keep the sensitive values for
 // its later build probes too, since provider errors may echo registry inputs.
 func (c *OpenAPICaller) ValidateOperation(_ context.Context, resource, action string, input map[string]any) error {
