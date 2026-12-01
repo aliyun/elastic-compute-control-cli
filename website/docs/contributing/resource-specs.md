@@ -64,6 +64,21 @@ npm --prefix website run gen:reference
 Commit the regenerated Markdown under `website/docs/reference/resources/` and its
 `zh-Hans` counterpart.
 
+## Example Pages
+
+The per-product pages under **Examples** are generated from `ecctl examples`,
+not hand-written. After changing a spec, rebuild the binary and regenerate
+them:
+
+```bash
+make metadata-prepare
+make build
+npm --prefix website run gen:examples
+```
+
+Commit the regenerated Markdown under `website/docs/examples/` and its
+`zh-Hans` counterpart.
+
 ## Validation
 
 Use the project targets first:
