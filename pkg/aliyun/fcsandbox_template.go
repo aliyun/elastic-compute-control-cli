@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
@@ -279,6 +280,20 @@ func templateSecretKey(key string) bool {
 	return false
 }
 
+type templateSecretPool struct {
+	mu      sync.Mutex
+	secrets []string
+}
+
+func (c *OpenAPICaller) ensureTemplateSecretPool() *templateSecretPool {
+	c.templateMu.Lock()
+	defer c.templateMu.Unlock()
+	if c.templateSecrets == nil {
+		c.templateSecrets = &templateSecretPool{}
+	}
+	return c.templateSecrets
+}
+
 func (c *OpenAPICaller) rememberTemplateSecrets(value any, auth bool) {
 	switch typed := value.(type) {
 	case map[string]any:
@@ -291,14 +306,15 @@ func (c *OpenAPICaller) rememberTemplateSecrets(value any, auth bool) {
 		}
 	case string:
 		if auth && typed != "" {
-			c.templateMu.Lock()
-			defer c.templateMu.Unlock()
-			for _, known := range c.templateSecrets {
+			pool := c.ensureTemplateSecretPool()
+			pool.mu.Lock()
+			defer pool.mu.Unlock()
+			for _, known := range pool.secrets {
 				if known == typed {
 					return
 				}
 			}
-			c.templateSecrets = append(c.templateSecrets, typed)
+			pool.secrets = append(pool.secrets, typed)
 		}
 	}
 }
@@ -318,9 +334,10 @@ func (c *OpenAPICaller) scrubTemplateText(value string) string {
 	// Parse assignments before a short remembered auth value can rewrite a
 	// label such as password and hide an unknown stored credential from it.
 	value = scrubTemplateAssignments(value)
-	c.templateMu.Lock()
-	secrets := append([]string(nil), c.templateSecrets...)
-	c.templateMu.Unlock()
+	pool := c.ensureTemplateSecretPool()
+	pool.mu.Lock()
+	secrets := append([]string(nil), pool.secrets...)
+	pool.mu.Unlock()
 	// Provider descriptions may embed JSON text rather than the decoded value.
 	// Replace all representations longest first so a shorter auth value cannot
 	// split a longer escaped password before it is scrubbed.
@@ -393,7 +410,7 @@ func (c *OpenAPICaller) scrubRoutedResponseError(err error) error {
 		return nil
 	}
 	action := ecerrors.ActionFromError("", err)
-	message := c.scrubTemplateText(action.Message)
+	message := c.scrubTemplateText(callerSanitizeCloudError(errors.New(action.Message)))
 	code, retryable := "CloudAPIError", false
 	var app *ecerrors.AppError
 	if errors.As(err, &app) {
@@ -420,10 +437,11 @@ func (e *nativeTemplateCloudError) Error() string {
 func (c *OpenAPICaller) scrubTemplateRequestID(value string) string {
 	// Opaque request IDs are protocol metadata, not free-form descriptions.
 	// A short registry username must not corrupt an unrelated ID substring.
-	c.templateMu.Lock()
-	defer c.templateMu.Unlock()
+	pool := c.ensureTemplateSecretPool()
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
 	normalizedID := strings.TrimSpace(value)
-	for _, secret := range c.templateSecrets {
+	for _, secret := range pool.secrets {
 		// Header parsing and telemetry normalize surrounding whitespace. Match
 		// that same form so normalization cannot resurrect a known secret.
 		if value == secret || (normalizedID != "" && normalizedID == strings.TrimSpace(secret)) {

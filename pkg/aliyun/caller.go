@@ -72,7 +72,7 @@ type OpenAPICaller struct {
 	executor              openAPIExecutor
 	endpointResolver      func(OpenAPIProduct, string, string) (string, error)
 	templateMu            sync.Mutex
-	templateSecrets       []string
+	templateSecrets       *templateSecretPool
 	templateWait          bool
 	templateCreatedID     string
 	templateCreatedTeam   string
@@ -176,8 +176,8 @@ func (c *OpenAPICaller) CallerForProduct(apiProduct, endpointRegion string) (eng
 		sleepFn:           c.sleepFn,
 	}
 	if c.scrubsTemplate() {
+		routed.templateSecrets = c.ensureTemplateSecretPool()
 		c.templateMu.Lock()
-		routed.templateSecrets = append([]string(nil), c.templateSecrets...)
 		routed.templateWait = c.templateWait
 		routed.templateCreatedID = c.templateCreatedID
 		routed.templateCreatedTeam = c.templateCreatedTeam
@@ -687,7 +687,11 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 			}
 		}
 		if notFound {
-			return nil, ecerrors.NotFound("NotFound", cloudNotFoundMessage(request, code), options...)
+			notFoundMessage := cloudNotFoundMessage(request, code)
+			if c.scrubsTemplate() {
+				notFoundMessage = callerSanitizeCloudError(errors.New(c.scrubTemplateText(notFoundMessage)))
+			}
+			return nil, ecerrors.NotFound("NotFound", notFoundMessage, options...)
 		}
 		structuredCreateConflict := c.isFCSandboxVolume() && req.ApiName == "CreateVolume" && volumeStructuredCreateConflict(originalErr, code, requestID)
 		structuredDeleteRejection := c.isFCSandboxVolume() && req.ApiName == "DeleteVolume" && (volumeStructuredErrorProof(originalErr, 403, code, "Forbidden", requestID) || volumeStructuredErrorProof(originalErr, 403, code, "NoPermission", requestID))
