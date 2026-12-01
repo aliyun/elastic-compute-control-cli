@@ -188,6 +188,42 @@ func TestACRRepositoryDeleteForceGate(t *testing.T) {
 		}
 	})
 
+	t.Run("without force fails closed when the terminal page reports TotalCount without images", func(t *testing.T) {
+		for _, totalCount := range []any{float64(2), "2"} {
+			fake := &fakeSpecCaller{responses: []map[string]any{
+				{"RequestId": "req-list", "Code": "success", "IsSuccess": true, "Images": []any{}, "TotalCount": totalCount, "NextToken": ""},
+			}}
+			runCLI := catalogCaller(t, "acr", "repository", fake)
+			stdout, _, code := runCLI("acr", "repository", "delete", "crr-1", "--region", "cn-beijing", "--instance", "cri-1")
+			if code == 0 || errorCode(t, stdout) != "InvalidRepositoryResponse" {
+				t.Fatalf("TotalCount %#v: code=%d stdout=%s", totalCount, code, stdout)
+			}
+			if len(fake.calls) != 1 || fake.calls[0].operation != "ListRepoTag" {
+				t.Fatalf("DeleteRepository must not be called: %#v", fake.calls)
+			}
+			if hasAction(stdout, "DeleteRepository") {
+				t.Fatalf("blocked delete must not record a DeleteRepository action: %s", stdout)
+			}
+		}
+	})
+
+	t.Run("without force fails closed when Images is not an array", func(t *testing.T) {
+		fake := &fakeSpecCaller{responses: []map[string]any{
+			{"RequestId": "req-list", "Code": "success", "IsSuccess": true, "Images": map[string]any{"Tag": "v1"}},
+		}}
+		runCLI := catalogCaller(t, "acr", "repository", fake)
+		stdout, _, code := runCLI("acr", "repository", "delete", "crr-1", "--region", "cn-beijing", "--instance", "cri-1")
+		if code == 0 || errorCode(t, stdout) != "InvalidRepositoryResponse" {
+			t.Fatalf("code=%d stdout=%s", code, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "ListRepoTag" {
+			t.Fatalf("DeleteRepository must not be called: %#v", fake.calls)
+		}
+		if hasAction(stdout, "DeleteRepository") {
+			t.Fatalf("blocked delete must not record a DeleteRepository action: %s", stdout)
+		}
+	})
+
 	t.Run("with force deletes by repo id without ListRepoTag", func(t *testing.T) {
 		fake := &fakeSpecCaller{responses: []map[string]any{{"RequestId": "req-delete"}}}
 		runCLI := catalogCaller(t, "acr", "repository", fake)

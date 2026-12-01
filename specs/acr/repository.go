@@ -2,7 +2,9 @@ package acr
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
@@ -82,13 +84,22 @@ func ensureRepositoryEmpty(ctx context.Context, caller spechooks.OperationCaller
 		if err := repositoryTagQueryError(response); err != nil {
 			return nil, err
 		}
-		if images, ok := response["Images"].([]any); ok && len(images) > 0 {
-			return nil, ecerrors.Client("RepositoryNotEmpty",
-				i18n.NewLocalizer("en").MessageData("RepositoryNotEmpty", map[string]any{"RepoId": repoID}),
-				ecerrors.WithField(repoID))
+		if rawImages, present := response["Images"]; present && rawImages != nil {
+			images, ok := rawImages.([]any)
+			if !ok {
+				return nil, invalidRepositoryResponse(response)
+			}
+			if len(images) > 0 {
+				return nil, ecerrors.Client("RepositoryNotEmpty",
+					i18n.NewLocalizer("en").MessageData("RepositoryNotEmpty", map[string]any{"RepoId": repoID}),
+					ecerrors.WithField(repoID))
+			}
 		}
 		nextToken = stringValue(response["NextToken"])
 		if nextToken == "" {
+			if err := repositoryTagCountError(response); err != nil {
+				return nil, err
+			}
 			return resolved, nil
 		}
 		if seenTokens[nextToken] || page+1 == maxRepositoryTagPages {
@@ -119,6 +130,44 @@ func repositoryTagQueryError(response map[string]any) error {
 			ecerrors.WithRequestID(requestID))
 	}
 	return nil
+}
+
+func repositoryTagCountError(response map[string]any) error {
+	rawCount, present := response["TotalCount"]
+	if !present || rawCount == nil {
+		return nil
+	}
+	count, ok := parseRepositoryTagCount(rawCount)
+	if !ok || count != 0 {
+		return invalidRepositoryResponse(response)
+	}
+	return nil
+}
+
+func parseRepositoryTagCount(value any) (int64, bool) {
+	switch typed := value.(type) {
+	case int:
+		return int64(typed), true
+	case int64:
+		return typed, true
+	case float64:
+		count := int64(typed)
+		return count, float64(count) == typed
+	case json.Number:
+		count, err := typed.Int64()
+		return count, err == nil
+	case string:
+		count, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
+		return count, err == nil
+	default:
+		return 0, false
+	}
+}
+
+func invalidRepositoryResponse(response map[string]any) error {
+	return ecerrors.Service("InvalidRepositoryResponse",
+		i18n.NewLocalizer("en").Message("InvalidRepositoryResponse"), false,
+		ecerrors.WithRequestID(stringValue(response["RequestId"])))
 }
 
 func stringValue(value any) string {
