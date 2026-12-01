@@ -285,7 +285,13 @@ func TestEnsureRepositoryEmpty(t *testing.T) {
 		midPage["Images"] = map[string]any{"Tag": "v1"}
 		stringImages := emptyPage("")
 		stringImages["Images"] = "not-an-array"
-		for _, page := range []map[string]any{terminal, midPage, stringImages} {
+		numberImages := emptyPage("")
+		numberImages["Images"] = float64(3)
+		jsonNumberImages := emptyPage("")
+		jsonNumberImages["Images"] = json.Number("3")
+		booleanImages := emptyPage("")
+		booleanImages["Images"] = true
+		for _, page := range []map[string]any{terminal, midPage, stringImages, numberImages, jsonNumberImages, booleanImages} {
 			caller := &pagedCaller{pages: []map[string]any{page}}
 			_, err := hook(context.Background(), caller, baseRequest())
 			var appErr *ecerrors.AppError
@@ -336,6 +342,16 @@ func TestEnsureRepositoryEmpty(t *testing.T) {
 			if err != nil || result["RepoId"] != "crr-1" || caller.calls != 1 {
 				t.Fatalf("TotalCount %#v: result = %#v err = %v calls = %d", totalCount, result, err, caller.calls)
 			}
+		}
+	})
+
+	t.Run("successful page without Images and TotalCount stays empty", func(t *testing.T) {
+		caller := &pagedCaller{pages: []map[string]any{
+			{"RequestId": "req-list", "Code": "success", "IsSuccess": true},
+		}}
+		result, err := hook(context.Background(), caller, baseRequest())
+		if err != nil || result["RepoId"] != "crr-1" || caller.calls != 1 {
+			t.Fatalf("result = %#v err = %v calls = %d", result, err, caller.calls)
 		}
 	})
 
