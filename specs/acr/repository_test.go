@@ -2,6 +2,7 @@ package acr
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -244,6 +245,97 @@ func TestEnsureRepositoryEmpty(t *testing.T) {
 		var appErr *ecerrors.AppError
 		if !errors.As(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
 			t.Fatalf("err = %v, want CloudAPIError", err)
+		}
+	})
+
+	t.Run("terminal TotalCount with no images fails closed", func(t *testing.T) {
+		for _, totalCount := range []any{2, int64(2), float64(2), json.Number("2"), "2"} {
+			page := emptyPage("")
+			page["TotalCount"] = totalCount
+			caller := &pagedCaller{pages: []map[string]any{page}}
+			_, err := hook(context.Background(), caller, baseRequest())
+			var appErr *ecerrors.AppError
+			if !errors.As(err, &appErr) || appErr.Payload().Code != "InvalidRepositoryResponse" || appErr.Payload().Kind != "service" {
+				t.Fatalf("TotalCount %#v: err = %v, want service InvalidRepositoryResponse", totalCount, err)
+			}
+			if action := ecerrors.ActionFromError("ListRepoTag", err); action.RequestID != "req-list" || caller.calls != 1 {
+				t.Fatalf("TotalCount %#v: action = %#v calls = %d", totalCount, action, caller.calls)
+			}
+		}
+	})
+
+	t.Run("multi-page terminal TotalCount mismatch fails closed", func(t *testing.T) {
+		terminal := emptyPage("")
+		terminal["TotalCount"] = "3"
+		caller := &pagedCaller{pages: []map[string]any{emptyPage("t1"), terminal}}
+		_, err := hook(context.Background(), caller, baseRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "InvalidRepositoryResponse" || appErr.Payload().Kind != "service" {
+			t.Fatalf("err = %v, want service InvalidRepositoryResponse", err)
+		}
+		if caller.calls != 2 {
+			t.Fatalf("calls = %d, want 2", caller.calls)
+		}
+	})
+
+	t.Run("non-array Images fails closed on terminal and mid pages", func(t *testing.T) {
+		terminal := emptyPage("")
+		terminal["Images"] = map[string]any{"Tag": "v1"}
+		midPage := emptyPage("t1")
+		midPage["Images"] = map[string]any{"Tag": "v1"}
+		stringImages := emptyPage("")
+		stringImages["Images"] = "not-an-array"
+		for _, page := range []map[string]any{terminal, midPage, stringImages} {
+			caller := &pagedCaller{pages: []map[string]any{page}}
+			_, err := hook(context.Background(), caller, baseRequest())
+			var appErr *ecerrors.AppError
+			if !errors.As(err, &appErr) || appErr.Payload().Code != "InvalidRepositoryResponse" || appErr.Payload().Kind != "service" {
+				t.Fatalf("page %#v: err = %v, want service InvalidRepositoryResponse", page, err)
+			}
+			if action := ecerrors.ActionFromError("ListRepoTag", err); action.RequestID != "req-list" || caller.calls != 1 {
+				t.Fatalf("page %#v: action = %#v calls = %d", page, action, caller.calls)
+			}
+		}
+	})
+
+	t.Run("malformed or negative TotalCount fails closed", func(t *testing.T) {
+		for _, totalCount := range []any{"many", "", float64(-1), float64(2.5), true} {
+			page := emptyPage("")
+			page["TotalCount"] = totalCount
+			caller := &pagedCaller{pages: []map[string]any{page}}
+			_, err := hook(context.Background(), caller, baseRequest())
+			var appErr *ecerrors.AppError
+			if !errors.As(err, &appErr) || appErr.Payload().Code != "InvalidRepositoryResponse" || appErr.Payload().Kind != "service" {
+				t.Fatalf("TotalCount %#v: err = %v, want service InvalidRepositoryResponse", totalCount, err)
+			}
+			if caller.calls != 1 {
+				t.Fatalf("TotalCount %#v: calls = %d", totalCount, caller.calls)
+			}
+		}
+	})
+
+	t.Run("null Images with positive TotalCount fails closed", func(t *testing.T) {
+		page := emptyPage("")
+		page["Images"] = nil
+		page["TotalCount"] = float64(2)
+		caller := &pagedCaller{pages: []map[string]any{page}}
+		_, err := hook(context.Background(), caller, baseRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "InvalidRepositoryResponse" || caller.calls != 1 {
+			t.Fatalf("err = %v calls = %d, want InvalidRepositoryResponse after one call", err, caller.calls)
+		}
+	})
+
+	t.Run("null Images with zero TotalCount stays empty", func(t *testing.T) {
+		for _, totalCount := range []any{float64(0), "0", nil} {
+			page := emptyPage("")
+			page["Images"] = nil
+			page["TotalCount"] = totalCount
+			caller := &pagedCaller{pages: []map[string]any{page}}
+			result, err := hook(context.Background(), caller, baseRequest())
+			if err != nil || result["RepoId"] != "crr-1" || caller.calls != 1 {
+				t.Fatalf("TotalCount %#v: result = %#v err = %v calls = %d", totalCount, result, err, caller.calls)
+			}
 		}
 	})
 
