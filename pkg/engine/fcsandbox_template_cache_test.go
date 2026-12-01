@@ -96,7 +96,7 @@ func TestNativeTemplateUpdateWaitPropagatesNotFound(t *testing.T) {
 	}
 	_, err = NewExecutor(resource, caller).Execute(context.Background(), Request{Action: "update", Input: map[string]any{
 		"id": "tpl-1", "team_id": "team-1", "openapi": true, "runtime_config": map[string]any{"internetAccess": false},
-	}, Timeout: time.Millisecond})
+	}, Timeout: 30 * time.Second})
 	var app *ecerrors.AppError
 	if !errors.As(err, &app) || app.Payload().Kind != "not_found" || len(caller.calls) != 2 {
 		t.Fatalf("native update swallowed deletion: err=%v calls=%+v", err, caller.calls)

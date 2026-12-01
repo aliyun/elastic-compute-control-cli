@@ -404,3 +404,57 @@ func TestOpenAPITelemetryTemplateRegisteredSecretRequestIDs(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAPITelemetryRoutedTemplateRegisteredSecretRequestIDs(t *testing.T) {
+	const secret = "registered-registry-secret"
+	for _, source := range []string{"body", "header"} {
+		for _, idCase := range []struct{ name, requestID, wantID string }{
+			{name: "secret", requestID: secret},
+			{name: "normal", requestID: "req-bss-create", wantID: "req-bss-create"},
+		} {
+			t.Run(source+"/"+idCase.name, func(t *testing.T) {
+				profile := testResolvedOpenAPIProfile(t, "cn-hangzhou")
+				executor, err := newStaticDarabonbaExecutor(profile, testCredentialSnapshot(t, profile.Acquirer))
+				if err != nil {
+					t.Fatal(err)
+				}
+				executor.client.HttpClient = requestIDRegressionHTTPClient(func(request *http.Request, _ *http.Transport) (*http.Response, error) {
+					body := map[string]any{"Code": "Success", "Data": map[string]any{"InstanceId": "i-1"}}
+					header := ""
+					if source == "body" {
+						body["RequestId"] = idCase.requestID
+					} else {
+						header = "X-Acs-Request-Id"
+					}
+					encoded, err := json.Marshal(body)
+					if err != nil {
+						return nil, err
+					}
+					return requestIDRegressionResponse(request, header, idCase.requestID, string(encoded)), nil
+				})
+				caller := &OpenAPICaller{
+					Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", Profile: profile, executor: executor, retryMaxAttempts: 1,
+				}
+				input := map[string]any{"sandboxConfig": map[string]any{"registryConfig": map[string]any{
+					"authConfig": map[string]any{"password": secret},
+				}}}
+				if err := caller.ValidateOperation(context.Background(), "template", "create", input); err != nil {
+					t.Fatal(err)
+				}
+				routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx, session, exporter := requestIDRegressionSession(t)
+				if _, err := routed.(*OpenAPICaller).Call(ctx, "CreateInstance", map[string]any{
+					"ProductCode": "acr", "SubscriptionType": "Subscription", "ProductType": "acr_ee_public_cn",
+				}); err != nil {
+					t.Fatalf("routed CreateInstance: %v", err)
+				}
+				session.Finish("ecctl sandbox template create", 0)
+				spans := requestIDRegressionAPISpans(t, exporter, 1)
+				requestIDRegressionAssertID(t, spans[0], idCase.wantID)
+			})
+		}
+	}
+}
