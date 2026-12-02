@@ -105,6 +105,60 @@ func TestFCSandboxTemplateScrubsSecretsInResponsesAndLaterErrors(t *testing.T) {
 	}
 }
 
+func TestNativeTemplateErrorPathsSanitizeCredentialURLsBeforeScrub(t *testing.T) {
+	credentialURL := "https://alice:supersecret178@example.com/x"
+	newCaller := func(response string) *OpenAPICaller {
+		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
+		caller.rememberTemplateSecrets(map[string]any{"authConfig": map[string]any{"password": "https://alice"}}, false)
+		return caller
+	}
+	t.Run("response_message", func(t *testing.T) {
+		caller := newCaller(`{"code":"500","message":"registry login failed for ` + credentialURL + `","requestId":"req-1"}`)
+		_, err := caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1"})
+		if err == nil {
+			t.Fatal("expected a service error")
+		}
+		action := ecerrors.ActionFromError("GetTemplate", err)
+		if strings.Contains(err.Error(), "supersecret") || strings.Contains(action.Message, "supersecret") {
+			t.Fatalf("credential URL residue in message: %v", err)
+		}
+		if action.RequestID != "req-1" {
+			t.Fatalf("request id changed: %q", action.RequestID)
+		}
+	})
+	t.Run("error_code", func(t *testing.T) {
+		caller := newCaller(`{"code":"` + credentialURL + `","message":"provider unavailable","requestId":"req-1"}`)
+		_, err := caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1"})
+		var app *ecerrors.AppError
+		if !errors.As(err, &app) {
+			t.Fatalf("expected an app error, got %v", err)
+		}
+		encoded, _ := json.Marshal(struct {
+			Error   ecerrors.ErrorPayload `json:"error"`
+			Actions []ecerrors.Action     `json:"actions"`
+		}{app.Payload(), app.Actions()})
+		if strings.Contains(string(encoded), "supersecret") {
+			t.Fatalf("credential URL residue in error evidence: %s", encoded)
+		}
+		if got := caller.scrubTemplateCode(credentialURL); got != "https://example.com/x" {
+			t.Fatalf("scrubTemplateCode(%q) = %q", credentialURL, got)
+		}
+	})
+	t.Run("normal_id_control", func(t *testing.T) {
+		caller := newCaller(`{"code":"500","message":"template i-178 missing","requestId":"req-1"}`)
+		_, err := caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1"})
+		if err == nil {
+			t.Fatal("expected a service error")
+		}
+		if got := ecerrors.ActionFromError("GetTemplate", err).Message; got != "template i-178 missing" {
+			t.Fatalf("normal message changed: %q", got)
+		}
+		if got := caller.scrubTemplateCode("InvalidTemplateId.NotFound"); got != "InvalidTemplateId.NotFound" {
+			t.Fatalf("normal code changed: %q", got)
+		}
+	})
+}
+
 func TestFCSandboxTemplateRejectsInvalidReferencedConfigBeforeAPI(t *testing.T) {
 	for _, tc := range []struct {
 		operation      string

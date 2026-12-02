@@ -187,7 +187,7 @@ func (c *OpenAPICaller) fcTemplateResponseError(req *openAPIRequest, response ma
 		if message == "" {
 			message = i18n.NewLocalizer("en").Message("CloudAPIError")
 		}
-		message = callerSanitizeCloudError(errors.New(c.scrubTemplateText(message)))
+		message = c.scrubTemplateText(callerSanitizeCloudError(errors.New(message)))
 		options := []ecerrors.Option{ecerrors.WithRequestID(requestID), ecerrors.WithRawCause(c.scrubTemplateCode(code), message)}
 		if req.ApiName == "GetTemplate" && templateAbsenceCode(code) {
 			return ecerrors.NotFound("NotFound", i18n.NewLocalizer("en").Message("FCTemplateNotFound"), options...)
@@ -425,7 +425,7 @@ func (c *OpenAPICaller) scrubRoutedResponseError(err error) error {
 // Codes are provider-controlled text too. Callers classify the original error;
 // only this sanitized copy enters public errors, actions and telemetry.
 func (c *OpenAPICaller) scrubTemplateCode(value string) string {
-	return callerSanitizeCloudError(errors.New(c.scrubTemplateText(value)))
+	return c.scrubTemplateText(callerSanitizeCloudError(errors.New(value)))
 }
 
 type nativeTemplateCloudError struct{ code, message, requestID string }
