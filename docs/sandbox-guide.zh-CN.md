@@ -2,6 +2,8 @@
 
 本文面向 Sandbox 功能试用者，适用于附带本文的分支试用包。后端兼容范围核对于 2026-09-07，具体提交号、构建时间和平台见包内 `BUILD-INFO.json`，也可运行 `./ecctl --version` 查看。正式版安装渠道可能尚未包含这些功能。
 
+> **时效声明（2026-12-02）**：本文保留 2026-09-07 试用包口径与历史实测记录，其中 FC 的 snapshot、pause/resume、metrics、logs、network 等表述已落后于当前官方文档与 main 分支行为，不再作为当前能力口径。容器版（ACS Agent Sandbox）与极速版（FC 云沙箱）的当前完整示例与能力差异见 [Sandbox 版本指南](https://aliyun.github.io/elastic-compute-control-cli/zh-Hans/docs/user-guide/sandbox-editions)；FC 能力边界以官方 [E2B 兼容说明](https://help.aliyun.com/zh/functioncompute/e2b-compatibility-explanation) 为准。
+
 `ecctl sbx` 是 `ecctl sandbox` 的别名。它包含两个资源：Sandbox 实例和 template 模板。模板用于定义可重复创建的运行环境，Sandbox 是从模板启动、带有生命周期的实例。这里的 `sbx` 与阿里云 AgentRun 产品下的资源使用不同接口。
 
 ## 1. 解压并确认版本
