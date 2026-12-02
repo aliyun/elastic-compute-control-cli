@@ -2705,18 +2705,21 @@ func TestOpenAPICallerCallerForProductEmptyProductKeepsCurrent(t *testing.T) {
 
 func TestOpenAPICallerCallerForProductPreservesTemplateScrubbing(t *testing.T) {
 	const secret = "SyntheticRegistryPass99"
-	newTemplateCaller := func(fake *fakeOpenAPIExecutor) *OpenAPICaller {
+	newTemplateCallerWithSecret := func(fake *fakeOpenAPIExecutor, rememberedSecret string) *OpenAPICaller {
 		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
 		input := map[string]any{
 			"name": "native",
 			"sandboxConfig": map[string]any{"registryConfig": map[string]any{
-				"authConfig": map[string]any{"password": secret, "userName": "synthetic-user"},
+				"authConfig": map[string]any{"password": rememberedSecret, "userName": "synthetic-user"},
 			}},
 		}
 		if err := caller.ValidateOperation(context.Background(), "template", "create", input); err != nil {
 			t.Fatalf("ValidateOperation: %v", err)
 		}
 		return caller
+	}
+	newTemplateCaller := func(fake *fakeOpenAPIExecutor) *OpenAPICaller {
+		return newTemplateCallerWithSecret(fake, secret)
 	}
 	providerError := errors.New("ErrorCode: InvalidParameter\nMessage: registry login failed for " + secret + " please retry\nRequestId: req-1")
 
@@ -2922,14 +2925,19 @@ func TestOpenAPICallerCallerForProductPreservesTemplateScrubbing(t *testing.T) {
 		}
 	})
 	t.Run("routed_not_found_message_scrub", func(t *testing.T) {
-		for _, tc := range []struct{ name, instanceID, leaked, wantMessage string }{
-			{"remembered_secret", secret, secret, ""},
-			{"url_userinfo", "https://alice:supersecret171@example.com/x", "supersecret171", ""},
-			{"normal_id_control", "i-171", "", "i-171 not found"},
+		for _, tc := range []struct{ name, rememberedSecret, instanceID, leaked, wantMessage string }{
+			{"remembered_secret", "", secret, secret, ""},
+			{"url_userinfo", "", "https://alice:supersecret171@example.com/x", "supersecret171", ""},
+			{"scheme_secret_credential_url", "https://alice", "https://alice:supersecret175@example.com/x", "supersecret175", ""},
+			{"normal_id_control", "", "i-171", "", "i-171 not found"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				fake := &fakeOpenAPIExecutor{callError: errors.New("ErrorCode: InvalidInstanceId.NotFound\nMessage: instance not found\nRequestId: req-1")}
-				caller := newTemplateCaller(fake)
+				rememberedSecret := tc.rememberedSecret
+				if rememberedSecret == "" {
+					rememberedSecret = secret
+				}
+				caller := newTemplateCallerWithSecret(fake, rememberedSecret)
 				routed, err := caller.CallerForProduct("bssopenapi", "cn-hangzhou")
 				if err != nil {
 					t.Fatalf("CallerForProduct: %v", err)

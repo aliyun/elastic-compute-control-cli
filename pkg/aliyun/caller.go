@@ -689,7 +689,7 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 		if notFound {
 			notFoundMessage := cloudNotFoundMessage(request, code)
 			if c.scrubsTemplate() {
-				notFoundMessage = callerSanitizeCloudError(errors.New(c.scrubTemplateText(notFoundMessage)))
+				notFoundMessage = c.scrubTemplateText(callerSanitizeCloudError(errors.New(notFoundMessage)))
 			}
 			return nil, ecerrors.NotFound("NotFound", notFoundMessage, options...)
 		}
