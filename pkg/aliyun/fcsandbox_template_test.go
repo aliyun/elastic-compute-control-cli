@@ -140,6 +140,9 @@ func TestNativeTemplateErrorPathsSanitizeCredentialURLsBeforeScrub(t *testing.T)
 		if strings.Contains(string(encoded), "supersecret") {
 			t.Fatalf("credential URL residue in error evidence: %s", encoded)
 		}
+		if got := ecerrors.ActionFromError("GetTemplate", err).Code; got != "https://example.com/x" {
+			t.Fatalf("error action code = %q", got)
+		}
 		if got := caller.scrubTemplateCode(credentialURL); got != "https://example.com/x" {
 			t.Fatalf("scrubTemplateCode(%q) = %q", credentialURL, got)
 		}
@@ -155,6 +158,54 @@ func TestNativeTemplateErrorPathsSanitizeCredentialURLsBeforeScrub(t *testing.T)
 		}
 		if got := caller.scrubTemplateCode("InvalidTemplateId.NotFound"); got != "InvalidTemplateId.NotFound" {
 			t.Fatalf("normal code changed: %q", got)
+		}
+	})
+}
+
+func TestNativeTemplateDisplayPathsSanitizeCredentialURLsBeforeScrub(t *testing.T) {
+	credentialURL := "https://alice:supersecret@example.com/x"
+	newCaller := func(response string) *OpenAPICaller {
+		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
+		caller.rememberTemplateSecrets(map[string]any{"authConfig": map[string]any{"password": "https://alice"}}, false)
+		return caller
+	}
+	t.Run("waiter_build_failure_detail", func(t *testing.T) {
+		caller := newCaller(`{"code":"200","requestId":"req-1","templateID":"tpl-1","teamID":"team-1","status":{"state":"failed","reason":{"message":"pull failed for ` + credentialURL + `"}}}`)
+		if err := caller.ValidateOperation(context.Background(), "template", "create", map[string]any{}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
+		var app *ecerrors.AppError
+		if !errors.As(err, &app) || app.Payload().Code != "FCTemplateBuildFailed" {
+			t.Fatalf("expected a build failure, got %v", err)
+		}
+		if strings.Contains(app.Payload().Detail, "supersecret") || !strings.Contains(app.Payload().Detail, "pull failed for https://example.com/x") {
+			t.Fatalf("credential URL residue in build failure detail: %s", app.Payload().Detail)
+		}
+	})
+	t.Run("success_response_reason_message", func(t *testing.T) {
+		caller := newCaller(`{"code":"200","requestId":"req-1","templateID":"tpl-1","teamID":"team-1","status":{"state":"ready","reason":{"message":"pull failed for ` + credentialURL + `"}}}`)
+		resp, err := caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		message, _ := resp["status"].(map[string]any)["reason"].(map[string]any)["message"].(string)
+		if message != "pull failed for https://example.com/x" {
+			t.Fatalf("status reason message = %q", message)
+		}
+	})
+	t.Run("normal_id_control", func(t *testing.T) {
+		caller := newCaller(`{"code":"200","requestId":"req-1","templateID":"tpl-1","teamID":"team-1","status":{"state":"ready","reason":{"message":"template i-180 ready"}}}`)
+		resp, err := caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		message, _ := resp["status"].(map[string]any)["reason"].(map[string]any)["message"].(string)
+		if message != "template i-180 ready" {
+			t.Fatalf("normal reason message changed: %q", message)
+		}
+		if resp["requestId"] != "req-1" || resp["templateID"] != "tpl-1" {
+			t.Fatalf("protocol identifiers changed: %#v", resp)
 		}
 	})
 }

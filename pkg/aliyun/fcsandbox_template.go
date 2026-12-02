@@ -368,12 +368,12 @@ func (c *OpenAPICaller) scrubTemplateValue(value any, auth bool) any {
 	case map[string]any:
 		out := make(map[string]any, len(typed))
 		for key, child := range typed {
-			out[key] = c.scrubTemplateValue(child, auth || templateSecretKey(key) || strings.EqualFold(key, "authConfig"))
 			if key == "requestId" || key == "code" || key == "message" {
-				if text, ok := out[key].(string); ok && text != "" {
-					out[key] = callerSanitizeCloudError(errors.New(text))
+				if text, ok := child.(string); ok && text != "" {
+					child = callerSanitizeCloudError(errors.New(text))
 				}
 			}
+			out[key] = c.scrubTemplateValue(child, auth || templateSecretKey(key) || strings.EqualFold(key, "authConfig"))
 		}
 		return out
 	case []any:
