@@ -47,6 +47,7 @@ const sidebars: SidebarsConfig = {
         'user-guide/resource-operations',
         'user-guide/output',
         'user-guide/updates',
+        'user-guide/sandbox-editions',
         {
           type: 'category',
           label: 'Resource-specific Optimizations',

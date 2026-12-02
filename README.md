@@ -20,6 +20,10 @@ behavior.
 The Sandbox trial guide covers setup, sandbox/template creation, and backend
 limitations for E2B, FC, and ACS: [简体中文](docs/sandbox-guide.zh-CN.md).
 Use the matching branch trial build when testing unreleased Sandbox features.
+For current, placeholder-only end-to-end examples of the Container Edition
+(ACS Agent Sandbox) and the Speed Edition (FC cloud sandbox), see the
+[Sandbox Editions guide](https://aliyun.github.io/elastic-compute-control-cli/docs/user-guide/sandbox-editions)
+([简体中文](https://aliyun.github.io/elastic-compute-control-cli/zh-Hans/docs/user-guide/sandbox-editions)).
 
 ## Installation
 
