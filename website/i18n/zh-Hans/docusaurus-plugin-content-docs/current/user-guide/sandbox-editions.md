@@ -305,7 +305,10 @@ ecctl sbx resume "$SBX_ID" --timeout-seconds 600
 快照自创建起默认保留 7 天，独立于源沙箱与源模板
 （[官方快照文档](https://help.aliyun.com/zh/functioncompute/snapshots)）。
 恢复时以快照 ID 作为模板参数。先删除恢复出的沙箱，再删除快照；被恢复沙箱
-占用的快照无法删除。快照删除走 E2B 模板删除路径，本次交付未在 FC 实测：
+占用的快照无法删除。官方删除入口是 SDK 方法
+`Sandbox.deleteSnapshot(snapshotId | qualifiedName)`（Python 为
+`Sandbox.delete_snapshot`），ecctl 未提供快照删除操作。下方示例最后一步的
+`ecctl sbx template delete` 走 E2B 模板删除路径，本次交付未在 FC 实测：
 
 ```bash
 ecctl sbx snapshot "$SBX_ID" --snapshot-name "$RUN_ID-snapshot" > snapshot.json

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -25,54 +25,37 @@ const headingPairs = [
   ['Capability Differences and Sources', '能力差异与依据'],
 ];
 
-const subresources = new Set([
-  'template',
-  'template-cache',
-  'team',
-  'quota',
-  'volume',
-  'api-key',
+const globalFlags = new Set([
+  'region',
+  'profile',
+  'lang',
+  'output',
+  'json',
+  'agent-envelope',
+  'no-color',
+  'help',
 ]);
 
-const sandboxOperations = new Set([
-  'sandbox.sandbox.list',
-  'sandbox.sandbox.get',
-  'sandbox.sandbox.create',
-  'sandbox.sandbox.update',
-  'sandbox.sandbox.delete',
-  'sandbox.sandbox.pause',
-  'sandbox.sandbox.resume',
-  'sandbox.sandbox.snapshot',
-  'sandbox.template.list',
-  'sandbox.template.get',
-  'sandbox.template.create',
-  'sandbox.template.delete',
-  'sandbox.team.list',
-  'sandbox.team.create',
-  'sandbox.team.get',
-  'sandbox.team.delete',
-  'sandbox.api-key.create',
-  'sandbox.api-key.get',
-  'sandbox.api-key.update',
-  'sandbox.api-key.delete',
-  'sandbox.quota.get',
-  'sandbox.quota.update',
-  'sandbox.volume.create',
-  'sandbox.volume.list',
-  'sandbox.volume.get',
-  'sandbox.volume.update',
-  'sandbox.volume.delete',
-  'sandbox.template-cache.create',
-  'sandbox.template-cache.get',
-  'sandbox.template-cache.list',
-  'sandbox.template-cache.delete',
+const contractFlags = new Set([
+  'api-param',
+  'idempotency-key',
+  'no-wait',
+  'timeout',
+  'dry-run',
 ]);
+
+const productAliases = new Map([['sbx', 'sandbox']]);
 
 const secretPatterns = [
   /e2b_[0-9a-f]{8,}/i,
   /LTAI[0-9A-Za-z]{10,}/,
-  /\b\d{16}\b/,
+  /\b\d{13,}\b/,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /\bsvc\.cluster\.local\b/i,
+  /-internal\.aliyuncs\.com\b/i,
+  /\bregistry-vpc[.-]/i,
+  /(?:^|\n)\s*(?:current-context|client-key-data|client-certificate-data|certificate-authority-data):/,
+  /(?:^|\n)\s*kind:\s*Config\b/,
 ];
 
 async function read(relativePath, base = websiteDir) {
@@ -94,13 +77,122 @@ function ecctlCommands(markdown) {
     .filter((line) => line.startsWith('ecctl '));
 }
 
-function operationOf(command) {
-  const tokens = command.split(/\s+/);
-  assert.match(tokens[1], /^(sbx|sandbox)$/, `not a sandbox command: ${command}`);
-  if (subresources.has(tokens[2])) {
-    return `sandbox.${tokens[2]}.${tokens[3]}`;
+async function sandboxSurface() {
+  const referenceDir = 'docs/reference/resources/sandbox';
+  const files = (await readdir(path.join(websiteDir, referenceDir)))
+    .filter((file) => file.endsWith('.md'))
+    .sort();
+  const surface = new Map();
+  for (const file of files) {
+    const markdown = await read(path.join(referenceDir, file));
+    for (const [, , body] of markdown.matchAll(/^## (\S+)\n([\s\S]*?)(?=^## |(?![\s\S]))/gm)) {
+      const usage = body.match(/```bash\n(ecctl [^\n]*)\n```/);
+      if (!usage) continue;
+      const tokens = usage[1]
+        .split(/\s+/)
+        .slice(1)
+        .filter((token) => token !== '[flags]' && !token.startsWith('<') && !token.startsWith('['));
+      const flags = new Set([...body.matchAll(/^\| `--([a-z0-9-]+)`/gm)].map((match) => match[1]));
+      surface.set(tokens.join(' '), flags);
+    }
   }
-  return `sandbox.sandbox.${tokens[2]}`;
+  assert.ok(surface.size > 0, 'generated sandbox reference pages must define operations');
+  return surface;
+}
+
+function resourceGroupsOf(surface) {
+  const groups = new Set();
+  for (const key of surface.keys()) {
+    const tokens = key.split(' ');
+    if (tokens.length === 3) {
+      groups.add(tokens.slice(0, 2).join(' '));
+    }
+  }
+  return groups;
+}
+
+function commandCandidates(markdown) {
+  const candidates = [];
+  let fence = null;
+  markdown.split('\n').forEach((line, index) => {
+    const marker = line.match(/^\s*(`{3,})(.*)$/);
+    if (marker) {
+      if (fence === null) {
+        fence = marker[1];
+      } else if (marker[1].length >= fence.length && marker[2].trim() === '') {
+        fence = null;
+      }
+      return;
+    }
+    const trimmed = line.trim();
+    if (fence !== null) {
+      if (trimmed.startsWith('ecctl ')) {
+        candidates.push({line: index + 1, kind: 'fence', text: trimmed});
+      }
+      return;
+    }
+    if (/^ {4,}ecctl /.test(line)) {
+      candidates.push({line: index + 1, kind: 'indented', text: trimmed});
+      return;
+    }
+    if (trimmed.startsWith('ecctl ')) {
+      candidates.push({line: index + 1, kind: 'bare', text: trimmed});
+      return;
+    }
+    for (const span of line.matchAll(/`([^`]*ecctl [^`]*)`/g)) {
+      candidates.push({line: index + 1, kind: 'inline', text: span[1]});
+    }
+  });
+  return candidates;
+}
+
+function commandProblems(candidate, surface, resourceGroups) {
+  const unquoted = candidate.text
+    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    .replace(/'(?:\\.|[^'\\])*'/g, "''");
+  const tokens = unquoted
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(1)
+    .map((token) => productAliases.get(token) ?? token);
+  if (tokens[0] !== 'sandbox') {
+    return [];
+  }
+  const words = [];
+  for (const token of tokens) {
+    if (!/^[A-Za-z][A-Za-z0-9-]*$/.test(token)) {
+      break;
+    }
+    words.push(token);
+  }
+  if (words.length < 2) {
+    return [];
+  }
+  const key = [3, 2]
+    .map((size) => words.slice(0, size).join(' '))
+    .find((candidateKey) => surface.has(candidateKey));
+  if (!key) {
+    if (words.length === 2 && resourceGroups.has(words.join(' '))) {
+      return [];
+    }
+    return [`unknown public operation: ${words.join(' ')}`];
+  }
+  const allowed = surface.get(key);
+  const problems = [];
+  for (const match of unquoted.matchAll(/(?:^|\s)--([A-Za-z0-9][A-Za-z0-9._-]*)/g)) {
+    const flag = match[1];
+    if (!allowed.has(flag) && !contractFlags.has(flag) && !globalFlags.has(flag)) {
+      problems.push(`unknown flag --${flag} for ${key}`);
+    }
+  }
+  return problems;
+}
+
+function siteBaseUrl(config) {
+  const url = config.match(/\burl:\s*(?:process\.env\.\w+\s*\?\?\s*)?'([^']+)'/);
+  const baseUrl = config.match(/\bbaseUrl:\s*(?:process\.env\.\w+\s*\?\?\s*)?'([^']+)'/);
+  assert.ok(url && baseUrl, 'docusaurus config must define url and baseUrl defaults');
+  return `${url[1]}${baseUrl[1]}`;
 }
 
 test('sandbox editions headings correspond one-to-one across locales', async () => {
@@ -125,13 +217,28 @@ test('sandbox editions code blocks are identical across locales', async () => {
 });
 
 test('sandbox editions ecctl commands match across locales and the public surface', async () => {
-  const english = ecctlCommands(await read(pages.English));
-  const chinese = ecctlCommands(await read(pages.Chinese));
+  const englishMarkdown = await read(pages.English);
+  const chineseMarkdown = await read(pages.Chinese);
+  const english = ecctlCommands(englishMarkdown);
+  const chinese = ecctlCommands(chineseMarkdown);
   assert.ok(english.length > 0, 'page must contain ecctl commands');
   assert.deepEqual(chinese, english, 'ecctl commands must match across locales');
-  for (const command of english) {
-    const operation = operationOf(command);
-    assert.ok(sandboxOperations.has(operation), `unknown public operation: ${operation}`);
+  const surface = await sandboxSurface();
+  const resourceGroups = resourceGroupsOf(surface);
+  for (const [language, markdown] of [
+    ['English', englishMarkdown],
+    ['Chinese', chineseMarkdown],
+  ]) {
+    const candidates = commandCandidates(markdown);
+    assert.ok(candidates.length > 0, `${language} page must contain ecctl commands`);
+    for (const candidate of candidates) {
+      const problems = commandProblems(candidate, surface, resourceGroups);
+      assert.deepEqual(
+        problems,
+        [],
+        `${language} line ${candidate.line} (${candidate.kind}): ${candidate.text}`,
+      );
+    }
   }
 });
 
@@ -157,9 +264,16 @@ test('sidebar lists sandbox editions inside User Guide', async () => {
 });
 
 test('trial guide and README point to the sandbox editions page', async () => {
+  const base = siteBaseUrl(await read('docusaurus.config.ts'));
+  const englishUrl = `${base}docs/user-guide/sandbox-editions`;
+  const chineseUrl = `${base}zh-Hans/docs/user-guide/sandbox-editions`;
   const trialGuide = await read('docs/sandbox-guide.zh-CN.md', repoDir);
   assert.match(trialGuide, /时效声明/, 'trial guide must carry a staleness notice');
-  assert.match(trialGuide, /user-guide\/sandbox-editions/, 'trial guide must link the editions page');
+  assert.ok(
+    trialGuide.includes(`(${chineseUrl})`),
+    `trial guide must link the full ZH URL ${chineseUrl}`,
+  );
   const readme = await read('README.md', repoDir);
-  assert.match(readme, /user-guide\/sandbox-editions/, 'README must link the editions page');
+  assert.ok(readme.includes(`(${englishUrl})`), `README must link the full EN URL ${englishUrl}`);
+  assert.ok(readme.includes(`(${chineseUrl})`), `README must link the full ZH URL ${chineseUrl}`);
 });
