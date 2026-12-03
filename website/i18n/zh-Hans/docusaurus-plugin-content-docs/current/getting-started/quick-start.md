@@ -8,15 +8,22 @@ description: 发现资源，并在执行前检查命令参数和执行行为。
 先用本地命令发现能力，再参考下面的常用资源操作。执行前请替换尖括号中的值。
 部分示例会修改云资源，应先检查命令 schema 和当前账号环境。
 
+如果尚未安装 ecctl，请先按[安装](./installation.md)完成安装。使用已安装 `ecctl` 的读者可跳过构建一节；从源码构建的读者应完成该节，确保后续命令运行新二进制。
+
 ## 构建并检查 CLI
+
+在仓库根目录从源码构建，并把新二进制放到当前终端会话 `PATH` 的最前面：
 
 ```bash
 make metadata-prepare
 make build
-./bin/ecctl --help
+export PATH="$PWD/bin:$PATH"
+command -v ecctl
+ecctl --version
+ecctl --help
 ```
 
-帮助输出会列出公开云产品命令和辅助命令。
+`export` 这一行让本页后续所有 `ecctl` 命令都解析到新构建的 `bin/ecctl`，即使系统中已安装旧版 ecctl 也不会被误用。`command -v ecctl` 必须输出仓库根目录下的 `bin/ecctl` 路径；如果输出其他路径，请先修正 `PATH` 再继续。帮助输出会列出公开云产品命令和辅助命令。
 
 ## 配置默认值
 
