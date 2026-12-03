@@ -58,6 +58,17 @@ function quickStartProductIds(markdown, heading) {
     .map((match) => match[1]);
 }
 
+function quickStartPurposeCells(markdown, heading) {
+  const cells = new Map();
+  for (const line of section(markdown, heading).split('\n')) {
+    const row = line.match(/^\| `([^`]+)` \| (.+) \|$/);
+    if (row) {
+      cells.set(row[1], row[2]);
+    }
+  }
+  return cells;
+}
+
 function discoveryProductIds(markdown, heading) {
   const productsSection = section(markdown, heading);
   const jsonBlock = productsSection.match(/```json\n([\s\S]*?)\n```/);
@@ -154,6 +165,31 @@ test('English and Chinese public-surface docs match generated products', async (
       expected,
       `${language} discovery example drifted from generated products`,
     );
+  }
+});
+
+test('English and Chinese Quick Start ACR purpose covers namespaces and repositories', async () => {
+  const wording = {
+    English: {
+      paths: docs.english,
+      required: [/namespace/i, /repositor/i],
+      forbidden: [/read-only/i],
+    },
+    Chinese: {
+      paths: docs.chinese,
+      required: [/命名空间/, /镜像仓库/],
+      forbidden: [/只读/],
+    },
+  };
+  for (const [language, {paths, required, forbidden}] of Object.entries(wording)) {
+    const purpose = quickStartPurposeCells(await read(paths.quickStart), paths.quickStartHeading).get('acr');
+    assert.ok(purpose, `${language} Quick Start must include an acr purpose cell`);
+    for (const pattern of required) {
+      assert.match(purpose, pattern, `${language} Quick Start acr purpose must mention ${pattern}`);
+    }
+    for (const pattern of forbidden) {
+      assert.doesNotMatch(purpose, pattern, `${language} Quick Start acr purpose must not claim read-only access`);
+    }
   }
 });
 
