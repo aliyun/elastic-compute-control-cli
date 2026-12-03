@@ -30,8 +30,8 @@ async function read(relativePath) {
   return readFile(path.join(websiteDir, relativePath), 'utf8');
 }
 
-function codeBlocks(markdown, language) {
-  const pattern = new RegExp(`\`\`\`${language}\\n([\\s\\S]*?)\\n\`\`\``, 'g');
+function codeBlocks(markdown) {
+  const pattern = /^```[^\n]*\n([\s\S]*?)\n```[ \t]*$/gm;
   return [...markdown.matchAll(pattern)].map((match) => match[1]);
 }
 
@@ -55,16 +55,16 @@ test('quick start intro links an existing installation guide', async () => {
   }
 });
 
-test('quick start bash blocks are identical across locales', async () => {
-  const englishBlocks = codeBlocks(await read(pages.English.page), 'bash');
-  const chineseBlocks = codeBlocks(await read(pages.Chinese.page), 'bash');
-  assert.ok(englishBlocks.length > 0, 'page must contain bash blocks');
-  assert.deepEqual(chineseBlocks, englishBlocks, 'bash blocks must match across locales');
+test('quick start code blocks are identical across locales', async () => {
+  const englishBlocks = codeBlocks(await read(pages.English.page));
+  const chineseBlocks = codeBlocks(await read(pages.Chinese.page));
+  assert.ok(englishBlocks.length > 0, 'page must contain code blocks');
+  assert.deepEqual(chineseBlocks, englishBlocks, 'code blocks must match across locales');
 });
 
 test('build section puts the new binary first on PATH before any ecctl call', async () => {
   for (const [language, {page, buildHeading}] of Object.entries(pages)) {
-    const blocks = codeBlocks(section(await read(page), buildHeading), 'bash');
+    const blocks = codeBlocks(section(await read(page), buildHeading));
     assert.equal(blocks.length, 1, `${language} build section must have one bash block`);
     assert.deepEqual(blocks[0].split('\n'), buildSteps, `${language} build steps drifted`);
   }
@@ -74,7 +74,7 @@ test('quick start commands rely on PATH-resolved ecctl, not ./bin/ecctl', async 
   for (const [language, {page}] of Object.entries(pages)) {
     const markdown = await read(page);
     assert.doesNotMatch(markdown, /\.\/bin\/ecctl/, `${language} page must not invoke ./bin/ecctl`);
-    const lines = codeBlocks(markdown, 'bash').flatMap((block) => block.split('\n'));
+    const lines = codeBlocks(markdown).flatMap((block) => block.split('\n'));
     assert.ok(
       lines.some((line) => line.startsWith('ecctl ')),
       `${language} page must contain bare ecctl commands`,
