@@ -173,12 +173,12 @@ test('English and Chinese Quick Start ACR purpose covers namespaces and reposito
     English: {
       paths: docs.english,
       required: [/namespace/i, /repositor/i],
-      forbidden: [/read-only/i],
+      forbidden: [/(?<!\b(?:not|never|no longer) )\bread[- ]?only/i],
     },
     Chinese: {
       paths: docs.chinese,
       required: [/命名空间/, /镜像仓库/],
-      forbidden: [/只读/],
+      forbidden: [/(?<!(?:不再|不是|并非))只读/],
     },
   };
   for (const [language, {paths, required, forbidden}] of Object.entries(wording)) {
