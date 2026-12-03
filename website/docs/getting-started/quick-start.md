@@ -131,7 +131,7 @@ Public products:
 | Product | Purpose |
 |---|---|
 | `ack` | ACK clusters and cluster lifecycle operations, including access, addons, checks, policies, and tasks |
-| `acr` | Container Registry enterprise edition instances (read-only list and get) |
+| `acr` | Container Registry enterprise edition instances, namespaces, and repositories |
 | `agentrun` | AgentRun sandbox templates and isolated sandbox instances |
 | `ecs` | ECS instances, disks, images, security groups, ENIs, key pairs, launch templates, snapshots, and Cloud Assistant resources |
 | `lingjun` | Lingjun clusters, node groups, and high-performance network resources |

@@ -15,6 +15,10 @@ ecctl capabilities --output json
 The sections below list resources and actions by product. Run the command at
 the beginning of a section to reproduce the corresponding list.
 
+This page tracks the `main` branch. An installed release may expose a different
+surface; run `ecctl schema --list <product>` with your installed ecctl to see the
+resources and actions it actually supports.
+
 ## ACK
 
 ```bash
@@ -61,7 +65,13 @@ ecctl schema --list acr
 
 | Resource | Actions |
 |---|---|
-| `instance` | `list`, `get` |
+| `instance` | `list`, `get`, `create`, `delete` |
+| `namespace` | `list`, `get`, `create`, `update`, `delete` |
+| `repository` | `list`, `get`, `create`, `update`, `delete` |
+
+Instance `create` subscribes to a paid enterprise edition instance and `delete`
+refunds and releases it; see the [instance reference](./resources/acr/instance.md)
+for billing and refund details.
 
 ## AgentRun
 
@@ -144,6 +154,9 @@ ecctl schema --list sandbox
 | `team` | `list`, `get`, `create`, `update`, `delete` |
 | `quota` | `list`, `get`, `update`, `delete` |
 | `template` | `list`, `get`, `create`, `update`, `delete`, `build-logs`, `build-status`, `publish`, `tag-assign`, `tag-delete`, `tag-list`, `unpublish` |
+| `api-key` | `list`, `get`, `create`, `update`, `delete`, `reset` |
+| `template-cache` | `list`, `get`, `create`, `delete` |
+| `volume` | `list`, `get`, `create`, `update`, `delete` |
 
 `sandbox team`, `sandbox quota`, and their `sbx` aliases use regional FCSandbox OpenAPI with Aliyun profile AK/STS. Quota maps a Team ID to CPU cores and memory GB; it supports get, token-paged list, update, and delete of the quota configuration. Template `create`, `get`, `list`, `update`, and `delete` also support native FCSandbox with explicit `--openapi` and a region; the default template route and sandbox operations retain E2B API-key and endpoint semantics. Native template create/update accept runtime/build configuration and wait for build readiness unless `--no-wait` is supplied.
 
