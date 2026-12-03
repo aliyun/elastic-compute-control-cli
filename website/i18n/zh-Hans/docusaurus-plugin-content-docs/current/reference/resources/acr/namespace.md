@@ -64,7 +64,7 @@ ecctl acr namespace update <name> [flags]
 ecctl acr namespace delete <name> [flags]
 ```
 
-删除命名空间
+删除命名空间。空命名空间检查与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅空才删」操作，检查与删除之间其他客户端新建的仓库或推送的镜像仍可能被服务端级联删除。删除前请暂停面向该命名空间的流水线、自动建仓与其他写入者。
 
 - 类型：`mutation` · 风险：high
 - 同步：等待 `absent`（waiter `absent_after_delete`，超时 `300s`）；用 `--no-wait` 跳过等待。

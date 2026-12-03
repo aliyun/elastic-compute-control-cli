@@ -91,6 +91,8 @@ ListRepoTag 契约（官方文档与固定元数据逐项核对一致）：请�
 
 实现落点：空检查是跨 API 派生，spec schema 无法表达，用 Go before-hook 替换现有 `validate_delete_force`；`pkg/i18n` 新增 `RepositoryNotEmpty` 消息（en/zh），旧 `RepositoryDeleteRequiresForce` 随旧语义退役；spec 中 `--force` 描述更新为「跳过空检查并确认级联删除全部镜像」。delete 不隐式删除命名空间或其他依赖资源；命名空间清理是独立操作（`ecctl acr namespace delete`）。删除是同步接口，删除后以 GetRepository 确认 NotFound（exit 4）作为消失断言。
 
+残余风险：预检与删除之间存在竞态窗口，窗口内其他客户端推送的镜像仍可能被级联删除；delete 参考页如实说明该非原子语义，并建议删除前暂停流水线与其他写入者。
+
 ## `ecctl acr repository get`
 
 调用 API：

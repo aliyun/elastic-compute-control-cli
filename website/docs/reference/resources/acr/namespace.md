@@ -64,7 +64,7 @@ Update namespace attributes
 ecctl acr namespace delete <name> [flags]
 ```
 
-Delete a namespace
+Delete a namespace. The empty-namespace check and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-empty operation, and repositories created or images pushed by other clients between the check and the deletion can still be cascade-deleted by the server. Pause pipelines, automatic repository creation, and other writers that target this namespace before deleting it.
 
 - Kind: `mutation` · Risk: high
 - Synchronous: waits for `absent` (waiter `absent_after_delete`, timeout `300s`); use `--no-wait` to skip.

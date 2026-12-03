@@ -72,7 +72,7 @@ ecctl acr repository update <id> [flags]
 ecctl acr repository delete <id> [flags]
 ```
 
-删除镜像仓库
+删除镜像仓库。空仓库检查与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅空才删」操作，检查与删除之间其他客户端推送的镜像仍可能被服务端级联删除。删除前请暂停向该仓库推送镜像的流水线与其他写入者。
 
 - 类型：`mutation` · 风险：high
 

@@ -315,8 +315,8 @@ operations:
         as: final
   delete:
     description:
-      en: Delete repository
-      zh-CN: 删除镜像仓库
+      en: "Delete repository. The empty-repository check and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-empty operation, and images pushed by other clients between the check and the deletion can still be cascade-deleted by the server. Pause pipelines and other clients that push images to this repository before deleting it."
+      zh-CN: "删除镜像仓库。空仓库检查与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅空才删」操作，检查与删除之间其他客户端推送的镜像仍可能被服务端级联删除。删除前请暂停向该仓库推送镜像的流水线与其他写入者。"
     examples:
       - ecctl acr repository delete <crr-id> --instance <cri-id>
       - ecctl acr repository delete --instance <cri-id> --namespace <ns> --name <repo>

@@ -283,8 +283,8 @@ operations:
       - ecctl acr namespace delete <namespace-name> --instance <cri-id>
       - ecctl acr namespace delete <namespace-name> --instance <cri-id> --force
     description:
-      en: Delete a namespace
-      zh-CN: 删除命名空间
+      en: "Delete a namespace. The empty-namespace check and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-empty operation, and repositories created or images pushed by other clients between the check and the deletion can still be cascade-deleted by the server. Pause pipelines, automatic repository creation, and other writers that target this namespace before deleting it."
+      zh-CN: "删除命名空间。空命名空间检查与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅空才删」操作，检查与删除之间其他客户端新建的仓库或推送的镜像仍可能被服务端级联删除。删除前请暂停面向该命名空间的流水线、自动建仓与其他写入者。"
     input:
       fields:
         - name:
