@@ -334,8 +334,12 @@ and are independent of the source sandbox and template
 ([official snapshot guide](https://help.aliyun.com/zh/functioncompute/snapshots)).
 The restore uses the snapshot ID as the template argument. Delete the restored
 sandbox before deleting the snapshot; a snapshot occupied by a restored sandbox
-cannot be deleted. Snapshot deletion goes through the E2B template deletion
-path and is not live-verified against FC in this delivery:
+cannot be deleted. The official deletion entry point is the SDK method
+`Sandbox.deleteSnapshot(snapshotId | qualifiedName)` (Python:
+`Sandbox.delete_snapshot`), and ecctl does not expose a snapshot deletion
+operation. The example below ends with `ecctl sbx template delete`, which
+follows the E2B template deletion path and is not live-verified against FC in
+this delivery:
 
 ```bash
 ecctl sbx snapshot "$SBX_ID" --snapshot-name "$RUN_ID-snapshot" > snapshot.json
