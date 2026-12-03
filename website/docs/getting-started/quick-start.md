@@ -9,15 +9,30 @@ Start with the local discovery commands, then use the common resource workflows
 below. Replace values in angle brackets before running a command. Some examples
 mutate cloud resources; inspect their schema and account context first.
 
+If you have not installed ecctl yet, follow [Installation](./installation.md)
+first. Readers using an installed `ecctl` can skip the build section; readers
+building from source should complete it so the later commands run the new
+binary.
+
 ## Build and Check the CLI
+
+Build from source in the repository root, then put the new binary first on
+your `PATH` for this shell session:
 
 ```bash
 make metadata-prepare
 make build
-./bin/ecctl --help
+export PATH="$PWD/bin:$PATH"
+command -v ecctl
+ecctl --version
+ecctl --help
 ```
 
-The help output lists public cloud product commands and auxiliary commands.
+The `export` line makes every later `ecctl` command on this page resolve to the
+freshly built `bin/ecctl`, even if an older ecctl is already installed.
+`command -v ecctl` must print the `bin/ecctl` path under the repository root;
+if it prints another path, fix your `PATH` before continuing. The help output
+lists public cloud product commands and auxiliary commands.
 
 ## Configure Defaults
 
