@@ -44,6 +44,15 @@ const contractFlags = new Set([
   'dry-run',
 ]);
 
+const booleanFlags = new Set([
+  'json',
+  'agent-envelope',
+  'no-color',
+  'help',
+  'no-wait',
+  'dry-run',
+]);
+
 const productAliases = new Map([['sbx', 'sandbox']]);
 
 const secretPatterns = [
@@ -92,8 +101,15 @@ async function sandboxSurface() {
         .split(/\s+/)
         .slice(1)
         .filter((token) => token !== '[flags]' && !token.startsWith('<') && !token.startsWith('['));
-      const flags = new Set([...body.matchAll(/^\| `--([a-z0-9-]+)`/gm)].map((match) => match[1]));
-      surface.set(tokens.join(' '), flags);
+      const flags = new Set();
+      const booleans = new Set();
+      for (const match of body.matchAll(/^\| `--([a-z0-9-]+)` \| ([a-z_]+)/gm)) {
+        flags.add(match[1]);
+        if (match[2] === 'boolean') {
+          booleans.add(match[1]);
+        }
+      }
+      surface.set(tokens.join(' '), {flags, booleans});
     }
   }
   assert.ok(surface.size > 0, 'generated sandbox reference pages must define operations');
@@ -111,12 +127,40 @@ function resourceGroupsOf(surface) {
   return groups;
 }
 
+function commandText(line) {
+  let text = line;
+  let previous;
+  do {
+    previous = text;
+    text = text
+      .replace(/^\$\s+/, '')
+      .replace(/^[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+/, '')
+      .replace(/^cd\s+\S+\s*&&\s*/, '');
+  } while (text !== previous);
+  return /^ecctl\s/.test(text) ? text : null;
+}
+
 function commandCandidates(markdown) {
   const candidates = [];
   let fence = null;
+  let pending = null;
+  const flush = () => {
+    if (pending !== null) {
+      candidates.push(pending);
+      pending = null;
+    }
+  };
+  const start = (kind, text, line) => {
+    if (text.endsWith('\\')) {
+      pending = {line, kind, text: text.slice(0, -1).trimEnd()};
+    } else {
+      candidates.push({line, kind, text});
+    }
+  };
   markdown.split('\n').forEach((line, index) => {
     const marker = line.match(/^\s*(`{3,})(.*)$/);
     if (marker) {
+      flush();
       if (fence === null) {
         fence = marker[1];
       } else if (marker[1].length >= fence.length && marker[2].trim() === '') {
@@ -125,24 +169,41 @@ function commandCandidates(markdown) {
       return;
     }
     const trimmed = line.trim();
-    if (fence !== null) {
-      if (trimmed.startsWith('ecctl ')) {
-        candidates.push({line: index + 1, kind: 'fence', text: trimmed});
+    if (pending !== null) {
+      const continued = trimmed.endsWith('\\');
+      pending.text += ` ${continued ? trimmed.slice(0, -1).trimEnd() : trimmed}`;
+      if (!continued) {
+        flush();
       }
       return;
     }
-    if (/^ {4,}ecctl /.test(line)) {
-      candidates.push({line: index + 1, kind: 'indented', text: trimmed});
+    if (fence !== null) {
+      if (trimmed.startsWith('#')) {
+        return;
+      }
+      const match = /(?:^|\s)(ecctl\s.*)$/.exec(trimmed);
+      if (match) {
+        start('fence', match[1], index + 1);
+      }
       return;
     }
-    if (trimmed.startsWith('ecctl ')) {
-      candidates.push({line: index + 1, kind: 'bare', text: trimmed});
+    if (/^ {4,}\S/.test(line)) {
+      const text = commandText(trimmed);
+      if (text) {
+        start('indented', text, index + 1);
+        return;
+      }
+    }
+    const bare = commandText(trimmed);
+    if (bare) {
+      start('bare', bare, index + 1);
       return;
     }
     for (const span of line.matchAll(/`([^`]*ecctl [^`]*)`/g)) {
       candidates.push({line: index + 1, kind: 'inline', text: span[1]});
     }
   });
+  flush();
   return candidates;
 }
 
@@ -150,42 +211,72 @@ function commandProblems(candidate, surface, resourceGroups) {
   const unquoted = candidate.text
     .replace(/"(?:\\.|[^"\\])*"/g, '""')
     .replace(/'(?:\\.|[^'\\])*'/g, "''");
-  const tokens = unquoted
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(1)
-    .map((token) => productAliases.get(token) ?? token);
-  if (tokens[0] !== 'sandbox') {
+  const tokens = unquoted.split(/\s+/).filter(Boolean);
+  const anchor = tokens.indexOf('ecctl');
+  if (anchor === -1) {
     return [];
   }
+  const args = tokens
+    .slice(anchor + 1)
+    .map((token) => productAliases.get(token) ?? token);
+  if (args[0] !== 'sandbox') {
+    return [];
+  }
+  const booleans = new Set(booleanFlags);
+  for (const operation of surface.values()) {
+    for (const flag of operation.booleans) {
+      booleans.add(flag);
+    }
+  }
   const words = [];
-  for (const token of tokens) {
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index];
+    if (token.startsWith('--')) {
+      const name = token.slice(2).split('=')[0];
+      const value = args[index + 1];
+      if (
+        !token.includes('=') &&
+        !booleans.has(name) &&
+        value !== undefined &&
+        !value.startsWith('-')
+      ) {
+        index += 1;
+      }
+      continue;
+    }
     if (!/^[A-Za-z][A-Za-z0-9-]*$/.test(token)) {
       break;
     }
     words.push(token);
   }
+  const flagProblems = (allowed, key) => {
+    const problems = [];
+    for (const token of args) {
+      const match = token.match(/^--([A-Za-z0-9][A-Za-z0-9._-]*)/);
+      if (
+        match &&
+        !allowed.has(match[1]) &&
+        !contractFlags.has(match[1]) &&
+        !globalFlags.has(match[1])
+      ) {
+        problems.push(`unknown flag --${match[1]} for ${key}`);
+      }
+    }
+    return problems;
+  };
   if (words.length < 2) {
-    return [];
+    return flagProblems(new Set(), words.join(' '));
   }
   const key = [3, 2]
     .map((size) => words.slice(0, size).join(' '))
     .find((candidateKey) => surface.has(candidateKey));
   if (!key) {
     if (words.length === 2 && resourceGroups.has(words.join(' '))) {
-      return [];
+      return flagProblems(new Set(), words.join(' '));
     }
     return [`unknown public operation: ${words.join(' ')}`];
   }
-  const allowed = surface.get(key);
-  const problems = [];
-  for (const match of unquoted.matchAll(/(?:^|\s)--([A-Za-z0-9][A-Za-z0-9._-]*)/g)) {
-    const flag = match[1];
-    if (!allowed.has(flag) && !contractFlags.has(flag) && !globalFlags.has(flag)) {
-      problems.push(`unknown flag --${flag} for ${key}`);
-    }
-  }
-  return problems;
+  return flagProblems(surface.get(key).flags, key);
 }
 
 function siteBaseUrl(config) {
