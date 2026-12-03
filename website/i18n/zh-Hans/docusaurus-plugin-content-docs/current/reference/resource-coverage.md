@@ -14,6 +14,9 @@ ecctl capabilities --output json
 
 下文按产品列出资源和动作。每个章节开头的命令可用于重新生成对应列表。
 
+本文以 `main` 分支为准。已安装版本的命令面可能不同；请用已安装的 ecctl 运行
+`ecctl schema --list <product>` 查看其实际支持的资源与动作。
+
 ## ACK
 
 ```bash
@@ -60,7 +63,12 @@ ecctl schema --list acr
 
 | Resource | Actions |
 |---|---|
-| `instance` | `list`, `get` |
+| `instance` | `list`, `get`, `create`, `delete` |
+| `namespace` | `list`, `get`, `create`, `update`, `delete` |
+| `repository` | `list`, `get`, `create`, `update`, `delete` |
+
+实例 `create` 为付费订阅企业版实例，`delete` 为退订释放；计费与退订细节见
+[实例参考](./resources/acr/instance.md)。
 
 ## AgentRun
 
@@ -143,6 +151,9 @@ ecctl schema --list sandbox
 | `team` | `list`, `get`, `create`, `update`, `delete` |
 | `quota` | `list`, `get`, `update`, `delete` |
 | `template` | `list`, `get`, `create`, `update`, `delete`, `build-logs`, `build-status`, `publish`, `tag-assign`, `tag-delete`, `tag-list`, `unpublish` |
+| `api-key` | `list`, `get`, `create`, `update`, `delete`, `reset` |
+| `template-cache` | `list`, `get`, `create`, `delete` |
+| `volume` | `list`, `get`, `create`, `update`, `delete` |
 
 `sandbox team`、`sandbox quota` 及其 `sbx` 别名使用地域 FCSandbox OpenAPI 和 Aliyun profile AK/STS。Quota 以团队 ID 标识配额，CPU 单位为核，内存单位为 GB；支持查询、token 分页列表、配置及删除配额配置。模板的 `create`、`get`、`list`、`update`、`delete` 可通过显式 `--openapi` 和地域调用原生 FCSandbox；默认模板路由与 sandbox 操作保持 E2B API Key 和端点语义。原生模板创建/更新支持运行时与构建配置，默认等待构建就绪，`--no-wait` 仅返回受理结果。
 

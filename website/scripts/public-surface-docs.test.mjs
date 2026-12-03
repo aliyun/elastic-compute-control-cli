@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
+import {readFile, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -19,6 +19,19 @@ const docs = {
     discovery: 'i18n/zh-Hans/docusaurus-plugin-content-docs/current/user-guide/discovery.md',
     quickStartHeading: '列出产品',
     discoveryHeading: '产品',
+  },
+};
+
+const coverage = {
+  English: {
+    page: 'docs/reference/resource-coverage.md',
+    resources: 'docs/reference/resources',
+    groupingLabel: 'grouping command',
+  },
+  Chinese: {
+    page: 'i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/resource-coverage.md',
+    resources: 'i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/resources',
+    groupingLabel: '分组命令',
   },
 };
 
@@ -52,6 +65,77 @@ function discoveryProductIds(markdown, heading) {
   return JSON.parse(jsonBlock[1]).products.map((product) => product.name);
 }
 
+function generatedResource(markdown, product, source) {
+  const frontMatter = markdown.match(/^---\n([\s\S]*?)\n---\n/);
+  assert.ok(frontMatter, `${source} must start with front matter`);
+  const titleLine = frontMatter[1].match(/^title: (.+)$/m);
+  assert.ok(titleLine, `${source} must declare a title`);
+  const title = titleLine[1].trim();
+  assert.ok(
+    title === product || title.startsWith(`${product} `),
+    `${source} title ${title} must start with product ${product}`,
+  );
+  const resource = title === product ? product : title.slice(product.length + 1);
+  const actions = [...markdown.matchAll(/^## (.+)$/gm)].map((match) => match[1].trim());
+  return {resource, actions};
+}
+
+async function generatedSurface(resourcesDir) {
+  const products = new Map();
+  const root = path.join(websiteDir, resourcesDir);
+  const entries = await readdir(root, {withFileTypes: true});
+  const productNames = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  assert.ok(productNames.length > 0, `${resourcesDir} must contain product directories`);
+  for (const product of productNames) {
+    const files = (await readdir(path.join(root, product))).filter((file) => file.endsWith('.md'));
+    assert.ok(files.length > 0, `${resourcesDir}/${product} must contain resource pages`);
+    const resources = new Map();
+    for (const file of files) {
+      const source = `${resourcesDir}/${product}/${file}`;
+      const {resource, actions} = generatedResource(await read(source), product, source);
+      assert.ok(!resources.has(resource), `${source} duplicates resource ${resource}`);
+      resources.set(resource, actions);
+    }
+    products.set(product, resources);
+  }
+  return products;
+}
+
+function coverageSurface(markdown, groupingLabel, source) {
+  const products = new Map();
+  const sections = markdown.split(/^## /m).slice(1);
+  assert.ok(sections.length > 0, `${source} must contain product sections`);
+  for (const section of sections) {
+    const heading = section.split('\n', 1)[0];
+    const schemaList = section.match(/^ecctl schema --list (\S+)$/m);
+    assert.ok(schemaList, `${source} section ${heading} must show ecctl schema --list <product>`);
+    const product = schemaList[1];
+    assert.ok(!products.has(product), `${source} duplicates product section ${product}`);
+    const tableLines = section.split('\n').filter((line) => line.startsWith('|'));
+    assert.ok(tableLines.length >= 3, `${source} section ${heading} must list resources`);
+    assert.match(tableLines[0], /^\| [^|]+ \| [^|]+ \|$/, `${source} section ${heading} has an invalid table header`);
+    assert.match(tableLines[1], /^\|---\|---\|$/, `${source} section ${heading} has an invalid table separator`);
+    const resources = new Map();
+    for (const line of tableLines.slice(2)) {
+      const row = line.match(/^\| `([^`]+)` \| (.+) \|$/);
+      assert.ok(row, `${source} section ${heading} has an unparsable row: ${line}`);
+      const [, resource, cell] = row;
+      assert.ok(!resources.has(resource), `${source} section ${heading} duplicates resource ${resource}`);
+      let actions = [];
+      if (cell !== groupingLabel) {
+        actions = cell.split(',').map((part) => {
+          const action = part.trim().match(/^`([^`]+)`$/);
+          assert.ok(action, `${source} resource ${resource} has an unparsable action cell: ${cell}`);
+          return action[1];
+        });
+      }
+      resources.set(resource, actions);
+    }
+    products.set(product, resources);
+  }
+  return products;
+}
+
 test('English and Chinese public-surface docs match generated products', async () => {
   const expected = generatedProductIds(await read(docs.products));
   assert.ok(expected.length > 0, 'generated product index must contain products');
@@ -70,5 +154,32 @@ test('English and Chinese public-surface docs match generated products', async (
       expected,
       `${language} discovery example drifted from generated products`,
     );
+  }
+});
+
+test('English and Chinese resource coverage match generated resource references', async () => {
+  for (const [language, paths] of Object.entries(coverage)) {
+    const expected = await generatedSurface(paths.resources);
+    const actual = coverageSurface(await read(paths.page), paths.groupingLabel, paths.page);
+    assert.deepEqual(
+      [...actual.keys()].sort(),
+      [...expected.keys()].sort(),
+      `${language} resource coverage products drifted from generated references`,
+    );
+    for (const [product, resources] of expected) {
+      const actualResources = actual.get(product);
+      assert.deepEqual(
+        [...actualResources.keys()].sort(),
+        [...resources.keys()].sort(),
+        `${language} ${product} coverage resources drifted from generated references`,
+      );
+      for (const [resource, actions] of resources) {
+        assert.deepEqual(
+          [...actualResources.get(resource)].sort(),
+          [...actions].sort(),
+          `${language} ${product} ${resource} coverage actions drifted from generated references`,
+        );
+      }
+    }
   }
 });
