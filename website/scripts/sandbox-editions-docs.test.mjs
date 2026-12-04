@@ -148,8 +148,8 @@ function maskQuotes(text) {
     .replace(/'(?:\\.|[^'\\])*'/g, "''");
 }
 
-function stripTrailingComment(text) {
-  let quote = null;
+function stripTrailingComment(text, initialQuote = null) {
+  let quote = initialQuote;
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index];
     if (quote) {
@@ -169,10 +169,10 @@ function stripTrailingComment(text) {
       continue;
     }
     if (char === '#' && (index === 0 || /\s/.test(text[index - 1]))) {
-      return text.slice(0, index);
+      return {text: text.slice(0, index), quote};
     }
   }
-  return text;
+  return {text, quote};
 }
 
 function splitCommandSegments(text) {
@@ -226,7 +226,7 @@ function commandAnchorIndex(tokens) {
   if (tokens[index] === '$') {
     index += 1;
   }
-  for (;;) {
+  outer: for (;;) {
     if (index >= tokens.length) {
       return -1;
     }
@@ -237,7 +237,10 @@ function commandAnchorIndex(tokens) {
     if (
       /^[A-Za-z_][A-Za-z0-9_]*=/.test(token) ||
       commandKeywords.has(token) ||
-      token === '{'
+      token === '{' ||
+      token === '(' ||
+      /^[^\s()]+\)$/.test(token) ||
+      /^[A-Za-z_][A-Za-z0-9_]*\(\)$/.test(token)
     ) {
       index += 1;
       continue;
@@ -254,6 +257,9 @@ function commandAnchorIndex(tokens) {
       if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(option) || option === '""' || option === "''") {
         index += 1;
         continue;
+      }
+      if (commandKeywords.has(option) || option === '{' || option === '(') {
+        continue outer;
       }
       if (!option.startsWith('-')) {
         return -1;
@@ -317,13 +323,15 @@ function commandCandidates(markdown) {
       return;
     }
     let text = rawLine.replace(/\s+$/, '');
+    const carriedQuote = pending !== null ? pending.quote : null;
+    const scanned = stripTrailingComment(text, carriedQuote);
+    text = scanned.text;
     const continued = text.endsWith('\\');
     if (continued) {
       text = text.slice(0, -1);
     }
-    text = stripTrailingComment(text);
     const trimmed = text.trim();
-    const pureComment = /^\s*#/.test(rawLine);
+    const pureComment = carriedQuote === null && /^\s*#/.test(rawLine);
     if (pending !== null) {
       if (pureComment) {
         return;
@@ -333,6 +341,7 @@ function commandCandidates(markdown) {
         return;
       }
       pending.text += text;
+      pending.quote = scanned.quote;
       if (!continued) {
         flush();
       }
@@ -344,7 +353,7 @@ function commandCandidates(markdown) {
     const line = index + 1;
     if (fence !== null) {
       if (continued) {
-        pending = {line, kind: 'fence', text};
+        pending = {line, kind: 'fence', text, quote: scanned.quote};
       } else {
         pushSegments('fence', text, line);
       }
@@ -352,10 +361,11 @@ function commandCandidates(markdown) {
     }
     const kind = /^ {4,}\S/.test(rawLine) ? 'indented' : 'bare';
     if (continued) {
-      pending = {line, kind, text};
+      pending = {line, kind, text, quote: scanned.quote};
       return;
     }
-    if (!rawLine.includes('`')) {
+    const lineStartEcctl = /^ecctl(?:\s|$)/.test(trimmed);
+    if (lineStartEcctl || !rawLine.includes('`')) {
       const before = candidates.length;
       pushSegments(kind, text, line);
       if (candidates.length > before) {
