@@ -31,8 +31,8 @@ async function read(relativePath) {
 }
 
 function codeBlocks(markdown) {
-  const pattern = /^```[^\n]*\n([\s\S]*?)\n```[ \t]*$/gm;
-  return [...markdown.matchAll(pattern)].map((match) => match[1]);
+  const pattern = /^```([^\n]*)\n([\s\S]*?)\n```[ \t]*$/gm;
+  return [...markdown.matchAll(pattern)].map((match) => ({info: match[1], body: match[2]}));
 }
 
 function section(markdown, heading) {
@@ -65,8 +65,9 @@ test('quick start code blocks are identical across locales', async () => {
 test('build section puts the new binary first on PATH before any ecctl call', async () => {
   for (const [language, {page, buildHeading}] of Object.entries(pages)) {
     const blocks = codeBlocks(section(await read(page), buildHeading));
-    assert.equal(blocks.length, 1, `${language} build section must have one bash block`);
-    assert.deepEqual(blocks[0].split('\n'), buildSteps, `${language} build steps drifted`);
+    assert.equal(blocks.length, 1, `${language} build section must have one code block`);
+    assert.equal(blocks[0].info, 'bash', `${language} build block must use a bash fence`);
+    assert.deepEqual(blocks[0].body.split('\n'), buildSteps, `${language} build steps drifted`);
   }
 });
 
@@ -74,7 +75,7 @@ test('quick start commands rely on PATH-resolved ecctl, not ./bin/ecctl', async 
   for (const [language, {page}] of Object.entries(pages)) {
     const markdown = await read(page);
     assert.doesNotMatch(markdown, /\.\/bin\/ecctl/, `${language} page must not invoke ./bin/ecctl`);
-    const lines = codeBlocks(markdown).flatMap((block) => block.split('\n'));
+    const lines = codeBlocks(markdown).flatMap((block) => block.body.split('\n'));
     assert.ok(
       lines.some((line) => line.startsWith('ecctl ')),
       `${language} page must contain bare ecctl commands`,
