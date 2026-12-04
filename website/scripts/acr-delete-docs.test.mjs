@@ -14,6 +14,7 @@ const pages = [
     resource: 'namespace',
     lang: 'en',
     path: 'docs/reference/resources/acr/namespace.md',
+    usage: 'ecctl acr namespace delete <name> [flags]',
     summary: 'Delete a namespace.',
     apiHeader: '| API | When called | Purpose |',
     preflightApi: 'ListRepository',
@@ -33,6 +34,7 @@ const pages = [
     resource: 'namespace',
     lang: 'zh-CN',
     path: `${zhReferenceDir}/namespace.md`,
+    usage: 'ecctl acr namespace delete <name> [flags]',
     summary: '删除命名空间。',
     apiHeader: '| API | 调用时机 | 用途 |',
     preflightApi: 'ListRepository',
@@ -52,6 +54,7 @@ const pages = [
     resource: 'repository',
     lang: 'en',
     path: 'docs/reference/resources/acr/repository.md',
+    usage: 'ecctl acr repository delete <id> [flags]',
     summary: 'Delete repository.',
     apiHeader: '| API | When called | Purpose |',
     preflightApi: 'ListRepoTag',
@@ -71,6 +74,7 @@ const pages = [
     resource: 'repository',
     lang: 'zh-CN',
     path: `${zhReferenceDir}/repository.md`,
+    usage: 'ecctl acr repository delete <id> [flags]',
     summary: '删除镜像仓库。',
     apiHeader: '| API | 调用时机 | 用途 |',
     preflightApi: 'ListRepoTag',
@@ -88,7 +92,7 @@ const pages = [
   },
 ];
 
-function deleteBlocks(content, relativePath) {
+function deleteBlocks(content, relativePath, usage) {
   const match = content.match(/^## delete\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
   assert.ok(match, `missing ## delete section in ${relativePath}`);
   const lines = match[1].trim().split('\n');
@@ -101,18 +105,24 @@ function deleteBlocks(content, relativePath) {
     fenceEnd !== -1,
     `unterminated delete usage fence in ${relativePath}`,
   );
+  const usageBody = lines
+    .slice(1, fenceEnd)
+    .filter((line) => line.trim().length > 0);
+  assert.deepEqual(
+    usageBody,
+    [usage],
+    `unexpected delete usage command in ${relativePath}`,
+  );
   const blocks = lines
     .slice(fenceEnd + 1)
     .join('\n')
     .trim()
     .split('\n\n')
     .filter((block) => block.length > 0);
-  const prose = blocks.find(
-    (block) => !block.startsWith('- ') && !block.startsWith('|'),
-  );
+  const prose = blocks[0];
   assert.ok(
-    prose,
-    `missing delete description prose in ${relativePath}`,
+    prose && !prose.startsWith('- ') && !prose.startsWith('|'),
+    `delete description prose must be the first block after the usage fence in ${relativePath}`,
   );
   return {prose, blocks};
 }
@@ -120,7 +130,7 @@ function deleteBlocks(content, relativePath) {
 for (const page of pages) {
   test(`acr ${page.resource} delete reference (${page.lang}) documents the non-atomic preflight`, async () => {
     const content = await readFile(path.join(websiteDir, page.path), 'utf8');
-    const {prose, blocks} = deleteBlocks(content, page.path);
+    const {prose, blocks} = deleteBlocks(content, page.path, page.usage);
 
     assert.ok(
       prose.startsWith(page.summary),
