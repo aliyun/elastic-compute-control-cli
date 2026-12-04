@@ -138,7 +138,7 @@ const commandWrappers = new Set([
   'stdbuf',
 ]);
 
-const commandKeywords = new Set(['then', 'do', 'else', 'elif', '!']);
+const commandKeywords = new Set(['then', 'do', 'else', 'elif', '!', 'if', 'while', 'until']);
 
 const ecctlAnchor = /(?:^|\/)ecctl$/;
 
@@ -234,7 +234,11 @@ function commandAnchorIndex(tokens) {
     if (ecctlAnchor.test(token)) {
       return index;
     }
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(token) || commandKeywords.has(token)) {
+    if (
+      /^[A-Za-z_][A-Za-z0-9_]*=/.test(token) ||
+      commandKeywords.has(token) ||
+      token === '{'
+    ) {
       index += 1;
       continue;
     }
