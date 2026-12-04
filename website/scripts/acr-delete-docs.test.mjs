@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+
+const websiteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+const zhReferenceDir =
+  'i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/resources/acr';
+
+const pages = [
+  {
+    resource: 'namespace',
+    lang: 'en',
+    path: 'docs/reference/resources/acr/namespace.md',
+    summary: 'Delete a namespace.',
+    apiHeader: '| API | When called | Purpose |',
+    preflightApi: 'ListRepository',
+    preflightPurpose:
+      'reject deletion when the namespace still contains repositories',
+    prosePatterns: [
+      /The empty-namespace check and the deletion are separate API calls/,
+      /even without --force this is not an atomic delete-only-if-empty operation/,
+      /repositories created or images pushed by other clients between the check and the deletion can still be cascade-deleted by the server/,
+      /Pause pipelines, automatic repository creation, and other writers that target this namespace before deleting it\./,
+    ],
+  },
+  {
+    resource: 'namespace',
+    lang: 'zh-CN',
+    path: `${zhReferenceDir}/namespace.md`,
+    summary: '删除命名空间。',
+    apiHeader: '| API | 调用时机 | 用途 |',
+    preflightApi: 'ListRepository',
+    preflightPurpose: '命名空间下仍有仓库时拒绝删除',
+    prosePatterns: [
+      /空命名空间检查与删除是两次独立的 API 调用/,
+      /即使不加 --force，也不是原子的「仅空才删」操作/,
+      /检查与删除之间其他客户端新建的仓库或推送的镜像仍可能被服务端级联删除/,
+      /删除前请暂停面向该命名空间的流水线、自动建仓与其他写入者。/,
+    ],
+  },
+  {
+    resource: 'repository',
+    lang: 'en',
+    path: 'docs/reference/resources/acr/repository.md',
+    summary: 'Delete repository.',
+    apiHeader: '| API | When called | Purpose |',
+    preflightApi: 'ListRepoTag',
+    preflightPurpose:
+      'Confirm the repository holds no images across all pages before deleting it without --force.',
+    prosePatterns: [
+      /The empty-repository check and the deletion are separate API calls/,
+      /even without --force this is not an atomic delete-only-if-empty operation/,
+      /images pushed by other clients between the check and the deletion can still be cascade-deleted by the server/,
+      /Pause pipelines and other clients that push images to this repository before deleting it\./,
+    ],
+  },
+  {
+    resource: 'repository',
+    lang: 'zh-CN',
+    path: `${zhReferenceDir}/repository.md`,
+    summary: '删除镜像仓库。',
+    apiHeader: '| API | 调用时机 | 用途 |',
+    preflightApi: 'ListRepoTag',
+    preflightPurpose: '未加 --force 删除前，逐页确认仓库内没有镜像。',
+    prosePatterns: [
+      /空仓库检查与删除是两次独立的 API 调用/,
+      /即使不加 --force，也不是原子的「仅空才删」操作/,
+      /检查与删除之间其他客户端推送的镜像仍可能被服务端级联删除/,
+      /删除前请暂停向该仓库推送镜像的流水线与其他写入者。/,
+    ],
+  },
+];
+
+function deleteBlocks(content, relativePath) {
+  const match = content.match(/^## delete\n([\s\S]*?)(?=^## )/m);
+  assert.ok(match, `missing ## delete section in ${relativePath}`);
+  const blocks = match[1].trim().split('\n\n');
+  assert.ok(
+    blocks[0].startsWith('```bash\n') && blocks[0].endsWith('```'),
+    `unexpected delete usage fence in ${relativePath}`,
+  );
+  const prose = blocks[1];
+  assert.ok(
+    prose && !prose.startsWith('- ') && !prose.startsWith('|'),
+    `missing delete description prose in ${relativePath}`,
+  );
+  return {prose, blocks};
+}
+
+for (const page of pages) {
+  test(`acr ${page.resource} delete reference (${page.lang}) documents the non-atomic preflight`, async () => {
+    const content = await readFile(path.join(websiteDir, page.path), 'utf8');
+    const {prose, blocks} = deleteBlocks(content, page.path);
+
+    assert.ok(
+      prose.startsWith(page.summary),
+      `delete description must keep the short summary in ${page.path}`,
+    );
+    for (const pattern of page.prosePatterns) {
+      assert.match(prose, pattern, `delete prose in ${page.path}`);
+    }
+
+    const apiTable = blocks.find((block) => block.startsWith(page.apiHeader));
+    assert.ok(apiTable, `missing delete API table in ${page.path}`);
+    const preflightRow = apiTable
+      .split('\n')
+      .find((line) => line.startsWith(`| \`${page.preflightApi}\` |`));
+    assert.ok(
+      preflightRow,
+      `missing ${page.preflightApi} preflight row in ${page.path}`,
+    );
+    assert.ok(
+      preflightRow.includes(page.preflightPurpose),
+      `preflight purpose must keep blocking-delete wording in ${page.path}`,
+    );
+  });
+}

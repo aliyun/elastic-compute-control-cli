@@ -72,7 +72,7 @@ Update repository
 ecctl acr repository delete <id> [flags]
 ```
 
-Delete repository
+Delete repository. The empty-repository check and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-empty operation, and images pushed by other clients between the check and the deletion can still be cascade-deleted by the server. Pause pipelines and other clients that push images to this repository before deleting it.
 
 - Kind: `mutation` · Risk: high
 
