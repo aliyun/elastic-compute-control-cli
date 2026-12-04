@@ -127,38 +127,182 @@ function resourceGroupsOf(surface) {
   return groups;
 }
 
-function commandText(line) {
-  let text = line;
-  let previous;
-  do {
-    previous = text;
-    text = text
-      .replace(/^\$\s+/, '')
-      .replace(/^[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+/, '')
-      .replace(/^cd\s+\S+\s*&&\s*/, '');
-  } while (text !== previous);
-  return /^ecctl\s/.test(text) ? text : null;
+const commandWrappers = new Set([
+  'env',
+  'sudo',
+  'time',
+  'nohup',
+  'command',
+  'exec',
+  'nice',
+  'stdbuf',
+]);
+
+const commandKeywords = new Set(['then', 'do', 'else', 'elif', '!']);
+
+const ecctlAnchor = /(?:^|\/)ecctl$/;
+
+function maskQuotes(text) {
+  return text
+    .replace(/"(?:\\.|[^"\\])*"/g, '""')
+    .replace(/'(?:\\.|[^'\\])*'/g, "''");
 }
 
+function stripTrailingComment(text) {
+  let quote = null;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quote) {
+      if (char === '\\' && quote === '"') {
+        index += 1;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      continue;
+    }
+    if (char === '\\') {
+      index += 1;
+      continue;
+    }
+    if (char === '#' && (index === 0 || /\s/.test(text[index - 1]))) {
+      return text.slice(0, index);
+    }
+  }
+  return text;
+}
+
+function splitCommandSegments(text) {
+  const segments = [];
+  let current = '';
+  let quote = null;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quote) {
+      current += char;
+      if (char === '\\' && quote === '"' && index + 1 < text.length) {
+        current += text[index + 1];
+        index += 1;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      quote = char;
+      current += char;
+      continue;
+    }
+    if (char === '\\' && index + 1 < text.length) {
+      current += char + text[index + 1];
+      index += 1;
+      continue;
+    }
+    if (
+      (char === '&' && text[index + 1] === '&') ||
+      (char === '|' && text[index + 1] === '|')
+    ) {
+      segments.push(current);
+      current = '';
+      index += 1;
+      continue;
+    }
+    if (char === ';' || char === '|') {
+      segments.push(current);
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  segments.push(current);
+  return segments;
+}
+
+function commandAnchorIndex(tokens) {
+  let index = 0;
+  if (tokens[index] === '$') {
+    index += 1;
+  }
+  for (;;) {
+    if (index >= tokens.length) {
+      return -1;
+    }
+    const token = tokens[index];
+    if (ecctlAnchor.test(token)) {
+      return index;
+    }
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(token) || commandKeywords.has(token)) {
+      index += 1;
+      continue;
+    }
+    if (!commandWrappers.has(token)) {
+      return -1;
+    }
+    index += 1;
+    while (index < tokens.length) {
+      const option = tokens[index];
+      if (ecctlAnchor.test(option)) {
+        return index;
+      }
+      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(option) || option === '""' || option === "''") {
+        index += 1;
+        continue;
+      }
+      if (!option.startsWith('-')) {
+        return -1;
+      }
+      index += 1;
+      const value = tokens[index];
+      if (
+        value !== undefined &&
+        !value.startsWith('-') &&
+        !ecctlAnchor.test(value) &&
+        !/^[A-Za-z_][A-Za-z0-9_]*=/.test(value) &&
+        value !== '""' &&
+        value !== "''"
+      ) {
+        index += 1;
+      }
+    }
+    return -1;
+  }
+}
+
+// Continuation lines join raw (backslash + newline removed, no space inserted),
+// matching bash 5.3.9: `echo te\` + `mplate` -> `template`, but `echo te\` +
+// `  mplate` -> `te mplate` because the continuation line keeps its leading
+// whitespace. A zero-indent word split is therefore one word, while an indented
+// split is a real word boundary and stays caught (#208 R202-R4-02, correcting the
+// #202 R4 V12 false-positive verdict). A pure comment line is skipped without
+// flushing pending, so a later flag-only line is still validated (#208 R202-03 /
+// R202-R2-01 / R202-R3-01).
 function commandCandidates(markdown) {
   const candidates = [];
   let fence = null;
   let pending = null;
+  const pushSegments = (kind, text, line) => {
+    for (const segment of splitCommandSegments(text)) {
+      const trimmed = segment.trim();
+      if (trimmed === '') {
+        continue;
+      }
+      const tokens = maskQuotes(trimmed).split(/\s+/).filter(Boolean);
+      if (commandAnchorIndex(tokens) !== -1) {
+        candidates.push({line, kind, text: trimmed});
+      }
+    }
+  };
   const flush = () => {
     if (pending !== null) {
-      candidates.push(pending);
+      pushSegments(pending.kind, pending.text, pending.line);
       pending = null;
     }
   };
-  const start = (kind, text, line) => {
-    if (text.endsWith('\\')) {
-      pending = {line, kind, text: text.slice(0, -1).trimEnd()};
-    } else {
-      candidates.push({line, kind, text});
-    }
-  };
-  markdown.split('\n').forEach((line, index) => {
-    const marker = line.match(/^\s*(`{3,})(.*)$/);
+  markdown.split('\n').forEach((rawLine, index) => {
+    const marker = rawLine.match(/^\s*(`{3,})(.*)$/);
     if (marker) {
       flush();
       if (fence === null) {
@@ -168,39 +312,54 @@ function commandCandidates(markdown) {
       }
       return;
     }
-    const trimmed = line.trim();
+    let text = rawLine.replace(/\s+$/, '');
+    const continued = text.endsWith('\\');
+    if (continued) {
+      text = text.slice(0, -1);
+    }
+    text = stripTrailingComment(text);
+    const trimmed = text.trim();
+    const pureComment = /^\s*#/.test(rawLine);
     if (pending !== null) {
-      const continued = trimmed.endsWith('\\');
-      pending.text += ` ${continued ? trimmed.slice(0, -1).trimEnd() : trimmed}`;
+      if (pureComment) {
+        return;
+      }
+      if (trimmed === '' && !continued) {
+        flush();
+        return;
+      }
+      pending.text += text;
       if (!continued) {
         flush();
       }
       return;
     }
+    if (trimmed === '' || pureComment) {
+      return;
+    }
+    const line = index + 1;
     if (fence !== null) {
-      if (trimmed.startsWith('#')) {
-        return;
-      }
-      const match = /(?:^|\s)(ecctl\s.*)$/.exec(trimmed);
-      if (match) {
-        start('fence', match[1], index + 1);
+      if (continued) {
+        pending = {line, kind: 'fence', text};
+      } else {
+        pushSegments('fence', text, line);
       }
       return;
     }
-    if (/^ {4,}\S/.test(line)) {
-      const text = commandText(trimmed);
-      if (text) {
-        start('indented', text, index + 1);
+    const kind = /^ {4,}\S/.test(rawLine) ? 'indented' : 'bare';
+    if (continued) {
+      pending = {line, kind, text};
+      return;
+    }
+    if (!rawLine.includes('`')) {
+      const before = candidates.length;
+      pushSegments(kind, text, line);
+      if (candidates.length > before) {
         return;
       }
     }
-    const bare = commandText(trimmed);
-    if (bare) {
-      start('bare', bare, index + 1);
-      return;
-    }
-    for (const span of line.matchAll(/`([^`]*ecctl [^`]*)`/g)) {
-      candidates.push({line: index + 1, kind: 'inline', text: span[1]});
+    for (const span of rawLine.matchAll(/`([^`]*ecctl [^`]*)`/g)) {
+      pushSegments('inline', span[1], line);
     }
   });
   flush();
@@ -208,11 +367,8 @@ function commandCandidates(markdown) {
 }
 
 function commandProblems(candidate, surface, resourceGroups) {
-  const unquoted = candidate.text
-    .replace(/"(?:\\.|[^"\\])*"/g, '""')
-    .replace(/'(?:\\.|[^'\\])*'/g, "''");
-  const tokens = unquoted.split(/\s+/).filter(Boolean);
-  const anchor = tokens.indexOf('ecctl');
+  const tokens = maskQuotes(candidate.text).split(/\s+/).filter(Boolean);
+  const anchor = commandAnchorIndex(tokens);
   if (anchor === -1) {
     return [];
   }
@@ -231,6 +387,9 @@ function commandProblems(candidate, surface, resourceGroups) {
   const words = [];
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index];
+    if (token === '--') {
+      break;
+    }
     if (token.startsWith('--')) {
       const name = token.slice(2).split('=')[0];
       const value = args[index + 1];
@@ -252,6 +411,9 @@ function commandProblems(candidate, surface, resourceGroups) {
   const flagProblems = (allowed, key) => {
     const problems = [];
     for (const token of args) {
+      if (token === '--') {
+        break;
+      }
       const match = token.match(/^--([A-Za-z0-9][A-Za-z0-9._-]*)/);
       if (
         match &&
@@ -260,6 +422,9 @@ function commandProblems(candidate, surface, resourceGroups) {
         !globalFlags.has(match[1])
       ) {
         problems.push(`unknown flag --${match[1]} for ${key}`);
+      }
+      if (/^-[A-Za-z]/.test(token) && token !== '-h') {
+        problems.push(`unknown short flag ${token} for ${key}`);
       }
     }
     return problems;
