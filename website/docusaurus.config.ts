@@ -15,6 +15,7 @@ const config: Config = {
   clientModules: ['./src/clientModules/localeRedirect.js'],
 
   onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
   markdown: {
     hooks: {
       onBrokenMarkdownLinks: 'warn',

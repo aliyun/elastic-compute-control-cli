@@ -12,10 +12,11 @@ contains no real API keys, account IDs, cluster domains, kubeconfig content, or
 registry credentials.
 
 The examples are compiled from the official documentation and the public
-command surface of the current `main` build. The FC snapshot section also
-records a targeted live deletion check. Capability notes distinguish official
-documentation, local CLI rejections, live observations, and unverified
-behavior.
+command surface of the v0.3.0 release, the minimum public release required
+below; that surface is identical on the current `main` build. The FC snapshot
+section also records a targeted live deletion check. Capability notes
+distinguish official documentation, local CLI rejections, live observations,
+and unverified behavior.
 
 ## Edition Mapping
 
