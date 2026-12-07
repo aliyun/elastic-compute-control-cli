@@ -145,6 +145,21 @@ class CaskPRTest(unittest.TestCase):
         with patch.object(cask_pr, "repository_file", side_effect=read_file), self.assertRaises(ValueError):
             cask_pr.verify_merge_base(github, REPO, BASE_SHA, "v1.3.0")
 
+    def test_merge_targets_only_the_verified_head_after_ci(self):
+        ci = run(status="completed", conclusion="success", html_url="https://github.com/run")
+        jobs = [{"name": name, "status": "completed", "head_sha": HEAD_SHA, "conclusion": conclusion}
+                for name, conclusion in cask_pr.REQUIRED_JOBS.items()]
+        with (patch.object(cask_pr, "current_pull", return_value=pull()),
+              patch.object(cask_pr, "latest_ci", return_value=ci),
+              patch.object(cask_pr, "gh", return_value={"jobs": jobs}),
+              patch.object(cask_pr, "verify_merge_base") as check_base,
+              patch.object(cask_pr.subprocess, "run") as merge):
+            cask_pr.merge_after_install(REPO, 42, HEAD_SHA, "v1.3.0")
+            check_base.assert_called_once_with(cask_pr.gh, REPO, BASE_SHA, "v1.3.0")
+            merge.assert_called_once_with(["gh", "pr", "merge", "42", "--repo", REPO,
+                                           "--squash", "--delete-branch", "--match-head-commit", HEAD_SHA],
+                                          check=True)
+
     def test_approves_only_the_current_immutable_release_pr_run(self):
         candidate = pull()
         waiting = run()

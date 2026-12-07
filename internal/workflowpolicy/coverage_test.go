@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,12 +73,12 @@ func TestCIEnforcesCoverage(t *testing.T) {
 	if err := yaml.Unmarshal(raw, &workflow); err != nil {
 		t.Fatal(err)
 	}
-	for _, step := range workflow.Jobs["test"].Steps {
+	for _, step := range workflow.Jobs["full-tests"].Steps {
 		if step.Run == "make ci-test" && step.If == "" {
 			return
 		}
 	}
-	t.Fatal("CI must unconditionally run make ci-test")
+	t.Fatal("Full CI must unconditionally run make ci-test")
 }
 
 func TestCIEnforcesBranchCoverage(t *testing.T) {
@@ -93,7 +94,7 @@ func TestCIEnforcesBranchCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 	var tooling, gate, artifact bool
-	for _, step := range workflow.Jobs["test"].Steps {
+	for _, step := range workflow.Jobs["full-tests"].Steps {
 		if step.Run == "node --test .github/scripts/branch-coverage.test.mjs" && step.If == "" {
 			tooling = true
 		}
@@ -106,6 +107,52 @@ func TestCIEnforcesBranchCoverage(t *testing.T) {
 	}
 	if !tooling || !gate || !artifact {
 		t.Fatalf("CI branch coverage tooling=%t gate=%t failure artifacts=%t", tooling, gate, artifact)
+	}
+}
+
+func TestCIReportsRequiredTestResultForBothPaths(t *testing.T) {
+	t.Parallel()
+	requireAPISyncTools(t, "bash")
+	raw, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		Jobs struct {
+			Test struct {
+				Needs []string              `yaml:"needs"`
+				If    string                `yaml:"if"`
+				Steps []apiSyncWorkflowStep `yaml:"steps"`
+			} `yaml:"test"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	job := workflow.Jobs.Test
+	if job.If != "always()" || !slices.Contains(job.Needs, "full-tests") ||
+		!slices.Contains(job.Needs, "cask-install") || len(job.Steps) != 1 {
+		t.Fatal("CI must report the required test result after either test path")
+	}
+	for _, tt := range []struct {
+		name, fast, full, cask string
+		success                bool
+	}{
+		{"full tests pass", "false", "success", "skipped", true},
+		{"full tests fail", "false", "failure", "skipped", false},
+		{"full tests missing", "false", "skipped", "skipped", false},
+		{"cask install passes", "true", "skipped", "success", true},
+		{"cask install fails", "true", "skipped", "failure", false},
+		{"cask install missing", "true", "skipped", "skipped", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			cmd := exec.Command("bash", "-c", job.Steps[0].Run)
+			cmd.Env = append(os.Environ(), "FAST="+tt.fast, "FULL_RESULT="+tt.full, "CASK_RESULT="+tt.cask)
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != tt.success {
+				t.Fatalf("required test success=%t, want %t: %s", err == nil, tt.success, out)
+			}
+		})
 	}
 }
 
