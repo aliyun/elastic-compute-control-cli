@@ -31,8 +31,13 @@ description: 容器版（ACS Agent Sandbox）与极速版（FC 云沙箱）的�
 
 ## 约定与前置条件
 
-- 先安装 ecctl，见[安装](../getting-started/installation.md)。下文命令与当前
-  `main` 构建的公共面一致。
+- 先安装 ecctl v0.3.0 或更高版本，见
+  [安装](../getting-started/installation.md)。
+  下文使用的 `sbx api-key` 与 `sbx volume` 命令（如 `sbx api-key create`、
+  `sbx volume update`）自公开发行版 v0.3.0 起才提供；v0.2.5 等更早的发行版
+  没有这些命令。下文命令与 v0.3.0 发行版的公共面一致。请把新版 `ecctl` 置于
+  `PATH` 最前面，或用绝对路径调用，避免被旧版安装遮蔽，并用 `ecctl --version`
+  确认版本。
 - 在 Bash 中执行示例，并准备 `jq`。默认输出为 JSON；创建成功的资源位于
   `.sandbox`、`.template`、`.team`、`.api_key`、`.volume`、`.template_cache`
   等根字段下。
