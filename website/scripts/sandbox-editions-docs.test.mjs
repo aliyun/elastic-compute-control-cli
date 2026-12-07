@@ -132,6 +132,20 @@ function resourceGroupsOf(surface) {
   return groups;
 }
 
+function aliasCommandWordsOf(surface, resourceGroups) {
+  const words = new Set();
+  for (const group of resourceGroups) {
+    words.add(group.split(' ')[1]);
+  }
+  for (const key of surface.keys()) {
+    const tokens = key.split(' ');
+    if (tokens.length === 2) {
+      words.add(tokens[1]);
+    }
+  }
+  return words;
+}
+
 const commandWrappers = new Set([
   'env',
   'sudo',
@@ -146,9 +160,10 @@ const commandWrappers = new Set([
 const commandKeywords = new Set(['then', 'do', 'else', 'elif', '!', 'if', 'while', 'until']);
 
 const ecctlAnchor = /(?:^|\/)ecctl$/;
+const aliasAnchor = new RegExp('(?:^|/)(?:' + [...productAliases.keys()].join('|') + ')$');
 
 function isCommandAnchor(token) {
-  return ecctlAnchor.test(token) || productAliases.has(token);
+  return ecctlAnchor.test(token) || aliasAnchor.test(token);
 }
 
 function maskQuotes(text) {
@@ -230,6 +245,42 @@ function splitCommandSegments(text) {
   return segments;
 }
 
+function globalFlagEnd(tokens, index) {
+  const token = tokens[index];
+  if (token === undefined) {
+    return index;
+  }
+  const match = token.match(/^--([A-Za-z0-9-]+)(?:=|$)/);
+  if (!match || !globalFlags.has(match[1])) {
+    return index;
+  }
+  index += 1;
+  const value = tokens[index];
+  if (
+    !token.includes('=') &&
+    !booleanFlags.has(match[1]) &&
+    value !== undefined &&
+    !value.startsWith('-')
+  ) {
+    index += 1;
+  }
+  return index;
+}
+
+const proseWord = /^[A-Za-z]+$/;
+
+function proseAnchorIndex(tokens) {
+  for (let index = 0; index < tokens.length; index += 1) {
+    if (isCommandAnchor(tokens[index])) {
+      return index;
+    }
+    if (!proseWord.test(tokens[index])) {
+      return -1;
+    }
+  }
+  return -1;
+}
+
 function commandAnchorIndex(tokens) {
   let index = 0;
   if (tokens[index] === '$') {
@@ -242,6 +293,11 @@ function commandAnchorIndex(tokens) {
     const token = tokens[index];
     if (isCommandAnchor(token)) {
       return index;
+    }
+    const flagEnd = globalFlagEnd(tokens, index);
+    if (flagEnd !== index) {
+      index = flagEnd;
+      continue;
     }
     if (
       /^[A-Za-z_][A-Za-z0-9_]*=/.test(token) ||
@@ -309,7 +365,10 @@ function commandCandidates(markdown) {
         continue;
       }
       const tokens = maskQuotes(trimmed).split(/\s+/).filter(Boolean);
-      if (commandAnchorIndex(tokens) !== -1) {
+      if (
+        commandAnchorIndex(tokens) !== -1 ||
+        (kind === 'inline' && proseAnchorIndex(tokens) !== -1)
+      ) {
         candidates.push({line, kind, text: trimmed});
       }
     }
@@ -391,17 +450,29 @@ function commandCandidates(markdown) {
 
 function commandProblems(candidate, surface, resourceGroups) {
   const tokens = maskQuotes(candidate.text).split(/\s+/).filter(Boolean);
-  const anchor = commandAnchorIndex(tokens);
+  let anchor = commandAnchorIndex(tokens);
+  if (anchor === -1 && candidate.kind === 'inline') {
+    anchor = proseAnchorIndex(tokens);
+  }
   if (anchor === -1) {
     return [];
   }
   const args = tokens
     .slice(anchor + 1)
     .map((token) => productAliases.get(token) ?? token);
-  if (productAliases.has(tokens[anchor])) {
-    args.unshift(productAliases.get(tokens[anchor]));
+  const anchorProduct = productAliases.get(tokens[anchor].split('/').pop());
+  if (anchorProduct) {
+    args.unshift(anchorProduct);
   }
-  if (args[0] !== 'sandbox') {
+  let commandStart = 0;
+  for (;;) {
+    const next = globalFlagEnd(args, commandStart);
+    if (next === commandStart) {
+      break;
+    }
+    commandStart = next;
+  }
+  if (args[commandStart] !== 'sandbox') {
     return [];
   }
   const booleans = new Set(booleanFlags);
@@ -434,6 +505,13 @@ function commandProblems(candidate, surface, resourceGroups) {
     }
     words.push(token);
   }
+  if (
+    candidate.kind === 'inline' &&
+    anchorProduct &&
+    !aliasCommandWordsOf(surface, resourceGroups).has(words[1])
+  ) {
+    return [];
+  }
   const flagProblems = (allowed, key) => {
     const problems = [];
     for (const token of args) {
@@ -463,15 +541,37 @@ function commandProblems(candidate, surface, resourceGroups) {
     .find((candidateKey) => surface.has(candidateKey));
   if (!key) {
     if (words.length === 2 && resourceGroups.has(words.join(' '))) {
-      const groupFlags = new Set();
+      const groupKey = words.join(' ');
+      let bestFlags = null;
+      let bestRejected = Infinity;
       for (const [operationKey, operation] of surface) {
-        if (operationKey.startsWith(`${words.join(' ')} `)) {
-          for (const flag of operation.flags) {
-            groupFlags.add(flag);
+        if (!operationKey.startsWith(`${groupKey} `)) {
+          continue;
+        }
+        let rejected = 0;
+        for (const token of args) {
+          if (token === '--') {
+            break;
+          }
+          const match = token.match(/^--([A-Za-z0-9][A-Za-z0-9._-]*)/);
+          if (
+            match &&
+            !operation.flags.has(match[1]) &&
+            !contractFlags.has(match[1]) &&
+            !globalFlags.has(match[1])
+          ) {
+            rejected += 1;
           }
         }
+        if (rejected < bestRejected) {
+          bestRejected = rejected;
+          bestFlags = operation.flags;
+        }
+        if (rejected === 0) {
+          break;
+        }
       }
-      return flagProblems(groupFlags, words.join(' '));
+      return flagProblems(bestFlags ?? new Set(), groupKey);
     }
     return [`unknown public operation: ${words.join(' ')}`];
   }
@@ -565,6 +665,67 @@ test('sandbox editions guard validates alias-only command spans', async () => {
   assert.ok(
     problemsFor(mutated).includes('unknown public operation: sandbox api-key creat'),
     'mutated page copy must report the unknown alias-only operation',
+  );
+  assert.deepEqual(
+    problemsFor('Use the `sbx tool` for details.'),
+    [],
+    'alias prose span must pass',
+  );
+  assert.deepEqual(
+    problemsFor('You can `run sbx tool` for details.'),
+    [],
+    'prose-prefixed alias prose span must pass',
+  );
+  assert.deepEqual(
+    problemsFor('Then `run ecctl sandbox api-key creat` and `run sbx api-key creat`.'),
+    [
+      'unknown public operation: sandbox api-key creat',
+      'unknown public operation: sandbox api-key creat',
+    ],
+    'prose-prefixed command-form spans must be caught',
+  );
+  const fenceProblems = (lines) => problemsFor('```bash\n' + lines.join('\n') + '\n```');
+  assert.deepEqual(
+    fenceProblems([
+      'ecctl --region cn-hangzhou sandbox api-key creat',
+      '--region cn-hangzhou sbx api-key creat',
+    ]),
+    [
+      'unknown public operation: sandbox api-key creat',
+      'unknown public operation: sandbox api-key creat',
+    ],
+    'leading global flags must not hide a misspelled operation',
+  );
+  assert.deepEqual(
+    fenceProblems([
+      'ecctl --region cn-hangzhou sandbox api-key create',
+      '--region cn-hangzhou sbx api-key create',
+    ]),
+    [],
+    'legal leading-global-flag variants must pass',
+  );
+  assert.deepEqual(
+    fenceProblems(['./sbx lst', 'bin/sbx lst']),
+    [
+      'unknown public operation: sandbox lst',
+      'unknown public operation: sandbox lst',
+    ],
+    'path-qualified alias typos must be caught',
+  );
+  assert.deepEqual(
+    fenceProblems(['./sbx list', 'bin/sbx list']),
+    [],
+    'legal path-qualified aliases must pass',
+  );
+  assert.deepEqual(
+    fenceProblems(['sbx template --cpu-count 2 --public']),
+    ['unknown flag --public for sandbox template'],
+    'cross-operation flag combinations must be caught',
+  );
+  assert.deepEqual(
+    fenceProblems(['sbx template create --cpu-count 2', 'sbx template update --public']),
+    [],
+    'single-operation flags must pass',
   );
 });
 
