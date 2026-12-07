@@ -342,10 +342,10 @@ The restore uses the snapshot ID as the template argument. Delete the restored
 sandbox before deleting the snapshot; a snapshot occupied by a restored sandbox
 cannot be deleted. The official deletion entry point is the SDK method
 `Sandbox.deleteSnapshot(snapshotId | qualifiedName)` (Python:
-`Sandbox.delete_snapshot`), and ecctl does not expose a snapshot deletion
-operation. The example below ends with `ecctl sbx template delete`, which
-follows the E2B template deletion path and is not live-verified against FC in
-this delivery:
+`Sandbox.delete_snapshot`). The example below passes the snapshot UUID to
+`ecctl sbx template delete` on the E2B endpoint. In a generation 2 FC live test
+in Hangzhou, this command and the SDK method deleted separate snapshots, and
+both deletions were confirmed by listing snapshots again:
 
 ```bash
 ecctl sbx snapshot "$SBX_ID" --snapshot-name "$RUN_ID-snapshot" > snapshot.json

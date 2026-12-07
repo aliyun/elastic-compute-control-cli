@@ -312,8 +312,9 @@ ecctl sbx resume "$SBX_ID" --timeout-seconds 600
 恢复时以快照 ID 作为模板参数。先删除恢复出的沙箱，再删除快照；被恢复沙箱
 占用的快照无法删除。官方删除入口是 SDK 方法
 `Sandbox.deleteSnapshot(snapshotId | qualifiedName)`（Python 为
-`Sandbox.delete_snapshot`），ecctl 未提供快照删除操作。下方示例最后一步的
-`ecctl sbx template delete` 走 E2B 模板删除路径，本次交付未在 FC 实测：
+`Sandbox.delete_snapshot`）。下方示例通过 E2B 端点执行
+`ecctl sbx template delete`，参数为快照 UUID。杭州地域的 FC 二代环境中，已用
+该命令和 SDK 方法分别删除两份快照，并通过重新查询快照列表确认两次删除：
 
 ```bash
 ecctl sbx snapshot "$SBX_ID" --snapshot-name "$RUN_ID-snapshot" > snapshot.json

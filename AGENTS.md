@@ -165,6 +165,12 @@ API calls in default tests.
 - Public E2E runs use `e2e/bin/ecctl-public` with `--surface public`; hidden
   cases use the separately built `e2e/bin/ecctl-full` and `--surface full`.
 - Before a live run, run `make -C e2e lint`.
+- Provision creatable E2E prerequisites for the current run and confirm their
+  cleanup, including prerequisites for one-off acceptance. Treat account
+  capabilities, allowlists, credentials for the test identity, and immutable
+  catalog inputs as preflight inputs. Reuse an existing cloud resource only
+  when the workflow explicitly permits it and defines its ownership and
+  cleanup boundary.
 - Offline review validates the entire matching capability surface without
   `--fail-on-not-live` and rejects invalid registry entries.
 - Maintainer-approved resource-level E2E exclusions are recorded in the

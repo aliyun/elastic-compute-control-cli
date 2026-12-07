@@ -241,6 +241,14 @@ mutations, preflight removes a bundle whose documented fields are missing or
 empty, so the dependent case is skipped instead of running with a partial
 cleanup contract.
 
+For both suite and one-off acceptance, create disposable prerequisites in the
+test run. For FC snapshot acceptance, use the approved test identity to create
+the run-owned Team, temporary sandbox API key and second-generation template.
+Keep the key value in the test process and verify cleanup before closing the
+run. The snapshot allowlist is an account capability to probe with that key.
+Once the maintainer authorizes the test, include API key and template
+provisioning in the run setup.
+
 Before building live execution units, the runner checks the configured Lingjun CUSTOM ENI for cluster-network
 ownership, and queries Lingjun free-node inventory for both scaling node groups.
 An empty value, an ENI metadata mismatch, a missing free
