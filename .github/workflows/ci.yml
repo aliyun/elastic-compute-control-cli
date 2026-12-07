@@ -17,7 +17,102 @@ permissions:
   contents: read
 
 jobs:
+  cask-scope:
+    if: >-
+      ${{ github.event_name == 'pull_request' &&
+          github.event.pull_request.user.id == 41898282 &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.event.pull_request.head.ref, 'automation/homebrew-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      fast: ${{ steps.scope.outputs.fast }}
+    steps:
+      - name: Checkout trusted target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Check release Cask PR scope
+        id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B .github/scripts/cask_pr.py scope --event "${GITHUB_EVENT_PATH}" --output "${GITHUB_OUTPUT}"
+
+  cask-install:
+    needs: cask-scope
+    if: needs.cask-scope.result == 'success' && needs.cask-scope.outputs.fast == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout trusted target branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Verify immutable release and install the Cask
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOMEBREW_NO_ANALYTICS: "1"
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -euo pipefail
+          tap_dir=$(mktemp -d)
+          mkdir -p "${tap_dir}/Casks"
+          release_version=$(python3 -B .github/scripts/cask_pr.py verify \
+            --event "${GITHUB_EVENT_PATH}" --output "${tap_dir}/Casks/ecctl.rb")
+          ruby -c "${tap_dir}/Casks/ecctl.rb"
+          git -C "${tap_dir}" init --quiet --initial-branch main
+          git -C "${tap_dir}" add Casks/ecctl.rb
+          git -C "${tap_dir}" -c user.name=ecctl-ci -c user.email=ci@example.com \
+            commit --quiet -m "Stage verified release Cask"
+          # The Cask has already been verified. The install needs no GitHub credential.
+          unset GH_TOKEN
+          brew tap aliyun/ecctl "${tap_dir}"
+          brew install --cask aliyun/ecctl/ecctl
+          test "$(brew list --cask --versions ecctl)" = "ecctl ${release_version}"
+          installed=$("$(brew --prefix)/bin/ecctl" --version)
+          echo "${installed}"
+          read -r product installed_version _ <<< "${installed}"
+          test "${product}" = ecctl && test "${installed_version}" = "${release_version}"
+
   test:
+    # Keep the existing required check across both CI paths.
+    needs: [cask-scope, cask-install, full-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report the required test result
+        shell: bash
+        env:
+          FAST: ${{ needs.cask-scope.result == 'success' && needs.cask-scope.outputs.fast == 'true' }}
+          CASK_RESULT: ${{ needs.cask-install.result }}
+          FULL_RESULT: ${{ needs.full-tests.result }}
+        run: |
+          set -euo pipefail
+          if [[ "${FAST}" == true ]]; then
+            test "${CASK_RESULT}" = success
+            test "${FULL_RESULT}" = skipped
+          else
+            test "${FULL_RESULT}" = success
+            test "${CASK_RESULT}" = skipped
+          fi
+
+  full-tests:
+    needs: cask-scope
+    if: >-
+      ${{ !cancelled() &&
+          (needs.cask-scope.result != 'success' || needs.cask-scope.outputs.fast != 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -34,6 +129,9 @@ jobs:
           fail-on-scopes: runtime, development, unknown
           license-check: false
           show-openssf-scorecard: false
+
+      - name: Test release Cask PR automation
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_cask_pr.py'
 
       - name: Setup Go
         uses: actions/setup-go@v5
@@ -214,6 +312,10 @@ jobs:
             --checksums-file dist/checksums.txt
 
   windows-updater:
+    needs: cask-scope
+    if: >-
+      ${{ !cancelled() &&
+          (needs.cask-scope.result != 'success' || needs.cask-scope.outputs.fast != 'true') }}
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -244,6 +346,10 @@ jobs:
           go test ./pkg/aliyun -run "TestCredentialBrokerProfileUsesRestrictedWindowsDACL|TestCLICommandTempConfigUsesRestrictedWindowsDACL|TestCredentialCacheUsesRestrictedWindowsDACL|TestOAuthFirstRefreshCreatesRestrictedWindowsCacheRoot|TestExternalCredentialTimeoutKillsDescendantsHoldingStdoutWindows|TestContextGate" -count=1 -v
 
   credential-filesystem-macos:
+    needs: cask-scope
+    if: >-
+      ${{ !cancelled() &&
+          (needs.cask-scope.result != 'success' || needs.cask-scope.outputs.fast != 'true') }}
     runs-on: macos-latest
     steps:
       - name: Checkout
