@@ -14,11 +14,15 @@ const pages = [
     resource: 'namespace',
     lang: 'en',
     path: 'docs/reference/resources/acr/namespace.md',
+    usage: 'ecctl acr namespace delete <name> [flags]',
     summary: 'Delete a namespace.',
     apiHeader: '| API | When called | Purpose |',
     preflightApi: 'ListRepository',
-    preflightPurpose:
-      'reject deletion when the namespace still contains repositories',
+    preflightRow:
+      '| `ListRepository` | When `--force` is not specified. | reject deletion when the namespace still contains repositories |',
+    parameterHeader: '| Parameter | Type | Required | Description |',
+    forceRow:
+      '| `--force` | boolean |  | allow cascading deletion of repositories and images in the namespace (default: `false`) |',
     prosePatterns: [
       /The empty-namespace check and the deletion are separate API calls/,
       /even without --force this is not an atomic delete-only-if-empty operation/,
@@ -30,10 +34,15 @@ const pages = [
     resource: 'namespace',
     lang: 'zh-CN',
     path: `${zhReferenceDir}/namespace.md`,
+    usage: 'ecctl acr namespace delete <name> [flags]',
     summary: '删除命名空间。',
     apiHeader: '| API | 调用时机 | 用途 |',
     preflightApi: 'ListRepository',
-    preflightPurpose: '命名空间下仍有仓库时拒绝删除',
+    preflightRow:
+      '| `ListRepository` | 未指定 `--force` 时 | 命名空间下仍有仓库时拒绝删除 |',
+    parameterHeader: '| 参数 | 类型 | 必填 | 说明 |',
+    forceRow:
+      '| `--force` | boolean |  | 允许级联删除命名空间下的仓库与镜像（默认：`false`） |',
     prosePatterns: [
       /空命名空间检查与删除是两次独立的 API 调用/,
       /即使不加 --force，也不是原子的「仅空才删」操作/,
@@ -45,11 +54,15 @@ const pages = [
     resource: 'repository',
     lang: 'en',
     path: 'docs/reference/resources/acr/repository.md',
+    usage: 'ecctl acr repository delete <id> [flags]',
     summary: 'Delete repository.',
     apiHeader: '| API | When called | Purpose |',
     preflightApi: 'ListRepoTag',
-    preflightPurpose:
-      'Confirm the repository holds no images across all pages before deleting it without --force.',
+    preflightRow:
+      '| `ListRepoTag` | When `--force` does not equal `true`. | Confirm the repository holds no images across all pages before deleting it without --force. |',
+    parameterHeader: '| Parameter | Type | Required | Description |',
+    forceRow:
+      '| `--force` | boolean |  | skip the empty-repository check and confirm that deleting the repository also deletes all its images (default: `false`) |',
     prosePatterns: [
       /The empty-repository check and the deletion are separate API calls/,
       /even without --force this is not an atomic delete-only-if-empty operation/,
@@ -61,10 +74,15 @@ const pages = [
     resource: 'repository',
     lang: 'zh-CN',
     path: `${zhReferenceDir}/repository.md`,
+    usage: 'ecctl acr repository delete <id> [flags]',
     summary: '删除镜像仓库。',
     apiHeader: '| API | 调用时机 | 用途 |',
     preflightApi: 'ListRepoTag',
-    preflightPurpose: '未加 --force 删除前，逐页确认仓库内没有镜像。',
+    preflightRow:
+      '| `ListRepoTag` | `--force` 不等于 `true` 时 | 未加 --force 删除前，逐页确认仓库内没有镜像。 |',
+    parameterHeader: '| 参数 | 类型 | 必填 | 说明 |',
+    forceRow:
+      '| `--force` | boolean |  | 跳过空仓库检查，并确认删除仓库会一并删除其下所有镜像（默认：`false`） |',
     prosePatterns: [
       /空仓库检查与删除是两次独立的 API 调用/,
       /即使不加 --force，也不是原子的「仅空才删」操作/,
@@ -74,18 +92,37 @@ const pages = [
   },
 ];
 
-function deleteBlocks(content, relativePath) {
-  const match = content.match(/^## delete\n([\s\S]*?)(?=^## )/m);
+function deleteBlocks(content, relativePath, usage) {
+  const match = content.match(/^## delete\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
   assert.ok(match, `missing ## delete section in ${relativePath}`);
-  const blocks = match[1].trim().split('\n\n');
+  const lines = match[1].trim().split('\n');
   assert.ok(
-    blocks[0].startsWith('```bash\n') && blocks[0].endsWith('```'),
+    lines[0] === '```bash',
     `unexpected delete usage fence in ${relativePath}`,
   );
-  const prose = blocks[1];
+  const fenceEnd = lines.indexOf('```', 1);
+  assert.ok(
+    fenceEnd !== -1,
+    `unterminated delete usage fence in ${relativePath}`,
+  );
+  const usageBody = lines
+    .slice(1, fenceEnd)
+    .filter((line) => line.trim().length > 0);
+  assert.deepEqual(
+    usageBody,
+    [usage],
+    `unexpected delete usage command in ${relativePath}`,
+  );
+  const blocks = lines
+    .slice(fenceEnd + 1)
+    .join('\n')
+    .trim()
+    .split('\n\n')
+    .filter((block) => block.length > 0);
+  const prose = blocks[0];
   assert.ok(
     prose && !prose.startsWith('- ') && !prose.startsWith('|'),
-    `missing delete description prose in ${relativePath}`,
+    `delete description prose must be the first block after the usage fence in ${relativePath}`,
   );
   return {prose, blocks};
 }
@@ -93,7 +130,7 @@ function deleteBlocks(content, relativePath) {
 for (const page of pages) {
   test(`acr ${page.resource} delete reference (${page.lang}) documents the non-atomic preflight`, async () => {
     const content = await readFile(path.join(websiteDir, page.path), 'utf8');
-    const {prose, blocks} = deleteBlocks(content, page.path);
+    const {prose, blocks} = deleteBlocks(content, page.path, page.usage);
 
     assert.ok(
       prose.startsWith(page.summary),
@@ -112,9 +149,30 @@ for (const page of pages) {
       preflightRow,
       `missing ${page.preflightApi} preflight row in ${page.path}`,
     );
+    assert.equal(
+      preflightRow,
+      page.preflightRow,
+      `preflight row must keep the exact blocking-delete wording in ${page.path}`,
+    );
+
+    const parameterTable = blocks.find((block) =>
+      block.startsWith(page.parameterHeader),
+    );
     assert.ok(
-      preflightRow.includes(page.preflightPurpose),
-      `preflight purpose must keep blocking-delete wording in ${page.path}`,
+      parameterTable,
+      `missing delete parameter table in ${page.path}`,
+    );
+    const forceRow = parameterTable
+      .split('\n')
+      .find((line) => line.startsWith('| `--force` |'));
+    assert.ok(
+      forceRow,
+      `missing --force parameter row in ${page.path}`,
+    );
+    assert.equal(
+      forceRow,
+      page.forceRow,
+      `--force parameter row must keep the exact cascade-delete wording in ${page.path}`,
     );
   });
 }
