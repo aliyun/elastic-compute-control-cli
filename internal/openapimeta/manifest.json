@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "04f3e0a26f7033cf7f23e4c943047ed9a06e5f09",
-  "index_sha256": "82f6a92f904d3210cf86376a2f9c2311a06369b28b0ccdf527f0f1b8fa140cb7",
-  "products": 362,
-  "operations": 27453,
-  "files": 27817,
-  "uncompressed_bytes": 194408195,
+  "revision": "fa71c1e4e0c296ab3a4f366be731ca5b46f255f0",
+  "index_sha256": "b1dcab0963f07235ba13bc4c27ff9ea1244f1a8a3154b3d279adb4010199d9a5",
+  "products": 363,
+  "operations": 27609,
+  "files": 27974,
+  "uncompressed_bytes": 198595359,
   "default_versions": [
     {
       "code": "acc",
@@ -78,7 +78,7 @@
       "code": "AgentCore",
       "canonical_code": "agentcore",
       "version": "2026-08-04",
-      "operations": 211
+      "operations": 219
     },
     {
       "code": "AgentExplorer",
@@ -90,7 +90,7 @@
       "code": "AgentHITLData",
       "canonical_code": "agenthitldata",
       "version": "2026-08-10",
-      "operations": 3
+      "operations": 4
     },
     {
       "code": "AgenticBAS",
@@ -133,6 +133,12 @@
       "canonical_code": "ahas-openapi",
       "version": "2019-09-01",
       "operations": 42
+    },
+    {
+      "code": "Aiad",
+      "canonical_code": "aiad",
+      "version": "2026-10-22",
+      "operations": 7
     },
     {
       "code": "aiccs",
@@ -306,7 +312,7 @@
       "code": "bailian",
       "canonical_code": "bailian",
       "version": "2023-12-29",
-      "operations": 55
+      "operations": 56
     },
     {
       "code": "BailianVoiceBot",
@@ -552,7 +558,7 @@
       "code": "CsasEdr",
       "canonical_code": "csasedr",
       "version": "2024-11-22",
-      "operations": 4
+      "operations": 22
     },
     {
       "code": "DAS",
@@ -684,7 +690,7 @@
       "code": "dms-enterprise",
       "canonical_code": "dms-enterprise",
       "version": "2018-11-01",
-      "operations": 339
+      "operations": 340
     },
     {
       "code": "documentAutoml",
@@ -960,7 +966,7 @@
       "code": "ESA",
       "canonical_code": "esa",
       "version": "2024-09-10",
-      "operations": 493
+      "operations": 495
     },
     {
       "code": "Ess",
@@ -1020,7 +1026,7 @@
       "code": "foasconsole",
       "canonical_code": "foasconsole",
       "version": "2021-10-28",
-      "operations": 32
+      "operations": 36
     },
     {
       "code": "Ga",
@@ -1062,7 +1068,7 @@
       "code": "Green",
       "canonical_code": "green",
       "version": "2022-03-02",
-      "operations": 30
+      "operations": 31
     },
     {
       "code": "Gwlb",
@@ -1098,7 +1104,7 @@
       "code": "hdr",
       "canonical_code": "hdr",
       "version": "2017-09-25",
-      "operations": 32
+      "operations": 55
     },
     {
       "code": "hitsdb",
@@ -1284,7 +1290,7 @@
       "code": "Linkvisual",
       "canonical_code": "linkvisual",
       "version": "2018-01-20",
-      "operations": 121
+      "operations": 122
     },
     {
       "code": "LinkWAN",
@@ -1410,7 +1416,7 @@
       "code": "NAS",
       "canonical_code": "nas",
       "version": "2017-06-26",
-      "operations": 138
+      "operations": 140
     },
     {
       "code": "ndr",
@@ -1560,7 +1566,7 @@
       "code": "pai-dlc",
       "canonical_code": "pai-dlc",
       "version": "2020-12-03",
-      "operations": 50
+      "operations": 56
     },
     {
       "code": "pai-dsw",
@@ -1632,7 +1638,7 @@
       "code": "PaiStudio",
       "canonical_code": "paistudio",
       "version": "2022-01-12",
-      "operations": 58
+      "operations": 59
     },
     {
       "code": "Pcdn",
@@ -1650,7 +1656,7 @@
       "code": "polardb",
       "canonical_code": "polardb",
       "version": "2017-08-01",
-      "operations": 561
+      "operations": 565
     },
     {
       "code": "polardbx",
@@ -1709,20 +1715,20 @@
     {
       "code": "QwenB2BChat",
       "canonical_code": "qwenb2bchat",
-      "version": "2026-11-05",
-      "operations": 3
+      "version": "2026-11-27",
+      "operations": 4
     },
     {
       "code": "QwenB2BMed",
       "canonical_code": "qwenb2bmed",
-      "version": "2026-11-16",
+      "version": "2026-12-01",
       "operations": 3
     },
     {
       "code": "QwenCreate",
       "canonical_code": "qwencreate",
       "version": "2026-11-20",
-      "operations": 1
+      "operations": 4
     },
     {
       "code": "QwenEduAiSuite",
@@ -1764,7 +1770,7 @@
       "code": "RdsAi",
       "canonical_code": "rdsai",
       "version": "2025-05-07",
-      "operations": 131
+      "operations": 135
     },
     {
       "code": "RealTranslationAgent",
@@ -1854,13 +1860,13 @@
       "code": "Sandbox",
       "canonical_code": "sandbox",
       "version": "2026-08-20",
-      "operations": 41
+      "operations": 46
     },
     {
       "code": "Sas",
       "canonical_code": "sas",
       "version": "2018-12-03",
-      "operations": 963
+      "operations": 966
     },
     {
       "code": "SasClaw",
@@ -1872,7 +1878,7 @@
       "code": "SasRasp",
       "canonical_code": "sasrasp",
       "version": "2024-07-27",
-      "operations": 2
+      "operations": 7
     },
     {
       "code": "schedulerx2",
@@ -1908,7 +1914,7 @@
       "code": "selectdb",
       "canonical_code": "selectdb",
       "version": "2023-05-22",
-      "operations": 51
+      "operations": 52
     },
     {
       "code": "servicecatalog",
@@ -1974,7 +1980,7 @@
       "code": "STAROps",
       "canonical_code": "starops",
       "version": "2026-04-28",
-      "operations": 34
+      "operations": 48
     },
     {
       "code": "starrocks",
@@ -2052,7 +2058,7 @@
       "code": "ververica",
       "canonical_code": "ververica",
       "version": "2022-07-18",
-      "operations": 104
+      "operations": 125
     },
     {
       "code": "viapi",
@@ -2112,7 +2118,7 @@
       "code": "vs",
       "canonical_code": "vs",
       "version": "2018-12-12",
-      "operations": 213
+      "operations": 214
     },
     {
       "code": "waf-openapi",
@@ -2154,7 +2160,7 @@
       "code": "wyota",
       "canonical_code": "wyota",
       "version": "2021-04-20",
-      "operations": 7
+      "operations": 25
     },
     {
       "code": "xtee",
