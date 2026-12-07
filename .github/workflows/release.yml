@@ -607,6 +607,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     permissions:
+      actions: read
       contents: write
       pull-requests: write
     steps:
@@ -927,11 +928,17 @@ jobs:
 
           cd tooling
           git fetch origin "refs/heads/main:refs/remotes/origin/main"
+          if [[ "$(git show origin/main:version.txt)" != "${RELEASE_VERSION}" ]]; then
+            echo "Skipping Cask update for a release superseded on main."
+            exit 0
+          fi
+          remote_cask_ref="refs/remotes/origin/${cask_branch}"
           if git ls-remote --exit-code --heads origin "refs/heads/${cask_branch}" >/dev/null; then
-            git fetch origin "refs/heads/${cask_branch}:refs/remotes/origin/${cask_branch}"
+            git fetch origin "refs/heads/${cask_branch}:${remote_cask_ref}"
           fi
           git checkout -B "${cask_branch}" origin/main
 
+          fast=false
           if [[ -f Casks/ecctl.rb ]]; then
             if cmp -s Casks/ecctl.rb "${GITHUB_WORKSPACE}/${cask_file}"; then
               echo "Homebrew Cask ${RELEASE_VERSION} is already published."
@@ -946,17 +953,27 @@ jobs:
                 --release-tag "${RELEASE_TAG}" \
                 --cask "${GITHUB_WORKSPACE}/tooling/Casks/ecctl.rb"
             fi
+            fast=$(python3 -B .github/scripts/cask_pr.py metadata-only \
+              Casks/ecctl.rb "${GITHUB_WORKSPACE}/${cask_file}" "${RELEASE_TAG}")
           fi
 
-          mkdir -p Casks
-          cp "${GITHUB_WORKSPACE}/${cask_file}" Casks/ecctl.rb
-          git diff --check
-          git add Casks/ecctl.rb
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: update Homebrew Cask for ${RELEASE_TAG}"
-          cask_commit=$(git rev-parse HEAD)
-          git push --force-with-lease origin "HEAD:refs/heads/${cask_branch}"
+          if git rev-parse --verify --quiet "${remote_cask_ref}" >/dev/null &&
+             git merge-base --is-ancestor origin/main "${remote_cask_ref}" &&
+             [[ "$(git diff --name-only origin/main "${remote_cask_ref}")" == Casks/ecctl.rb ]] &&
+             git show "${remote_cask_ref}:Casks/ecctl.rb" | cmp -s "${GITHUB_WORKSPACE}/${cask_file}" -; then
+            cask_commit=$(git rev-parse "${remote_cask_ref}")
+            echo "Reusing the existing release Cask commit ${cask_commit}."
+          else
+            mkdir -p Casks
+            cp "${GITHUB_WORKSPACE}/${cask_file}" Casks/ecctl.rb
+            git diff --check
+            git add Casks/ecctl.rb
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore: update Homebrew Cask for ${RELEASE_TAG}"
+            cask_commit=$(git rev-parse HEAD)
+            git push --force-with-lease origin "HEAD:refs/heads/${cask_branch}"
+          fi
 
           pr_number=$(gh pr list --repo "${GITHUB_REPOSITORY}" \
             --base main --head "${cask_branch}" --state open \
@@ -965,11 +982,17 @@ jobs:
             pr_url=$(gh pr create --repo "${GITHUB_REPOSITORY}" \
               --base main --head "${cask_branch}" \
               --title "chore: update Homebrew Cask for ${RELEASE_TAG}" \
-              --body "Publish the verified Homebrew Cask from immutable Release ${RELEASE_TAG}.")
+              --body "$(printf 'Publish the verified Homebrew Cask from immutable Release %s.\n\n<!-- ecctl-release-cask-ci:v1 -->' "${RELEASE_TAG}")")
             pr_number=${pr_url##*/}
           fi
-          gh pr merge "${pr_number}" --repo "${GITHUB_REPOSITORY}" \
-            --squash --delete-branch --match-head-commit "${cask_commit}"
+          if [[ "${fast}" != true ]]; then
+            echo "Cask PR #${pr_number} requires full CI and normal merge review."
+            exit 0
+          fi
+          # The ecctl ARUN release broker approves the bot-created pull_request run.
+          # GitHub Actions reports required checks on the PR commit.
+          python3 -B .github/scripts/cask_pr.py merge \
+            --pull "${pr_number}" --head "${cask_commit}" --tag "${RELEASE_TAG}"
           pr_state=$(gh pr view "${pr_number}" --repo "${GITHUB_REPOSITORY}" --json state --jq '.state')
           if [[ "${pr_state}" != MERGED ]]; then
             echo "Homebrew Cask pull request #${pr_number} was not merged." >&2
