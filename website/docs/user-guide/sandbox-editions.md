@@ -34,8 +34,14 @@ the historical [Sandbox trial guide](https://github.com/aliyun/elastic-compute-c
 
 ## Conventions and Prerequisites
 
-- Install ecctl first; see [Installation](../getting-started/installation.md).
-  The commands below match the public surface of the current `main` build.
+- Install ecctl v0.3.0 or later; see
+  [Installation](../getting-started/installation.md).
+  The `sbx api-key` and `sbx volume` commands used below, for example
+  `sbx api-key create` and `sbx volume update`, first shipped in the public
+  v0.3.0 release; earlier releases such as v0.2.5 do not have them. The
+  commands match the public surface of the v0.3.0 release. Put the new `ecctl`
+  first on `PATH`, or invoke it by absolute path, so an older install does not
+  shadow it, and confirm with `ecctl --version`.
 - Run the examples in Bash with `jq` available. Default output is JSON; created
   resources are returned under a root such as `.sandbox`, `.template`, `.team`,
   `.api_key`, `.volume`, or `.template_cache`.
