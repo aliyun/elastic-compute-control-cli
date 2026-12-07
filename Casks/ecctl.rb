@@ -1,12 +1,12 @@
 cask "ecctl" do
-  version "0.3.0"
+  version "0.3.1"
   on_macos do
     on_arm do
-      sha256 "3057a60a0c6914bf4cfaa984f0a04f76247f337a60daeab47bd691c84b2279f7"
+      sha256 "aaceef88b6ced997fb7336a28edb826c6f2fafdfc0fc73348f0e5be0f80bb806"
       url "https://ros-public-tools.oss-cn-beijing.aliyuncs.com/github-releases/aliyun/elastic-compute-control-cli/#{version}/ecctl_#{version}_darwin_arm64.tar.gz"
     end
     on_intel do
-      sha256 "6ff55536721695a17bad68083925875bea8b247a9e541d0ca2c1d8cee6365e16"
+      sha256 "2f509feb9e27ba9d4713c1fb38c453822a98586b4a522d4c2da8e1c67059127e"
       url "https://ros-public-tools.oss-cn-beijing.aliyuncs.com/github-releases/aliyun/elastic-compute-control-cli/#{version}/ecctl_#{version}_darwin_amd64.tar.gz"
     end
   end
