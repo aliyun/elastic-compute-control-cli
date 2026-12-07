@@ -55,6 +55,11 @@ const booleanFlags = new Set([
 
 const productAliases = new Map([['sbx', 'sandbox']]);
 
+const inlineCommandSpan = new RegExp(
+  '`([^`]*(?:ecctl|' + [...productAliases.keys()].join('|') + ') [^`]*)`',
+  'g',
+);
+
 const secretPatterns = [
   /e2b_[0-9a-f]{8,}/i,
   /LTAI[0-9A-Za-z]{10,}/,
@@ -141,6 +146,10 @@ const commandWrappers = new Set([
 const commandKeywords = new Set(['then', 'do', 'else', 'elif', '!', 'if', 'while', 'until']);
 
 const ecctlAnchor = /(?:^|\/)ecctl$/;
+
+function isCommandAnchor(token) {
+  return ecctlAnchor.test(token) || productAliases.has(token);
+}
 
 function maskQuotes(text) {
   return text
@@ -231,7 +240,7 @@ function commandAnchorIndex(tokens) {
       return -1;
     }
     const token = tokens[index];
-    if (ecctlAnchor.test(token)) {
+    if (isCommandAnchor(token)) {
       return index;
     }
     if (
@@ -251,7 +260,7 @@ function commandAnchorIndex(tokens) {
     index += 1;
     while (index < tokens.length) {
       const option = tokens[index];
-      if (ecctlAnchor.test(option)) {
+      if (isCommandAnchor(option)) {
         return index;
       }
       if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(option) || option === '""' || option === "''") {
@@ -269,7 +278,7 @@ function commandAnchorIndex(tokens) {
       if (
         value !== undefined &&
         !value.startsWith('-') &&
-        !ecctlAnchor.test(value) &&
+        !isCommandAnchor(value) &&
         !/^[A-Za-z_][A-Za-z0-9_]*=/.test(value) &&
         value !== '""' &&
         value !== "''"
@@ -372,7 +381,7 @@ function commandCandidates(markdown) {
         return;
       }
     }
-    for (const span of rawLine.matchAll(/`([^`]*ecctl [^`]*)`/g)) {
+    for (const span of rawLine.matchAll(inlineCommandSpan)) {
       pushSegments('inline', span[1], line);
     }
   });
@@ -389,6 +398,9 @@ function commandProblems(candidate, surface, resourceGroups) {
   const args = tokens
     .slice(anchor + 1)
     .map((token) => productAliases.get(token) ?? token);
+  if (productAliases.has(tokens[anchor])) {
+    args.unshift(productAliases.get(tokens[anchor]));
+  }
   if (args[0] !== 'sandbox') {
     return [];
   }
@@ -451,7 +463,15 @@ function commandProblems(candidate, surface, resourceGroups) {
     .find((candidateKey) => surface.has(candidateKey));
   if (!key) {
     if (words.length === 2 && resourceGroups.has(words.join(' '))) {
-      return flagProblems(new Set(), words.join(' '));
+      const groupFlags = new Set();
+      for (const [operationKey, operation] of surface) {
+        if (operationKey.startsWith(`${words.join(' ')} `)) {
+          for (const flag of operation.flags) {
+            groupFlags.add(flag);
+          }
+        }
+      }
+      return flagProblems(groupFlags, words.join(' '));
     }
     return [`unknown public operation: ${words.join(' ')}`];
   }
@@ -510,6 +530,42 @@ test('sandbox editions ecctl commands match across locales and the public surfac
       );
     }
   }
+});
+
+test('sandbox editions guard validates alias-only command spans', async () => {
+  const surface = await sandboxSurface();
+  const resourceGroups = resourceGroupsOf(surface);
+  const problemsFor = (markdown) =>
+    commandCandidates(markdown).flatMap((candidate) =>
+      commandProblems(candidate, surface, resourceGroups),
+    );
+  assert.deepEqual(
+    problemsFor('Use `sbx api-key create` and `sbx volume update`.'),
+    [],
+    'legitimate alias-only spans must pass',
+  );
+  assert.deepEqual(
+    problemsFor('Use `sbx api-key creat`.'),
+    ['unknown public operation: sandbox api-key creat'],
+    'misspelled alias-only operation must be caught',
+  );
+  assert.deepEqual(
+    problemsFor('Native operations (`sbx template --openapi`).'),
+    [],
+    'group span with a flag of its operations must pass',
+  );
+  assert.deepEqual(
+    problemsFor('Native operations (`sbx template --bogus`).'),
+    ['unknown flag --bogus for sandbox template'],
+    'group span with an unknown flag must be caught',
+  );
+  const english = await read(pages.English);
+  const mutated = english.replace('`sbx api-key create`', '`sbx api-key creat`');
+  assert.notEqual(mutated, english, 'English page must contain the alias span fixture');
+  assert.ok(
+    problemsFor(mutated).includes('unknown public operation: sandbox api-key creat'),
+    'mutated page copy must report the unknown alias-only operation',
+  );
 });
 
 test('sandbox editions pages contain placeholders and no secret-like values', async () => {
