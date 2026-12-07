@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "fa71c1e4e0c296ab3a4f366be731ca5b46f255f0",
-  "index_sha256": "b1dcab0963f07235ba13bc4c27ff9ea1244f1a8a3154b3d279adb4010199d9a5",
+  "revision": "674230d8a80b7797a10cf5cebce4a5f529796577",
+  "index_sha256": "e6baab240d5a926320e4ed0742bcef9cb1f68e773dc1831c77d472211d2bf963",
   "products": 363,
-  "operations": 27609,
-  "files": 27974,
-  "uncompressed_bytes": 198595359,
+  "operations": 27615,
+  "files": 27980,
+  "uncompressed_bytes": 198788508,
   "default_versions": [
     {
       "code": "acc",
@@ -90,7 +90,7 @@
       "code": "AgentHITLData",
       "canonical_code": "agenthitldata",
       "version": "2026-08-10",
-      "operations": 4
+      "operations": 3
     },
     {
       "code": "AgenticBAS",
@@ -156,7 +156,7 @@
       "code": "Aidge",
       "canonical_code": "aidge",
       "version": "2026-04-28",
-      "operations": 60
+      "operations": 62
     },
     {
       "code": "AIMath",
@@ -210,7 +210,7 @@
       "code": "AIWorkSpace",
       "canonical_code": "aiworkspace",
       "version": "2021-02-04",
-      "operations": 127
+      "operations": 128
     },
     {
       "code": "Alb",
@@ -276,7 +276,7 @@
       "code": "APIG",
       "canonical_code": "apig",
       "version": "2024-03-27",
-      "operations": 281
+      "operations": 283
     },
     {
       "code": "appflow",
@@ -2100,13 +2100,13 @@
       "code": "Vpc",
       "canonical_code": "vpc",
       "version": "2016-04-28",
-      "operations": 410
+      "operations": 411
     },
     {
       "code": "VpcIpam",
       "canonical_code": "vpcipam",
       "version": "2023-02-28",
-      "operations": 40
+      "operations": 41
     },
     {
       "code": "VpcPeer",
