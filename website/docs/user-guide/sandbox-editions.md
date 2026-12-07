@@ -12,9 +12,10 @@ contains no real API keys, account IDs, cluster domains, kubeconfig content, or
 registry credentials.
 
 The examples are compiled from the official documentation and the public
-command surface of the current `main` build. They were not executed against a
-live cloud account in this delivery. Statements below mark whether a capability
-is officially documented, locally rejected by the CLI, or not verified.
+command surface of the current `main` build. The FC snapshot section also
+records a targeted live deletion check. Capability notes distinguish official
+documentation, local CLI rejections, live observations, and unverified
+behavior.
 
 ## Edition Mapping
 
@@ -182,7 +183,7 @@ metrics, network, lifecycle events, and volumes as unsupported.
 
 The trial guide records dated ACS observations for sandbox lifecycle and
 snapshot flows against sandbox-manager v0.6.6; treat them as observations, not
-as guarantees for every cluster. This delivery adds no new live verification.
+as guarantees for every cluster.
 
 ## Speed Edition (FC): Connection
 
