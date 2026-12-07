@@ -9,8 +9,8 @@ description: 容器版（ACS Agent Sandbox）与极速版（FC 云沙箱）的�
 创建沙箱、查询与状态操作，最后清理全部资源。所有尖括号中的值都是占位符。
 本页不包含任何真实 API Key、账号 ID、集群域名、kubeconfig 内容或私有仓库凭证。
 
-示例依据官方文档与当前 `main` 构建的公共命令面整理，本次交付未对真实云端账号
-执行实测。下文的能力陈述均标注属于官方文档声明、CLI 本地拒绝，还是未验证。
+示例依据官方文档与当前 `main` 构建的公共命令面整理。FC 快照小节还记录了一次
+专项删除实测。下文区分官方文档声明、CLI 本地拒绝、实测记录与未验证行为。
 
 ## 版本对应关系
 
@@ -167,7 +167,7 @@ ecctl sbx list --filter "metadata.example_run=$RUN_ID"
 | `pause`、`resume`、`snapshot` | 发送到集群 | `beta_pause` 支持；snapshot 依赖 checkpoint 驱动，官方兼容表未列出 |
 
 试用指南记录了针对 sandbox-manager v0.6.6 的 ACS 沙箱生命周期与快照流程的
-历史实测；请将其视为观察记录，而非对所有集群的保证。本次交付不新增实测结论。
+历史实测；请将其视为观察记录，而非对所有集群的保证。
 
 ## 极速版（FC）：配置连接
 
@@ -312,8 +312,9 @@ ecctl sbx resume "$SBX_ID" --timeout-seconds 600
 恢复时以快照 ID 作为模板参数。先删除恢复出的沙箱，再删除快照；被恢复沙箱
 占用的快照无法删除。官方删除入口是 SDK 方法
 `Sandbox.deleteSnapshot(snapshotId | qualifiedName)`（Python 为
-`Sandbox.delete_snapshot`），ecctl 未提供快照删除操作。下方示例最后一步的
-`ecctl sbx template delete` 走 E2B 模板删除路径，本次交付未在 FC 实测：
+`Sandbox.delete_snapshot`）。下方示例通过 E2B 端点执行
+`ecctl sbx template delete`，参数为快照 UUID。杭州地域的 FC 二代环境中，已用
+该命令和 SDK 方法分别删除两份快照，并通过重新查询快照列表确认两次删除：
 
 ```bash
 ecctl sbx snapshot "$SBX_ID" --snapshot-name "$RUN_ID-snapshot" > snapshot.json

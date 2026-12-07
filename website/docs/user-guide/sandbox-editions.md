@@ -12,9 +12,10 @@ contains no real API keys, account IDs, cluster domains, kubeconfig content, or
 registry credentials.
 
 The examples are compiled from the official documentation and the public
-command surface of the current `main` build. They were not executed against a
-live cloud account in this delivery. Statements below mark whether a capability
-is officially documented, locally rejected by the CLI, or not verified.
+command surface of the current `main` build. The FC snapshot section also
+records a targeted live deletion check. Capability notes distinguish official
+documentation, local CLI rejections, live observations, and unverified
+behavior.
 
 ## Edition Mapping
 
@@ -182,7 +183,7 @@ metrics, network, lifecycle events, and volumes as unsupported.
 
 The trial guide records dated ACS observations for sandbox lifecycle and
 snapshot flows against sandbox-manager v0.6.6; treat them as observations, not
-as guarantees for every cluster. This delivery adds no new live verification.
+as guarantees for every cluster.
 
 ## Speed Edition (FC): Connection
 
@@ -342,10 +343,10 @@ The restore uses the snapshot ID as the template argument. Delete the restored
 sandbox before deleting the snapshot; a snapshot occupied by a restored sandbox
 cannot be deleted. The official deletion entry point is the SDK method
 `Sandbox.deleteSnapshot(snapshotId | qualifiedName)` (Python:
-`Sandbox.delete_snapshot`), and ecctl does not expose a snapshot deletion
-operation. The example below ends with `ecctl sbx template delete`, which
-follows the E2B template deletion path and is not live-verified against FC in
-this delivery:
+`Sandbox.delete_snapshot`). The example below passes the snapshot UUID to
+`ecctl sbx template delete` on the E2B endpoint. In a generation 2 FC live test
+in Hangzhou, this command and the SDK method deleted separate snapshots, and
+both deletions were confirmed by listing snapshots again:
 
 ```bash
 ecctl sbx snapshot "$SBX_ID" --snapshot-name "$RUN_ID-snapshot" > snapshot.json
