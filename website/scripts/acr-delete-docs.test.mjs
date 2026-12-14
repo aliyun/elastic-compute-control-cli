@@ -189,7 +189,7 @@ const instancePages = [
     prosePatterns: [
       /OSS storage is retained by default/,
       /Cleanup conflicts with --no-wait and runs only after the instance is released/,
-      /<instance-id>-registry/,
+      /`<instance-id>-registry`/,
       /no objects, versions, delete markers, or pending multipart uploads/,
       /OSS DeleteBucket re-validates emptiness server-side/,
       /Custom, unverified, or non-empty buckets are retained with a reason for manual cleanup/,
@@ -210,7 +210,7 @@ const instancePages = [
     prosePatterns: [
       /OSS 存储默认保留/,
       /清理与 --no-wait 互斥，且仅在实例已释放后执行/,
-      /<实例ID>-registry/,
+      /`<实例ID>-registry`/,
       /无对象、历史版本、删除标记、未完成分片上传/,
       /OSS DeleteBucket 服务端再次校验空桶/,
       /自定义桶、归属无法核验的桶与非空桶保留并给出原因，需人工处理/,
