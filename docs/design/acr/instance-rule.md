@@ -43,7 +43,7 @@ canonical ID：`acr.instance.rule`（嵌套资源，parent=instance）；`kind=r
   - chain：`description`、`chain_config`（JSON 字符串透传）、`scope_exclude`（字符串数组，repeatList）。
   - subscription：`source_provider`（DOCKER_HUB/GCR/QUAY）、`source_namespace`、`source_repo`、`tag_count`、`tag_list`（字符串数组，≤10）、`override`、`accelerate`、`platform`（字符串数组，枚举 linux/amd64、linux/arm64、linux/arm、windows/x86、windows/x86-64、*/*）。
   - lifecycle：`scope`（INSTANCE/NAMESPACE/REPO）、`auto`、`schedule_time`（WEEK/MONTH）、`retention_tag_count`、`enable_delete_tag`、`enable_delete_untagged_manifest`、`dry_run`（规则持久属性，见转译登记）。
-  - sync：`target_region`、`target_instance`、`target_namespace`、`target_repo`、`namespace_filter`、`repo_filter`、`tag_filter`、`sync_scope`（REPO/NAMESPACE/INSTANCE）、`sync_trigger`（INITIATIVE/PASSIVE）、`target_user_id`、`link_id`、`priority`（1-5，云侧默认 3）。
+  - sync：`target_region`、`target_instance`、`target_namespace`、`target_repo`、`namespace_filter`、`repo_filter`、`tag_filter`、`sync_scope`（REPO/NAMESPACE/INSTANCE）、`sync_trigger`（INITIATIVE/PASSIVE，无 CLI 默认，仅显式给出时转发）、`target_user_id`、`link_id`、`priority`（1-5，云侧默认 3）。
 - 只读输出字段按类型归一：`create_time`/`modified_time`（UNIX 毫秒整数原样透传）、chain `scope_id`/`scope_type`、subscription `source_domain`、lifecycle `next_time`/`policies`、sync `local_instance`/`local_namespace`/`local_repo`/`local_region`/`sync_direction`/`cross_user` 等。
 
 ## scan：扫描规则
@@ -87,12 +87,12 @@ canonical ID：`acr.instance.rule`（嵌套资源，parent=instance）；`kind=r
 
 ## sync：镜像同步规则
 
-- create → [CreateRepoSyncRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createreposyncrule)，回读走列表精确匹配。必填：`InstanceId`（源实例）、`TargetRegionId`（目标地域）、`TargetInstanceId`（目标实例）、`TagFilter`、`SyncScope`（REPO/NAMESPACE/INSTANCE）、`SyncRuleName`。`SyncTrigger` 文档标可选、元数据 docREQ，云侧示例默认 PASSIVE（自动触发），CLI 设默认 PASSIVE。条件必填（hook 校验，按 SyncScope）：REPO 时源 namespace+repo 与目标 namespace+repo 必填；NAMESPACE 时源/目标 namespace 必填；INSTANCE 时 `NamespaceNameFilter`/`RepoNameFilter` 生效（NamespaceNameFilter 仅 INSTANCE 有效，RepoNameFilter 仅 INSTANCE/NAMESPACE 有效，官方文档原文）。可选：`TargetUserId`（跨账号同步必填，云侧约束）、`LinkId`（自定义同步链路）、`Priority`（1-5，默认 3）。响应 `Code`/`IsSuccess`/`SyncRuleId`/`RequestId`，`id_from=$.SyncRuleId`。
+- create → [CreateRepoSyncRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createreposyncrule)，回读走列表精确匹配。必填：`InstanceId`（源实例）、`TargetRegionId`（目标地域）、`TargetInstanceId`（目标实例）、`TagFilter`、`SyncScope`（REPO/NAMESPACE/INSTANCE）、`SyncRuleName`。`SyncTrigger` 文档标可选、元数据 docREQ，支持 INITIATIVE（手动）与 PASSIVE（自动）；PASSIVE 是 OpenAPI 文档的示例值，不是已确认的服务端默认。CLI 不设默认：仅转发显式给出的 `--sync-trigger`，省略时不发送该参数，保留服务端语义；省略行为在隔离环境验证（见 E2E 步骤 5），请求级省略由离线 binding 单测断言。条件必填（hook 校验，按 SyncScope）：REPO 时源 namespace+repo 与目标 namespace+repo 必填；NAMESPACE 时源/目标 namespace 必填；INSTANCE 时 `NamespaceNameFilter`/`RepoNameFilter` 生效（NamespaceNameFilter 仅 INSTANCE 有效，RepoNameFilter 仅 INSTANCE/NAMESPACE 有效，官方文档原文）。可选：`TargetUserId`（跨账号同步必填，云侧约束）、`LinkId`（自定义同步链路）、`Priority`（1-5，默认 3）。响应 `Code`/`IsSuccess`/`SyncRuleId`/`RequestId`，`id_from=$.SyncRuleId`。
 - get：公开 API 无 GetRepoSyncRule。CLI 在源实例的 [ListRepoSyncRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listreposyncrule) 分页结果内按 `SyncRuleId` 客户端精确匹配（翻页直到命中或耗尽）；命中返回单条规则视图，耗尽未命中归一 `NotFound`（exit 4）。
 - list → ListRepoSyncRule：PageNo/PageSize 分页，过滤 NamespaceName/RepoName/TargetInstanceId/TargetRegionId（`--filter namespace=`/`repo=`/`target-instance=`/`target-region=`）；响应 SyncRules/TotalCount，条目含 LocalInstanceId/LocalRegionId/SyncDirection/CrossUser 等只读字段。
 - update：公开 API 无 UpdateRepoSyncRule。`update --rule-type sync` 在发出任何云请求前返回明确的不支持错误（exit 1，i18n 文案说明需删除旧规则并创建新规则）；规则修改由用户显式管理旧/新规则，CLI 不做隐式删建。
 - delete → [DeleteRepoSyncRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deletereposyncrule)（InstanceId+SyncRuleId），等待列表精确匹配不存在。删除规则不删除已同步的镜像与同步任务记录。
-- 同步方向与目标：规则明确源实例（`--instance`）、同步范围（`--sync-scope` 及对应过滤）、目标实例与地域（`--target-instance`/`--target-region`）；E2E 用 INITIATIVE（手动触发）避免创建即自动同步，且不做推镜像动作，不产生真实同步流量。同步任务（CreateRepoSyncTask 等）不在本资源范围。
+- 同步方向与目标：规则明确源实例（`--instance`）、同步范围（`--sync-scope` 及对应过滤）、目标实例与地域（`--target-instance`/`--target-region`）；E2E 主生命周期用显式 INITIATIVE（手动触发）避免创建即自动同步，省略 `--sync-trigger` 的服务端语义另用隔离规则验证（见 E2E 步骤 5），全程不做推镜像动作，不产生真实同步流量。同步任务（CreateRepoSyncTask 等）不在本资源范围。
 
 ## 统一分页契约
 
@@ -110,6 +110,7 @@ canonical ID：`acr.instance.rule`（嵌套资源，parent=instance）；`kind=r
 
 - sync get：无 Get API，delete/get 的 absent 判定与单条回读用 ListRepoSyncRule 分页 + SyncRuleId 客户端精确匹配。
 - sync update：无 Update API，云请求前返回明确不支持错误；不隐式删建。
+- sync `--sync-trigger`：无 CLI 默认，仅转发显式给出的值；省略时不发送 `SyncTrigger`，保留服务端语义（Issue 2026-12-14T03:55:34Z 新增验收）。
 - chain update：API 全量替换且 Name/ChainConfig 必填，按 Issue 要求先 GetChain 回读、未显式传入字段以当前值补齐（读改写），保留未修改的 ScopeExclude 等配置。
 - lifecycle `--dry-run`：映射 API `DryRun`，是创建/更新后持久化并可回读的规则属性（开启后仅扫描不清理），不是 CLI 预检 control；本资源不提供 ecs 式 `--dry-run` 预检语义，文档明确区分。
 - scan 条件校验 hook：`validate_rule_input` 承载类型/字段匹配与 scope/匹配方式条件必填（spec 词表无法表达 allowed_when）。
@@ -140,7 +141,7 @@ canonical ID：`acr.instance.rule`（嵌套资源，parent=instance）；`kind=r
   2. chain：在 run 自建 ns+repo 上 create 最小扫描节点配置 → id 前缀 `chi-`、回读 ScopeType/ScopeId；get/list（namespace/repo filter）；update 仅改 `--rule-name` → 回读确认 ChainConfig/ScopeExclude 保留；负例：非高级版实例（如可得）exit 2 透传；delete → get NotFound。
   3. subscription：create DOCKER_HUB library/nginx → 隔离目标 ns+repo，TagList=[latest]、Platform=[linux/amd64]、Accelerate=false、Override=false → id 前缀 `crasr-`、回读来源/目标/平台；get/list；update 改 `--tag-list`（同匹配方式）→ 回读新标签；负例：`--tag-list` 与 `--tag-regexp` 同传 → exit 1 无云调用；delete → get NotFound；清理目标仓库内已订阅镜像（随仓库删除）。
   4. lifecycle：create Scope=REPO（run 自建 ns+repo）、DryRun=true、Auto=false、EnableDeleteTag=true、RetentionTagCount=1 → id 前缀 `cralr-`、回读 dry_run=true；get/list；update 改 `--retention-tag-count` → 回读新值；负例：两个 enable 开关同真 → exit 1 无云调用；delete → get NotFound。全程不触发真实清理。
-  5. sync：create REPO 级规则（源=run 自建 ns+repo，目标=`<cri-target-id>`/`<target-region>` 的独立 ns，SyncTrigger=INITIATIVE、TagFilter `^<prefix>-.*`）→ id 前缀 `crsr-`、列表匹配回读源/目标/范围；get（分页精确匹配）；list（target-instance filter）；update → exit 1 明确不支持且无云调用（负例断言）；delete → get NotFound。不推镜像、不产生同步流量。
+  5. sync：create REPO 级规则（源=run 自建 ns+repo，目标=`<cri-target-id>`/`<target-region>` 的独立 ns，显式 SyncTrigger=INITIATIVE、TagFilter `^<prefix>-.*`）→ id 前缀 `crsr-`、列表匹配回读源/目标/范围；get（分页精确匹配）；list（target-instance filter）；update → exit 1 明确不支持且无云调用（负例断言）；delete → get NotFound。另在同一 run 自建隔离 ns+repo 上省略 `--sync-trigger` 再 create 一条 REPO 级规则（CLI 不发送该参数），列表匹配回读并记录服务端实际 SyncTrigger 值（PASSIVE 仅为文档示例值，实际值记入 live 观察），随后 delete。全程不推镜像，即使服务端语义为 PASSIVE 也不产生同步流量。
   6. 跨类型负例：`--rule-type scan` 携带 `--sync-scope` → exit 1 无云调用；get 不带 `--rule-type` → exit 1。
 - 清理顺序：五类规则（scan→chain→subscription→lifecycle→sync）→ run 自建仓库（含订阅目标仓库）→ run 自建命名空间；cleanup journal 确认全部清理。sync/chain 前置实例为 lookup-only，不在清理范围。
 
@@ -153,6 +154,7 @@ canonical ID：`acr.instance.rule`（嵌套资源，parent=instance）；`kind=r
 - subscription 创建后是否立即触发订阅拉取；TagList 点查的实际行为。
 - lifecycle Scope/ScheduleTime 的完整枚举（元数据未列枚举，用户指南证实 INSTANCE/NAMESPACE/REPO 与每周/每月）；DryRun 回读与 NextTime 行为。
 - sync 同账号跨实例 INITIATIVE 规则创建的实际约束；ListRepoSyncRule 的 SyncDirection/CrossUser 实际值。
+- 省略 `--sync-trigger` 时的服务端语义：省略创建规则的回读实际 SyncTrigger 值（PASSIVE 仅为 OpenAPI 文档示例值，不作预设断言）。
 - CreateTime/ModifiedTime 实际单位（文档 UNIX 毫秒）。
 
 ## 暂不进入主命令面的 API
@@ -161,7 +163,7 @@ canonical ID：`acr.instance.rule`（嵌套资源，parent=instance）；`kind=r
 
 ## 来源
 
-- Issue：https://github.com/aliyun/elastic-compute-control-cli/issues/244（2026-12-14T03:28:36Z 更新为统一资源口径，#241/#245/#246/#247 已按 duplicate 关闭）
+- Issue：https://github.com/aliyun/elastic-compute-control-cli/issues/244（2026-12-14T03:28:36Z 更新为统一资源口径，2026-12-14T03:55:34Z 新增 `--sync-trigger` 显式转发验收；#241/#245/#246/#247 已按 duplicate 关闭）
 - [ACR OpenAPI cr/2018-12-01 概览](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-overview)
 - scan：[CreateScanRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createscanrule)、[GetScanRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getscanrule)、[ListScanRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listscanrule)、[UpdateScanRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updatescanrule)、[DeleteScanRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deletescanrule)
 - chain：[CreateChain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createchain)、[GetChain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getchain)、[ListChain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchain)、[UpdateChain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updatechain)、[DeleteChain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deletechain)、[创建云原生交付链（高级版前提）](https://help.aliyun.com/zh/acr/user-guide/create-a-delivery-chain)
