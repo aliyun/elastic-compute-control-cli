@@ -158,6 +158,19 @@ steps:
       $.actions[0].action_name: { eq: GetChartNamespace }
       $.actions[0].request_id: { type: string, min_len: 1 }
 
+  - name: delete absent namespace not found
+    depends_on: [namespace absent after delete]
+    run: >
+      ecctl acr chart delete {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: ListChartRepository }
+      $.actions[0].code: { eq: CHART_NAMESPACE_NOT_EXIST }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
   # Repository lifecycle inside its own run-scoped namespace.
   - name: create repository namespace
     run: >
@@ -299,6 +312,20 @@ steps:
       $.error.kind: { eq: not_found }
       $.error.code: { eq: NotFound }
       $.actions[0].action_name: { eq: GetChartRepository }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
+  - name: delete absent repository not found
+    depends_on: [repository absent after delete]
+    run: >
+      ecctl acr chart delete {{.repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: GetChartRepository }
+      $.actions[0].code: { eq: CHART_REPO_NOT_EXIST }
       $.actions[0].request_id: { type: string, min_len: 1 }
 
   - name: list emptied repository namespace

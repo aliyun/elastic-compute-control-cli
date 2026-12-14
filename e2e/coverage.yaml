@@ -501,32 +501,32 @@ resources:
         create:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
-          time: "2026-12-14T14:48:02.947769627+08:00"
+          fingerprint: sha256:1cd90388f1291e1c5787dfb1a103373661560f6f09e888eaf95fa7b4e198b71a
+          time: "2026-12-14T15:38:20.702538707+08:00"
           reason: case-changed
         delete:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
-          time: "2026-12-14T14:48:02.947769627+08:00"
+          fingerprint: sha256:1cd90388f1291e1c5787dfb1a103373661560f6f09e888eaf95fa7b4e198b71a
+          time: "2026-12-14T15:38:20.702538707+08:00"
           reason: case-changed
         get:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
-          time: "2026-12-14T14:48:02.947769627+08:00"
+          fingerprint: sha256:1cd90388f1291e1c5787dfb1a103373661560f6f09e888eaf95fa7b4e198b71a
+          time: "2026-12-14T15:38:20.702538707+08:00"
           reason: case-changed
         list:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
-          time: "2026-12-14T14:48:02.947769627+08:00"
+          fingerprint: sha256:1cd90388f1291e1c5787dfb1a103373661560f6f09e888eaf95fa7b4e198b71a
+          time: "2026-12-14T15:38:20.702538707+08:00"
           reason: case-changed
         update:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
-          time: "2026-12-14T14:48:02.947769627+08:00"
+          fingerprint: sha256:1cd90388f1291e1c5787dfb1a103373661560f6f09e888eaf95fa7b4e198b71a
+          time: "2026-12-14T15:38:20.702538707+08:00"
           reason: case-changed
     namespace:
       operations:

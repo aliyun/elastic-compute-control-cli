@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
+	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
 )
 
@@ -373,6 +374,68 @@ func TestACRChartDeleteNamespaceForceSkipsPrecheck(t *testing.T) {
 	}
 	if out := decodeObject(t, stdout); out["deleted"] != true {
 		t.Fatalf("delete output missing deleted=true: %s", stdout)
+	}
+}
+
+func TestACRChartDeleteNamespaceWaitsForAbsence(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		errors: []error{nil, nil, ecerrors.NotFound("NotFound", "resource not found", ecerrors.WithRequestID("req-get"))},
+		responses: []map[string]any{
+			{"RequestId": "req-list", "TotalCount": "0", "Repositories": []any{}},
+			{"RequestId": "req-delete", "Code": "success", "IsSuccess": true},
+		},
+	}
+	runCLI := acrChartCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "chart", "delete", "ns-1", "--chart-type", "namespace", "--instance", "cri-123", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("delete exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 3 || fake.calls[0].operation != "ListChartRepository" || fake.calls[1].operation != "DeleteChartNamespace" || fake.calls[2].operation != "GetChartNamespace" {
+		t.Fatalf("calls = %#v", fake.calls)
+	}
+	if out := decodeObject(t, stdout); out["deleted"] != true {
+		t.Fatalf("delete output missing deleted=true: %s", stdout)
+	}
+}
+
+func TestACRChartDeleteNamespaceAbsentNotFound(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		errors: []error{ecerrors.Service("CloudAPIError", "Namespace is not exist.", false,
+			ecerrors.WithRequestID("req-list"), ecerrors.WithRawCause("CHART_NAMESPACE_NOT_EXIST", "Namespace is not exist."))},
+	}
+	runCLI := acrChartCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "chart", "delete", "ns-1", "--chart-type", "namespace", "--instance", "cri-123", "--no-wait", "--region", "cn-beijing")
+	if code != 4 {
+		t.Fatalf("delete absent exit %d, want 4; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "NotFound" {
+		t.Fatalf("error.code = %q, want NotFound; stdout=%s", got, stdout)
+	}
+	if len(fake.calls) != 1 || fake.calls[0].operation != "ListChartRepository" {
+		t.Fatalf("absent delete must stop at preflight: %#v", fake.calls)
+	}
+}
+
+func TestACRChartDeleteRepositoryAbsentNotFound(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		errors: []error{ecerrors.NotFound("NotFound", "resource not found", ecerrors.WithRequestID("req-get"))},
+	}
+	runCLI := acrChartCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "chart", "delete", "repo-1", "--chart-type", "repository", "--instance", "cri-123", "--namespace", "ns-1", "--no-wait", "--region", "cn-beijing")
+	if code != 4 {
+		t.Fatalf("delete absent exit %d, want 4; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "NotFound" {
+		t.Fatalf("error.code = %q, want NotFound; stdout=%s", got, stdout)
+	}
+	if len(fake.calls) != 1 || fake.calls[0].operation != "GetChartRepository" {
+		t.Fatalf("absent delete must stop at repo lookup: %#v", fake.calls)
 	}
 }
 

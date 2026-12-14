@@ -197,6 +197,32 @@ func TestEnsureChartNamespaceEmpty(t *testing.T) {
 		}
 	})
 
+	t.Run("absent namespace returns NotFound", func(t *testing.T) {
+		caller := &chartCaller{steps: []chartStep{{err: ecerrors.Service("CloudAPIError", "Namespace is not exist.", false,
+			ecerrors.WithRequestID("r-absent"), ecerrors.WithRawCause(chartNamespaceAbsentCode, "Namespace is not exist."))}}}
+		_, err := hook(context.Background(), caller, chartNamespaceRequest())
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "NotFound" || appErr.Payload().Kind != "not_found" || appErr.ExitCode() != 4 {
+			t.Fatalf("err = %#v, want NotFound exit 4", err)
+		}
+		if len(caller.calls) != 1 || caller.calls[0] != "ListChartRepository" {
+			t.Fatalf("calls = %v", caller.calls)
+		}
+		action := ecerrors.ActionFromError("ListChartRepository", err)
+		if action.Code != chartNamespaceAbsentCode || action.RequestID != "r-absent" {
+			t.Fatalf("action = %+v", action)
+		}
+	})
+
+	t.Run("list service error stays fail-closed", func(t *testing.T) {
+		caller := &chartCaller{steps: []chartStep{{err: ecerrors.Service("CloudAPIError", "throttled", false,
+			ecerrors.WithRequestID("r1"), ecerrors.WithRawCause("Throttling", "throttled"))}}}
+		_, err := hook(context.Background(), caller, chartNamespaceRequest())
+		if chartAppErrorCode(t, err) != "CloudAPIError" {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
 	t.Run("IsSuccess=false rejects", func(t *testing.T) {
 		caller := &chartCaller{steps: []chartStep{{response: map[string]any{"IsSuccess": false, "RequestId": "r1"}}}}
 		_, err := hook(context.Background(), caller, chartNamespaceRequest())

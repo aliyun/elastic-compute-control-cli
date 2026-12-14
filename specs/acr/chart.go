@@ -61,6 +61,8 @@ const (
 	chartGuardPageMargin = 2
 )
 
+const chartNamespaceAbsentCode = "CHART_NAMESPACE_NOT_EXIST"
+
 func ensureChartNamespaceEmpty(ctx context.Context, caller spechooks.OperationCaller, request map[string]any) (map[string]any, error) {
 	instance := stringValue(request["InstanceId"])
 	namespace := stringValue(request["NamespaceName"])
@@ -71,7 +73,17 @@ func ensureChartNamespaceEmpty(ctx context.Context, caller spechooks.OperationCa
 	inScope := func(item map[string]any) bool {
 		return stringValue(item["InstanceId"]) == instance && stringValue(item["RepoNamespaceName"]) == namespace
 	}
-	return ensureChartCollectionEmpty(ctx, caller, request, "ListChartRepository", "Repositories", baseQuery, inScope)
+	result, err := ensureChartCollectionEmpty(ctx, caller, request, "ListChartRepository", "Repositories", baseQuery, inScope)
+	if err != nil {
+		if action := ecerrors.ActionFromError("ListChartRepository", err); action.Code == chartNamespaceAbsentCode {
+			return nil, ecerrors.WithActions(
+				ecerrors.NotFound("NotFound", "resource not found",
+					ecerrors.WithRequestID(action.RequestID),
+					ecerrors.WithRawCause(action.Code, action.Message)),
+				[]ecerrors.Action{action})
+		}
+	}
+	return result, err
 }
 
 func ensureChartRepositoryEmpty(ctx context.Context, caller spechooks.OperationCaller, request map[string]any) (map[string]any, error) {

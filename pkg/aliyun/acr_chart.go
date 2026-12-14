@@ -11,11 +11,11 @@ func (c *OpenAPICaller) isACRChart() bool {
 }
 
 func acrChartNamespaceAbsenceCode(code string) bool {
-	return code == "NAMESPACE_NOT_EXIST"
+	return code == "CHART_NAMESPACE_NOT_EXIST"
 }
 
 func acrChartRepositoryAbsenceCode(code string) bool {
-	return code == "REPO_NOT_EXIST"
+	return code == "CHART_REPO_NOT_EXIST"
 }
 
 func (c *OpenAPICaller) acrChartResponseError(req *openAPIRequest, response map[string]any) error {
