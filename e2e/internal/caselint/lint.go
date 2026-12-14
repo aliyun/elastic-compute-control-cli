@@ -782,6 +782,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||
 		resource == "acr/repository" ||
+		resource == "acr/rule" ||
 		resource == "tag/associated-resource-rule" ||
 		resource == "tag/policy" ||
 		resource == "ack/addon" ||

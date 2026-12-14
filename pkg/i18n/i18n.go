@@ -109,6 +109,27 @@ func buildLocalizer(tag string, specs map[string]map[string]string) *Localizer {
 		&i18n.Message{ID: "InvalidApiKeyResponse", Other: "the FC API Key API returned an invalid response"},
 		&i18n.Message{ID: "InvalidRepositoryResponse", Other: "the ACR Repository API returned an invalid response"},
 		&i18n.Message{ID: "RepositoryNotEmpty", Other: "repository {{.RepoId}} still contains images; delete them first or rerun with --force to confirm cascade deletion"},
+		&i18n.Message{ID: "InvalidRuleResponse", Other: "the ACR instance rule API returned an invalid response"},
+		&i18n.Message{ID: "InvalidRuleType", Other: "unknown rule type {{.RuleType}}"},
+		&i18n.Message{ID: "RuleTypeFieldMismatch", Other: "{{.Field}} is not valid for rule type {{.RuleType}}"},
+		&i18n.Message{ID: "RuleTypeFilterMismatch", Other: "{{.Field}} is not valid for rule type {{.RuleType}}"},
+		&i18n.Message{ID: "ScanScopeInstanceConflict", Other: "namespaces and repo_names must be empty when scan_scope is INSTANCE"},
+		&i18n.Message{ID: "ScanScopeNamespaceRequired", Other: "namespaces is required and repo_names must be empty when scan_scope is NAMESPACE"},
+		&i18n.Message{ID: "ScanScopeRepoRequired", Other: "namespaces must contain exactly one namespace and repo_names is required when scan_scope is REPO"},
+		&i18n.Message{ID: "SubscriptionSourceNamespaceRequired", Other: "source_namespace is required when source_provider is not DOCKER_HUB"},
+		&i18n.Message{ID: "SubscriptionTagMatchConflict", Other: "tag_list cannot be combined with tag_regexp or tag_count"},
+		&i18n.Message{ID: "SubscriptionTagListTooMany", Other: "tag_list accepts at most 10 tags"},
+		&i18n.Message{ID: "SubscriptionTagMatchRequired", Other: "provide either tag_list or both tag_regexp and tag_count"},
+		&i18n.Message{ID: "LifecycleDeleteConflict", Other: "enable_delete_tag and enable_delete_untagged_manifest cannot both be true"},
+		&i18n.Message{ID: "LifecycleScheduleRequired", Other: "schedule_time is required when auto is true"},
+		&i18n.Message{ID: "LifecycleScopeRepoRequired", Other: "namespace and repo are required when scope is REPO"},
+		&i18n.Message{ID: "LifecycleScopeNamespaceRequired", Other: "namespace is required when scope is NAMESPACE"},
+		&i18n.Message{ID: "LifecycleScopeInstanceConflict", Other: "namespace and repo must be empty when scope is INSTANCE"},
+		&i18n.Message{ID: "SyncScopeRepoRequired", Other: "namespace, repo, target_namespace and target_repo are required when sync_scope is REPO"},
+		&i18n.Message{ID: "SyncScopeNamespaceRequired", Other: "namespace and target_namespace are required when sync_scope is NAMESPACE"},
+		&i18n.Message{ID: "SyncNamespaceFilterScope", Other: "namespace_filter is only valid when sync_scope is INSTANCE"},
+		&i18n.Message{ID: "SyncRepoFilterScope", Other: "repo_filter is only valid when sync_scope is INSTANCE or NAMESPACE"},
+		&i18n.Message{ID: "SyncRuleUpdateUnsupported", Other: "sync rules cannot be updated; delete the old rule and create a new one"},
 		&i18n.Message{ID: "VolumeInitialWaitFailed", Other: "volume reached failure state {{.State}}"},
 		&i18n.Message{ID: "TeamReadOnly", Other: "the team is read-only and cannot be changed or deleted"},
 		&i18n.Message{ID: "TeamRenameNotAllowed", Other: "the team name cannot be changed"},
@@ -428,6 +449,27 @@ func buildLocalizer(tag string, specs map[string]map[string]string) *Localizer {
 		&i18n.Message{ID: "InvalidApiKeyResponse", Other: "FC 访问密钥 API 返回了无效响应"},
 		&i18n.Message{ID: "InvalidRepositoryResponse", Other: "ACR 镜像仓库 API 返回了无效响应"},
 		&i18n.Message{ID: "RepositoryNotEmpty", Other: "仓库 {{.RepoId}} 仍包含镜像；请先删除镜像，或重新运行并加上 --force 以确认级联删除"},
+		&i18n.Message{ID: "InvalidRuleResponse", Other: "ACR 实例规则 API 返回了无效响应"},
+		&i18n.Message{ID: "InvalidRuleType", Other: "未知规则类型 {{.RuleType}}"},
+		&i18n.Message{ID: "RuleTypeFieldMismatch", Other: "{{.Field}} 不适用于规则类型 {{.RuleType}}"},
+		&i18n.Message{ID: "RuleTypeFilterMismatch", Other: "{{.Field}} 不适用于规则类型 {{.RuleType}}"},
+		&i18n.Message{ID: "ScanScopeInstanceConflict", Other: "scan_scope 为 INSTANCE 时 namespaces 和 repo_names 必须为空"},
+		&i18n.Message{ID: "ScanScopeNamespaceRequired", Other: "scan_scope 为 NAMESPACE 时 namespaces 必填且 repo_names 必须为空"},
+		&i18n.Message{ID: "ScanScopeRepoRequired", Other: "scan_scope 为 REPO 时 namespaces 必须恰好一个命名空间且 repo_names 必填"},
+		&i18n.Message{ID: "SubscriptionSourceNamespaceRequired", Other: "source_provider 不是 DOCKER_HUB 时 source_namespace 必填"},
+		&i18n.Message{ID: "SubscriptionTagMatchConflict", Other: "tag_list 不能与 tag_regexp 或 tag_count 同时使用"},
+		&i18n.Message{ID: "SubscriptionTagListTooMany", Other: "tag_list 最多 10 个版本"},
+		&i18n.Message{ID: "SubscriptionTagMatchRequired", Other: "请提供 tag_list，或同时提供 tag_regexp 和 tag_count"},
+		&i18n.Message{ID: "LifecycleDeleteConflict", Other: "enable_delete_tag 和 enable_delete_untagged_manifest 不能同时为 true"},
+		&i18n.Message{ID: "LifecycleScheduleRequired", Other: "auto 为 true 时 schedule_time 必填"},
+		&i18n.Message{ID: "LifecycleScopeRepoRequired", Other: "scope 为 REPO 时 namespace 和 repo 必填"},
+		&i18n.Message{ID: "LifecycleScopeNamespaceRequired", Other: "scope 为 NAMESPACE 时 namespace 必填"},
+		&i18n.Message{ID: "LifecycleScopeInstanceConflict", Other: "scope 为 INSTANCE 时 namespace 和 repo 必须为空"},
+		&i18n.Message{ID: "SyncScopeRepoRequired", Other: "sync_scope 为 REPO 时 namespace、repo、target_namespace 和 target_repo 必填"},
+		&i18n.Message{ID: "SyncScopeNamespaceRequired", Other: "sync_scope 为 NAMESPACE 时 namespace 和 target_namespace 必填"},
+		&i18n.Message{ID: "SyncNamespaceFilterScope", Other: "namespace_filter 仅在 sync_scope 为 INSTANCE 时有效"},
+		&i18n.Message{ID: "SyncRepoFilterScope", Other: "repo_filter 仅在 sync_scope 为 INSTANCE 或 NAMESPACE 时有效"},
+		&i18n.Message{ID: "SyncRuleUpdateUnsupported", Other: "sync 规则不支持更新；请删除旧规则后创建新规则"},
 		&i18n.Message{ID: "VolumeInitialWaitFailed", Other: "存储卷进入失败状态 {{.State}}"},
 		&i18n.Message{ID: "TeamReadOnly", Other: "该团队为只读，不能修改或删除"},
 		&i18n.Message{ID: "TeamRenameNotAllowed", Other: "该团队不允许修改名称"},
@@ -872,6 +914,14 @@ func (l *Localizer) ErrorPayload(payload ecerrors.ErrorPayload, hasActions bool)
 	}
 	if payload.Code == "RepositoryNotEmpty" && payload.Field != "" {
 		payload.Message = l.MessageData("RepositoryNotEmpty", map[string]any{"RepoId": payload.Field})
+		return payload
+	}
+	if payload.Code == "InvalidRuleType" && payload.Field != "" {
+		payload.Message = l.MessageData("InvalidRuleType", map[string]any{"RuleType": payload.Field})
+		return payload
+	}
+	if (payload.Code == "RuleTypeFieldMismatch" || payload.Code == "RuleTypeFilterMismatch") && payload.Field != "" {
+		payload.Message = l.MessageData(payload.Code, map[string]any{"Field": payload.Field, "RuleType": payload.Detail})
 		return payload
 	}
 	// API-shaped input errors carry a catalog message ID and a separate path.

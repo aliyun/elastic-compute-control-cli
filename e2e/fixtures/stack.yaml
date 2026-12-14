@@ -439,3 +439,47 @@ provision:
     at: $.response
     capture:
       acr_namespace: NamespaceName
+
+  # Run-scoped repositories for the acr.instance.rule lifecycle. The source
+  # repository backs scan/chain/lifecycle scope and the sync source; the target
+  # repository is the isolated subscription destination and the sync
+  # trigger-omission source. Both live in the run-scoped namespace on the shared
+  # lookup-only instance and are removed (force, cascade) after the rule case
+  # joins, before the namespace. No images are pushed by the rule case itself.
+  - id: acr_rule_repo_source
+    resource: acr/repository
+    lifetime: execution
+    needs: [acr_namespace_info]
+    requires_prerequisites: [acr.instance]
+    run: >
+      ecctl acr repository create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.acr_namespace}}
+      --name {{.resource_prefix}}-rule-src
+      --repo-type PRIVATE
+      --summary "ecctl E2E rule source {{.run_id}}"
+    at: $.repository
+    capture:
+      acr_rule_repo_source: id
+    teardown: >
+      ecctl acr repository delete {{.acr_rule_repo_source}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - id: acr_rule_repo_target
+    resource: acr/repository
+    lifetime: execution
+    needs: [acr_namespace_info]
+    requires_prerequisites: [acr.instance]
+    run: >
+      ecctl acr repository create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.acr_namespace}}
+      --name {{.resource_prefix}}-rule-tgt
+      --repo-type PRIVATE
+      --summary "ecctl E2E rule target {{.run_id}}"
+    at: $.repository
+    capture:
+      acr_rule_repo_target: id
+    teardown: >
+      ecctl acr repository delete {{.acr_rule_repo_target}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --force

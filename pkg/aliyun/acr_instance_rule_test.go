@@ -1,0 +1,87 @@
+package aliyun
+
+import (
+	"errors"
+	"testing"
+
+	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
+)
+
+func TestACRInstanceRuleAbsenceBusinessCodeNormalizesNotFound(t *testing.T) {
+	cases := []struct {
+		apiName string
+		code    string
+	}{
+		{"GetScanRule", "SCAN_RULE_NOT_EXIST"},
+		{"UpdateScanRule", "SCAN_RULE_NOT_EXIST"},
+		{"DeleteScanRule", "SCAN_RULE_NOT_EXIST"},
+		{"GetChain", "CHAIN_NOT_EXIST"},
+		{"UpdateChain", "CHAIN_NOT_EXIST"},
+		{"DeleteChain", "CHAIN_NOT_EXIST"},
+		{"GetArtifactSubscriptionRule", "RULE_NOT_EXIST"},
+		{"UpdateArtifactSubscriptionRule", "RULE_NOT_EXIST"},
+		{"DeleteArtifactSubscriptionRule", "RULE_NOT_EXIST"},
+		{"GetArtifactLifecycleRule", "RULE_NOT_EXIST"},
+		{"UpdateArtifactLifecycleRule", "RULE_NOT_EXIST"},
+		{"DeleteArtifactLifecycleRule", "RULE_NOT_EXIST"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.apiName, func(t *testing.T) {
+			caller := &OpenAPICaller{Product: "cr", Resource: "rule"}
+			response := map[string]any{"Code": tc.code, "Message": "rule not exist", "RequestId": "req-244"}
+			err := caller.resourceResponseError(&openAPIRequest{ApiName: tc.apiName}, response)
+			var appErr *ecerrors.AppError
+			if !errors.As(err, &appErr) {
+				t.Fatalf("absence did not produce an app error: %v", err)
+			}
+			if appErr.Payload().Kind != string(ecerrors.CategoryNotFound) || appErr.Payload().Code != "NotFound" || appErr.ExitCode() != 4 {
+				t.Fatalf("absence not normalized to NotFound: %+v", appErr.Payload())
+			}
+			action := ecerrors.ActionFromError(tc.apiName, err)
+			if action.Code != tc.code || action.RequestID != "req-244" {
+				t.Fatalf("raw provider evidence lost: %+v", action)
+			}
+		})
+	}
+}
+
+func TestACRInstanceRuleBusinessErrorScopeAndPassthrough(t *testing.T) {
+	cases := []struct {
+		name     string
+		product  string
+		resource string
+		apiName  string
+		response map[string]any
+		wantKind string
+	}{
+		{"create passthrough", "cr", "rule", "CreateScanRule", map[string]any{"Code": "SCAN_RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
+		{"list passthrough", "cr", "rule", "ListScanRule", map[string]any{"Code": "SCAN_RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
+		{"other failure code", "cr", "rule", "GetScanRule", map[string]any{"Code": "InternalError", "RequestId": "req-500"}, string(ecerrors.CategoryService)},
+		{"cross family code not absence", "cr", "rule", "GetChain", map[string]any{"Code": "SCAN_RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
+		{"namespace resource untouched", "cr", "namespace", "GetScanRule", map[string]any{"Code": "SCAN_RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
+		{"other product untouched", "ecs", "rule", "GetScanRule", map[string]any{"Code": "SCAN_RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
+		{"product code case", "CR", "rule", "GetScanRule", map[string]any{"Code": "SCAN_RULE_NOT_EXIST"}, string(ecerrors.CategoryNotFound)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &OpenAPICaller{Product: tc.product, Resource: tc.resource}
+			err := caller.resourceResponseError(&openAPIRequest{ApiName: tc.apiName}, tc.response)
+			var appErr *ecerrors.AppError
+			if !errors.As(err, &appErr) || appErr.Payload().Kind != tc.wantKind {
+				t.Fatalf("business error scope changed: %v", err)
+			}
+			if tc.wantKind == string(ecerrors.CategoryService) && appErr.Payload().Code != "CloudAPIError" {
+				t.Fatalf("service passthrough code changed: %+v", appErr.Payload())
+			}
+		})
+	}
+	caller := &OpenAPICaller{Product: "cr", Resource: "rule"}
+	for _, code := range []any{"", "success", 0, 200, "ok"} {
+		if err := caller.resourceResponseError(&openAPIRequest{ApiName: "CreateScanRule"}, map[string]any{"Code": code}); err != nil {
+			t.Fatalf("success business code rejected: %v", err)
+		}
+	}
+	if err := caller.resourceResponseError(&openAPIRequest{ApiName: "GetChain"}, map[string]any{"Code": "success", "IsSuccess": true}); err != nil {
+		t.Fatalf("IsSuccess success rejected: %v", err)
+	}
+}

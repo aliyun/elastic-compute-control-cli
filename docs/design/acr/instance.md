@@ -162,6 +162,30 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 - 列表项字段：`id`/`name`/`status`/`spec`/`region`（`RegionId`）/`resource_group`/`tags`/`create_time`/`modified_time`/`instance_issue`。`CreateTime`/`ModifiedTime` 在本 API 为字符串型毫秒时间戳，原值透传。
 - 空列表是合法结果。
 
+## 实例子资源 acr.instance.rule
+
+嵌套子资源 `acr.instance.rule`（parent=instance）统一承载扫描、云原生交付链、制品订阅、制品生命周期、镜像同步五类实例规则，由 `--rule-type scan|chain|subscription|lifecycle|sync` 路由。完整契约、参数与错误语义见 [acr.instance.rule 设计](instance-rule.md)。以下操作标题供资源规格 lint 与命令面对齐，逐类型细节以该设计为准。
+
+## `ecctl acr instance rule create`
+
+创建所选 `--rule-type` 的实例规则，回读资源视图（sync 用列表精确匹配回读）。详见 [instance-rule.md](instance-rule.md)。
+
+## `ecctl acr instance rule update`
+
+更新所选 `--rule-type` 的实例规则；sync 无 Update API，云请求前返回不支持错误。详见 [instance-rule.md](instance-rule.md)。
+
+## `ecctl acr instance rule delete`
+
+删除所选 `--rule-type` 的实例规则并等待不存在，支持 `--no-wait`/`--timeout`。详见 [instance-rule.md](instance-rule.md)。
+
+## `ecctl acr instance rule get`
+
+获取所选 `--rule-type` 的实例规则；sync 在源实例分页列表内按 SyncRuleId 精确匹配。详见 [instance-rule.md](instance-rule.md)。
+
+## `ecctl acr instance rule list`
+
+列出所选 `--rule-type` 的实例规则，统一 `limit/page` 分页与 `--filter`。详见 [instance-rule.md](instance-rule.md)。
+
 ## 暂不进入主命令面的 API
 
 - `GetInstanceUsage`、`GetInstanceEndpoint`/`ListInstanceEndpoint`/`GetInstanceVpcEndpoint`：后续 `get --with-usage`/`--with-endpoint` 扩展。

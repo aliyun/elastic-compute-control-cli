@@ -327,3 +327,10 @@ non_sweepable:
   - resource: acr/repository
     reason: provider-limitation
     review_after: "2027-01-09"
+  # ACR instance rules (scan/chain/subscription/lifecycle/sync) cannot be tagged
+  # or selected by a run tag. The rule case keeps explicit per-type delete
+  # teardown and a cleanup journal. Never scan or delete the shared Enterprise
+  # Edition instance or the lookup-only chain/sync prerequisite instances.
+  - resource: acr/rule
+    reason: provider-limitation
+    review_after: "2027-01-14"

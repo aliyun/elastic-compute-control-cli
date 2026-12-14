@@ -39,6 +39,7 @@ var commandVerbs = map[string]bool{
 var canonicalResourceAliases = map[string]string{
 	"ack/inspect-report":  "ack/report",
 	"ack/policy-instance": "ack/instance",
+	"acr/instance-rule":   "acr/rule",
 	"rg/policy-version":   "rg/version",
 }
 

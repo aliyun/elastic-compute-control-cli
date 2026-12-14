@@ -1,0 +1,1546 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: rule
+parent: instance
+kind: regional
+display_name:
+  en: ACR instance rule
+  zh-CN: ACR 实例规则
+description:
+  en: Manage ACR Enterprise Edition instance rules (scan, delivery chain, artifact subscription, artifact lifecycle, and image sync) selected by --rule-type
+  zh-CN: 管理 ACR 企业版实例规则（扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型
+examples:
+  - ecctl acr instance rule list --instance <cri-id> --rule-type scan
+  - ecctl acr instance rule get <rule-id> --instance <cri-id> --rule-type scan
+  - ecctl acr instance rule create --instance <cri-id> --rule-type scan --rule-name <name> --scan-scope INSTANCE --trigger-type MANUAL --repo-tag-filter-pattern '.*'
+  - ecctl acr instance rule delete <rule-id> --instance <cri-id> --rule-type sync
+
+identity:
+  field: id
+  output_root:
+    one: rule
+    many: rules
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: rule ID (ScanRuleId/ChainId/RuleId/SyncRuleId depending on --rule-type)
+        zh-CN: 规则 ID（随 --rule-type 为 ScanRuleId/ChainId/RuleId/SyncRuleId）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId; the source instance for sync rules)
+        zh-CN: ACR 企业版实例 ID（InstanceId；sync 规则为源实例 ID）
+    rule_type:
+      type: string
+      description:
+        en: rule type to operate on
+        zh-CN: 要操作的规则类型
+      enum: [scan, chain, subscription, lifecycle, sync]
+    rule_name:
+      type: string
+      description:
+        en: rule name (scan RuleName / chain Name / sync SyncRuleName)
+        zh-CN: 规则名称（scan RuleName / chain Name / sync SyncRuleName）
+    namespace:
+      type: string
+      description:
+        en: namespace name (chain RepoNamespaceName / subscription, lifecycle, sync NamespaceName)
+        zh-CN: 命名空间名称（chain RepoNamespaceName / subscription、lifecycle、sync NamespaceName）
+    repo:
+      type: string
+      description:
+        en: repository name (RepoName)
+        zh-CN: 仓库名称（RepoName）
+    tag_regexp:
+      type: string
+      description:
+        en: tag regular expression (subscription/lifecycle TagRegexp)
+        zh-CN: 版本正则表达式（subscription/lifecycle TagRegexp）
+    scan_type:
+      type: string
+      description:
+        en: scan rule type (cloud default VUL; not modifiable via update)
+        zh-CN: 扫描规则类型（云侧默认 VUL；不可经 update 修改）
+      enum: [VUL, SBOM]
+    scan_scope:
+      type: string
+      description:
+        en: scan rule scope
+        zh-CN: 扫描规则作用范围
+      enum: [INSTANCE, NAMESPACE, REPO]
+    trigger_type:
+      type: string
+      description:
+        en: scan trigger type
+        zh-CN: 扫描触发方式
+      enum: [MANUAL, AUTO]
+    repo_tag_filter_pattern:
+      type: string
+      description:
+        en: scan rule repository tag filter pattern
+        zh-CN: 扫描规则仓库版本过滤表达式
+    namespaces:
+      type: string_array
+      description:
+        en: namespaces the scan rule applies to (JSON array)
+        zh-CN: 扫描规则作用的命名空间列表（JSON 数组）
+    repo_names:
+      type: string_array
+      description:
+        en: repositories the scan rule applies to (JSON array)
+        zh-CN: 扫描规则作用的仓库列表（JSON 数组）
+    description:
+      type: string
+      description:
+        en: delivery chain description
+        zh-CN: 交付链描述
+    chain_config:
+      type: string
+      description:
+        en: delivery chain configuration as a JSON string (passed through without per-node modeling)
+        zh-CN: 交付链配置 JSON 字符串（透传，不逐节点建模）
+    scope_exclude:
+      type: string_array
+      description:
+        en: repositories excluded from delivery chain execution
+        zh-CN: 不被交付链执行的仓库名列表
+    source_provider:
+      type: string
+      description:
+        en: artifact subscription source provider
+        zh-CN: 制品订阅来源平台
+      enum: [DOCKER_HUB, GCR, QUAY]
+    source_namespace:
+      type: string
+      description:
+        en: artifact subscription source namespace (cloud default library for DOCKER_HUB; required for other providers)
+        zh-CN: 制品订阅来源命名空间（DOCKER_HUB 云侧默认 library；其他来源必填）
+    source_repo:
+      type: string
+      description:
+        en: artifact subscription source repository name
+        zh-CN: 制品订阅来源仓库名称
+    tag_count:
+      type: integer
+      description:
+        en: number of latest tags to subscribe (used together with tag_regexp)
+        zh-CN: 订阅的最新版本数量（与 tag_regexp 同时使用）
+    tag_list:
+      type: string_array
+      description:
+        en: explicit tags to subscribe (at most 10; mutually exclusive with tag_regexp/tag_count)
+        zh-CN: 显式订阅的版本列表（最多 10 个；与 tag_regexp/tag_count 互斥）
+    override:
+      type: boolean
+      description:
+        en: whether subscribed images override existing images
+        zh-CN: 订阅镜像是否覆盖已有镜像
+    accelerate:
+      type: boolean
+      description:
+        en: whether to use the accelerated subscription link (public preview)
+        zh-CN: 是否使用加速订阅链路（公测能力）
+    platform:
+      type: string_array
+      description:
+        en: subscribed image platforms (for example linux/amd64)
+        zh-CN: 订阅镜像平台列表（例如 linux/amd64）
+    scope:
+      type: string
+      description:
+        en: artifact lifecycle cleanup scope
+        zh-CN: 制品生命周期清理范围
+      enum: [INSTANCE, NAMESPACE, REPO]
+    auto:
+      type: boolean
+      description:
+        en: whether the lifecycle rule runs automatically on a schedule
+        zh-CN: 生命周期规则是否按周期自动执行
+    schedule_time:
+      type: string
+      description:
+        en: lifecycle automatic execution schedule (required when auto is true)
+        zh-CN: 生命周期自动执行周期（auto 为 true 时必填）
+      enum: [WEEK, MONTH]
+    retention_tag_count:
+      type: integer
+      description:
+        en: number of latest tags to retain
+        zh-CN: 保留的最新版本数量
+    enable_delete_tag:
+      type: boolean
+      description:
+        en: enable lifecycle tag cleanup (mutually exclusive with enable_delete_untagged_manifest)
+        zh-CN: 开启生命周期版本清理（与 enable_delete_untagged_manifest 互斥）
+    enable_delete_untagged_manifest:
+      type: boolean
+      description:
+        en: enable untagged manifest cleanup (mutually exclusive with enable_delete_tag)
+        zh-CN: 开启无标签制品清理（与 enable_delete_tag 互斥）
+    dry_run:
+      type: boolean
+      description:
+        en: persistent lifecycle rule property; when true the rule only scans and does not clean up (not a CLI precheck)
+        zh-CN: 生命周期规则持久属性；为 true 时规则仅扫描不清理（不是 CLI 预检）
+    target_region:
+      type: string
+      description:
+        en: sync target region ID
+        zh-CN: 同步目标地域 ID
+    target_instance:
+      type: string
+      description:
+        en: sync target instance ID
+        zh-CN: 同步目标实例 ID
+    target_namespace:
+      type: string
+      description:
+        en: sync target namespace name
+        zh-CN: 同步目标命名空间名称
+    target_repo:
+      type: string
+      description:
+        en: sync target repository name
+        zh-CN: 同步目标仓库名称
+    namespace_filter:
+      type: string
+      description:
+        en: sync source namespace filter (only effective for INSTANCE scope)
+        zh-CN: 同步源命名空间过滤（仅 INSTANCE 范围有效）
+    repo_filter:
+      type: string
+      description:
+        en: sync source repository filter (effective for INSTANCE/NAMESPACE scope)
+        zh-CN: 同步源仓库过滤（INSTANCE/NAMESPACE 范围有效）
+    tag_filter:
+      type: string
+      description:
+        en: sync tag filter regular expression
+        zh-CN: 同步版本过滤正则表达式
+    sync_scope:
+      type: string
+      description:
+        en: sync rule scope
+        zh-CN: 同步规则作用范围
+      enum: [REPO, NAMESPACE, INSTANCE]
+    sync_trigger:
+      type: string
+      description:
+        en: sync trigger mode; only forwarded when explicitly given, omitted to preserve server semantics
+        zh-CN: 同步触发方式；仅显式给出时转发，省略以保留服务端语义
+      enum: [INITIATIVE, PASSIVE]
+    target_user_id:
+      type: string
+      description:
+        en: sync target account ID (required for cross-account sync)
+        zh-CN: 同步目标账号 ID（跨账号同步必填）
+    link_id:
+      type: string
+      description:
+        en: custom sync link ID
+        zh-CN: 自定义同步链路 ID
+    priority:
+      type: integer
+      description:
+        en: sync rule priority (1-5, cloud default 3)
+        zh-CN: 同步规则优先级（1-5，云侧默认 3）
+
+controls:
+  filter:
+    type: key_value
+    repeatable: true
+    description:
+      en: filter expression key=value
+      zh-CN: 过滤表达式 key=value
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum rules to return
+      zh-CN: 最多返回规则数量
+  page:
+    type: integer
+    default: 1
+    description:
+      en: results page to return
+      zh-CN: 返回结果页码
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    description:
+      en: wait timeout; defaults to the delete waiter timeout (300s)
+      zh-CN: 等待超时时间；默认取 delete waiter 的超时（300s）
+
+probes:
+  scan_detail:
+    api: GetScanRule
+    request:
+      InstanceId: $.instance
+      ScanRuleId: $.id
+    response:
+      item: $.ScanRule
+      request_id: $.RequestId
+      id: $.ScanRuleId
+      fields:
+        id: $.ScanRuleId
+        instance: $.InstanceId
+        rule_name: $.RuleName
+        scan_type: $.ScanType
+        scan_scope: $.ScanScope
+        trigger_type: $.TriggerType
+        repo_tag_filter_pattern: $.RepoTagFilterPattern
+        namespaces: $.Namespaces
+        repo_names: $.RepoNames
+        create_time: $.CreateTime
+        modified_time: $.UpdateTime
+  scan_list:
+    api: ListScanRule
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+      ScanType: $.scan_type
+    response:
+      items: $.ScanRules
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.ScanRuleId
+      fields:
+        id: $.ScanRuleId
+        instance: $.InstanceId
+        rule_name: $.RuleName
+        scan_type: $.ScanType
+        scan_scope: $.ScanScope
+        trigger_type: $.TriggerType
+        repo_tag_filter_pattern: $.RepoTagFilterPattern
+        namespaces: $.Namespaces
+        repo_names: $.RepoNames
+        create_time: $.CreateTime
+        modified_time: $.UpdateTime
+  chain_detail:
+    api: GetChain
+    request:
+      InstanceId: $.instance
+      ChainId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.ChainId
+      fields:
+        id: $.ChainId
+        instance: $.InstanceId
+        rule_name: $.Name
+        description: $.Description
+        chain_config: $.ChainConfig
+        scope_exclude: $.ScopeExclude
+        scope_id: $.ScopeId
+        scope_type: $.ScopeType
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  chain_list:
+    api: ListChain
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+      RepoNamespaceName: $.namespace
+      RepoName: $.repo
+    response:
+      items: $.Chains
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.ChainId
+      fields:
+        id: $.ChainId
+        instance: $.InstanceId
+        rule_name: $.Name
+        description: $.Description
+        scope_id: $.ScopeId
+        scope_type: $.ScopeType
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  subscription_detail:
+    api: GetArtifactSubscriptionRule
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.RuleId
+      fields:
+        id: $.RuleId
+        instance: $.InstanceId
+        source_provider: $.SourceProvider
+        source_namespace: $.SourceNamespaceName
+        source_repo: $.SourceRepoName
+        source_domain: $.SourceDomain
+        namespace: $.NamespaceName
+        repo: $.RepoName
+        tag_regexp: $.TagRegexp
+        tag_count: $.TagCount
+        tag_list: $.TagList
+        override: $.Override
+        accelerate: $.Accelerate
+        platform: $.Platform
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  subscription_list:
+    api: ListArtifactSubscriptionRule
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+    response:
+      items: $.Rules
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.RuleId
+      fields:
+        id: $.RuleId
+        instance: $.InstanceId
+        source_provider: $.SourceProvider
+        source_namespace: $.SourceNamespaceName
+        source_repo: $.SourceRepoName
+        source_domain: $.SourceDomain
+        namespace: $.NamespaceName
+        repo: $.RepoName
+        tag_regexp: $.TagRegexp
+        tag_count: $.TagCount
+        tag_list: $.TagList
+        override: $.Override
+        accelerate: $.Accelerate
+        platform: $.Platform
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  lifecycle_detail:
+    api: GetArtifactLifecycleRule
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.RuleId
+      fields:
+        id: $.RuleId
+        instance: $.InstanceId
+        scope: $.Scope
+        auto: $.Auto
+        schedule_time: $.ScheduleTime
+        namespace: $.NamespaceName
+        repo: $.RepoName
+        tag_regexp: $.TagRegexp
+        retention_tag_count: $.RetentionTagCount
+        enable_delete_tag: $.EnableDeleteTag
+        enable_delete_untagged_manifest: $.EnableDeleteUntaggedManifest
+        dry_run: $.DryRun
+        next_time: $.NextTime
+        policies: $.Policies
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  lifecycle_list:
+    api: ListArtifactLifecycleRule
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+      EnableDeleteTag: $.enable_delete_tag
+    response:
+      items: $.Rules
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.RuleId
+      fields:
+        id: $.RuleId
+        instance: $.InstanceId
+        scope: $.Scope
+        auto: $.Auto
+        schedule_time: $.ScheduleTime
+        namespace: $.NamespaceName
+        repo: $.RepoName
+        tag_regexp: $.TagRegexp
+        retention_tag_count: $.RetentionTagCount
+        enable_delete_tag: $.EnableDeleteTag
+        enable_delete_untagged_manifest: $.EnableDeleteUntaggedManifest
+        dry_run: $.DryRun
+        next_time: $.NextTime
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  sync_detail:
+    api: ListRepoSyncRule
+    request:
+      InstanceId: $.instance
+      PageNo: $context.sync_page_no
+      PageSize: $context.sync_page_size
+    response:
+      items: $.SyncRules
+      request_id: $.RequestId
+      id: $.SyncRuleId
+      fields:
+        id: $.SyncRuleId
+        rule_name: $.SyncRuleName
+        instance: $.LocalInstanceId
+        namespace: $.LocalNamespaceName
+        repo: $.LocalRepoName
+        local_instance: $.LocalInstanceId
+        local_namespace: $.LocalNamespaceName
+        local_repo: $.LocalRepoName
+        local_region: $.LocalRegionId
+        namespace_filter: $.NamespaceNameFilter
+        repo_filter: $.RepoNameFilter
+        tag_filter: $.TagFilter
+        sync_scope: $.SyncScope
+        sync_trigger: $.SyncTrigger
+        target_region: $.TargetRegionId
+        target_instance: $.TargetInstanceId
+        target_namespace: $.TargetNamespaceName
+        target_repo: $.TargetRepoName
+        link_id: $.LinkId
+        priority: $.Priority
+        sync_direction: $.SyncDirection
+        cross_user: $.CrossUser
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  sync_list:
+    api: ListRepoSyncRule
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TargetInstanceId: $.target_instance
+      TargetRegionId: $.target_region
+    response:
+      items: $.SyncRules
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.SyncRuleId
+      fields:
+        id: $.SyncRuleId
+        rule_name: $.SyncRuleName
+        instance: $.LocalInstanceId
+        namespace: $.LocalNamespaceName
+        repo: $.LocalRepoName
+        local_instance: $.LocalInstanceId
+        local_namespace: $.LocalNamespaceName
+        local_repo: $.LocalRepoName
+        local_region: $.LocalRegionId
+        namespace_filter: $.NamespaceNameFilter
+        repo_filter: $.RepoNameFilter
+        tag_filter: $.TagFilter
+        sync_scope: $.SyncScope
+        sync_trigger: $.SyncTrigger
+        target_region: $.TargetRegionId
+        target_instance: $.TargetInstanceId
+        target_namespace: $.TargetNamespaceName
+        target_repo: $.TargetRepoName
+        link_id: $.LinkId
+        priority: $.Priority
+        sync_direction: $.SyncDirection
+        cross_user: $.CrossUser
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+
+waiters:
+  scan_absent_after_delete:
+    probe: scan_detail
+    target: absent
+    interval: 2s
+    timeout: 300s
+  chain_absent_after_delete:
+    probe: chain_detail
+    target: absent
+    interval: 2s
+    timeout: 300s
+  subscription_absent_after_delete:
+    probe: subscription_detail
+    target: absent
+    interval: 2s
+    timeout: 300s
+  lifecycle_absent_after_delete:
+    probe: lifecycle_detail
+    target: absent
+    interval: 2s
+    timeout: 300s
+  sync_absent_after_delete:
+    probe: sync_detail
+    target: absent
+    interval: 2s
+    timeout: 300s
+
+bindings:
+  create_scan_rule:
+    api: CreateScanRule
+    hooks:
+      before: [validate_rule_create]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+    require_all:
+      - request: InstanceId
+      - request: RuleName
+      - request: ScanScope
+      - request: TriggerType
+      - request: RepoTagFilterPattern
+    id_from: $.ScanRuleId
+    request_id_from: $.RequestId
+  create_chain:
+    api: CreateChain
+    hooks:
+      before: [validate_rule_create]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+    require_all:
+      - request: InstanceId
+      - request: RuleName
+      - request: NamespaceName
+      - request: RepoName
+    id_from: $.ChainId
+    request_id_from: $.RequestId
+  create_subscription:
+    api: CreateArtifactSubscriptionRule
+    hooks:
+      before: [validate_rule_create]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+    require_all:
+      - request: InstanceId
+      - request: SourceProvider
+      - request: SourceRepoName
+      - request: NamespaceName
+      - request: RepoName
+      - request: Platform
+    id_from: $.RuleId
+    request_id_from: $.RequestId
+  create_lifecycle:
+    api: CreateArtifactLifecycleRule
+    hooks:
+      before: [validate_rule_create]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+    require_all:
+      - request: InstanceId
+      - request: RetentionTagCount
+    id_from: $.RuleId
+    request_id_from: $.RequestId
+  create_sync_rule:
+    api: CreateRepoSyncRule
+    hooks:
+      before: [validate_rule_create]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+    require_all:
+      - request: InstanceId
+      - request: RuleName
+      - request: TargetRegionId
+      - request: TargetInstanceId
+      - request: TagFilter
+      - request: SyncScope
+    id_from: $.SyncRuleId
+    request_id_from: $.RequestId
+  update_scan_rule:
+    api: UpdateScanRule
+    hooks:
+      before: [validate_rule_update]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+      ScanRuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: ScanRuleId
+      - request: RuleName
+      - request: ScanScope
+      - request: TriggerType
+      - request: RepoTagFilterPattern
+    request_id_from: $.RequestId
+  update_chain:
+    api: UpdateChain
+    hooks:
+      before: [validate_rule_update, preserve_chain_update_fields]
+      record_api_calls: true
+      api_calls:
+        - hook: preserve_chain_update_fields
+          api: GetChain
+          phase: preflight
+          purpose:
+            en: Read the existing chain so omitted fields are preserved during the full-replace update.
+            zh-CN: 更新前读取现有交付链，以在全量替换时保留未指定的字段。
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+      ChainId: $.id
+    require_all:
+      - request: InstanceId
+      - request: ChainId
+    request_id_from: $.RequestId
+  update_subscription:
+    api: UpdateArtifactSubscriptionRule
+    hooks:
+      before: [validate_rule_update]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+      RuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+    request_id_from: $.RequestId
+  update_lifecycle:
+    api: UpdateArtifactLifecycleRule
+    hooks:
+      before: [validate_rule_update]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleName: $.rule_name
+      NamespaceName: $.namespace
+      RepoName: $.repo
+      TagRegexp: $.tag_regexp
+      ScanType: $.scan_type
+      ScanScope: $.scan_scope
+      TriggerType: $.trigger_type
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      Description: $.description
+      ChainConfig: $.chain_config
+      ScopeExclude: $.scope_exclude
+      SourceProvider: $.source_provider
+      SourceNamespaceName: $.source_namespace
+      SourceRepoName: $.source_repo
+      TagCount: $.tag_count
+      TagList: $.tag_list
+      Override: $.override
+      Accelerate: $.accelerate
+      Platform: $.platform
+      Scope: $.scope
+      Auto: $.auto
+      ScheduleTime: $.schedule_time
+      RetentionTagCount: $.retention_tag_count
+      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteUntaggedManifest: $.enable_delete_untagged_manifest
+      DryRun: $.dry_run
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespaceName: $.target_namespace
+      TargetRepoName: $.target_repo
+      NamespaceNameFilter: $.namespace_filter
+      RepoNameFilter: $.repo_filter
+      TagFilter: $.tag_filter
+      SyncScope: $.sync_scope
+      SyncTrigger: $.sync_trigger
+      TargetUserId: $.target_user_id
+      LinkId: $.link_id
+      Priority: $.priority
+      RuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+    request_id_from: $.RequestId
+  reject_sync_update:
+    api: ListRepoSyncRule
+    hooks:
+      before: [reject_sync_update]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      SyncRuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: SyncRuleId
+    request_id_from: $.RequestId
+  delete_scan_rule:
+    api: DeleteScanRule
+    request:
+      InstanceId: $.instance
+      ScanRuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: ScanRuleId
+    request_id_from: $.RequestId
+  delete_chain:
+    api: DeleteChain
+    request:
+      InstanceId: $.instance
+      ChainId: $.id
+    require_all:
+      - request: InstanceId
+      - request: ChainId
+    request_id_from: $.RequestId
+  delete_subscription:
+    api: DeleteArtifactSubscriptionRule
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+    request_id_from: $.RequestId
+  delete_lifecycle:
+    api: DeleteArtifactLifecycleRule
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+    request_id_from: $.RequestId
+  delete_sync_rule:
+    api: DeleteRepoSyncRule
+    request:
+      InstanceId: $.instance
+      SyncRuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: SyncRuleId
+    request_id_from: $.RequestId
+  locate_sync_rule:
+    api: ListRepoSyncRule
+    hooks:
+      before: [find_sync_rule]
+      record_api_calls: true
+      api_calls:
+        - hook: find_sync_rule
+          api: ListRepoSyncRule
+          phase: preflight
+          purpose:
+            en: Page through source-instance sync rules to locate the exact SyncRuleId before reading or deleting it.
+            zh-CN: 在源实例同步规则分页中精确定位 SyncRuleId，再回读或删除。
+    request:
+      InstanceId: $.instance
+      SyncRuleId: $.id
+    context_from:
+      sync_page_no: $.PageNo
+      sync_page_size: $.PageSize
+    request_id_from: $.RequestId
+  locate_created_sync_rule:
+    api: ListRepoSyncRule
+    hooks:
+      before: [find_sync_rule]
+      record_api_calls: true
+      api_calls:
+        - hook: find_sync_rule
+          api: ListRepoSyncRule
+          phase: preflight
+          purpose:
+            en: Page through source-instance sync rules to locate the exact SyncRuleId before reading or deleting it.
+            zh-CN: 在源实例同步规则分页中精确定位 SyncRuleId，再回读或删除。
+    request:
+      InstanceId: $.instance
+      SyncRuleId: $context.id
+    context_from:
+      sync_page_no: $.PageNo
+      sync_page_size: $.PageSize
+    request_id_from: $.RequestId
+  reject_invalid_list_filter:
+    api: ListScanRule
+    hooks:
+      before: [reject_invalid_list_filter]
+    request:
+      RuleType: $.rule_type
+      ScanType: $.scan_type
+      EnableDeleteTag: $.enable_delete_tag
+      TargetInstanceId: $.target_instance
+      TargetRegionId: $.target_region
+      NamespaceName: $.namespace
+      RepoName: $.repo
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    description:
+      en: Create an instance rule of the selected --rule-type
+      zh-CN: 创建所选 --rule-type 类型的实例规则
+    examples:
+      - ecctl acr instance rule create --instance <cri-id> --rule-type scan --rule-name <name> --scan-scope INSTANCE --trigger-type MANUAL --repo-tag-filter-pattern '.*'
+      - ecctl acr instance rule create --instance <cri-id> --rule-type sync --rule-name <name> --sync-scope REPO --namespace <ns> --repo <repo> --target-region <region> --target-instance <cri-id> --target-namespace <ns> --target-repo <repo> --tag-filter '.*' --sync-trigger INITIATIVE
+    input:
+      fields:
+        - instance:
+            required: true
+        - rule_type:
+            required: true
+        - rule_name
+        - namespace
+        - repo
+        - tag_regexp
+        - scan_type
+        - scan_scope
+        - trigger_type
+        - repo_tag_filter_pattern
+        - namespaces
+        - repo_names
+        - description
+        - chain_config
+        - scope_exclude
+        - source_provider
+        - source_namespace
+        - source_repo
+        - tag_count
+        - tag_list
+        - override
+        - accelerate
+        - platform
+        - scope
+        - auto
+        - schedule_time
+        - retention_tag_count
+        - enable_delete_tag
+        - enable_delete_untagged_manifest
+        - dry_run
+        - target_region
+        - target_instance
+        - target_namespace
+        - target_repo
+        - namespace_filter
+        - repo_filter
+        - tag_filter
+        - sync_scope
+        - sync_trigger
+        - target_user_id
+        - link_id
+        - priority
+    workflow:
+      - binding: create_scan_rule
+        when: input.rule_type == scan
+      - probe: scan_detail
+        when: input.rule_type == scan
+        ids:
+          - $context.id
+        as: final
+      - binding: create_chain
+        when: input.rule_type == chain
+      - probe: chain_detail
+        when: input.rule_type == chain
+        ids:
+          - $context.id
+        as: final
+      - binding: create_subscription
+        when: input.rule_type == subscription
+      - probe: subscription_detail
+        when: input.rule_type == subscription
+        ids:
+          - $context.id
+        as: final
+      - binding: create_lifecycle
+        when: input.rule_type == lifecycle
+      - probe: lifecycle_detail
+        when: input.rule_type == lifecycle
+        ids:
+          - $context.id
+        as: final
+      - binding: create_sync_rule
+        when: input.rule_type == sync
+      - binding: locate_created_sync_rule
+        when: input.rule_type == sync
+      - probe: sync_detail
+        when: input.rule_type == sync
+        ids:
+          - $context.id
+        as: final
+    output:
+      fields:
+        actions: $result.actions
+        rule: $result.item
+        rule_type: $input.rule_type
+  update:
+    description:
+      en: Update an instance rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead)
+      zh-CN: 更新所选 --rule-type 类型的实例规则（sync 规则不支持更新，请删除后重建）
+    examples:
+      - ecctl acr instance rule update <rule-id> --instance <cri-id> --rule-type scan --rule-name <name> --scan-scope INSTANCE --trigger-type MANUAL --repo-tag-filter-pattern '.*'
+      - ecctl acr instance rule update <rule-id> --instance <cri-id> --rule-type lifecycle --retention-tag-count 5
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - rule_type:
+            required: true
+        - rule_name
+        - namespace
+        - repo
+        - tag_regexp
+        - scan_type
+        - scan_scope
+        - trigger_type
+        - repo_tag_filter_pattern
+        - namespaces
+        - repo_names
+        - description
+        - chain_config
+        - scope_exclude
+        - source_provider
+        - source_namespace
+        - source_repo
+        - tag_count
+        - tag_list
+        - override
+        - accelerate
+        - platform
+        - scope
+        - auto
+        - schedule_time
+        - retention_tag_count
+        - enable_delete_tag
+        - enable_delete_untagged_manifest
+        - dry_run
+        - target_region
+        - target_instance
+        - target_namespace
+        - target_repo
+        - namespace_filter
+        - repo_filter
+        - tag_filter
+        - sync_scope
+        - sync_trigger
+        - target_user_id
+        - link_id
+        - priority
+    workflow:
+      - binding: update_scan_rule
+        when: input.rule_type == scan
+      - probe: scan_detail
+        when: input.rule_type == scan
+        ids:
+          - $input.id
+        as: final
+      - binding: update_chain
+        when: input.rule_type == chain
+      - probe: chain_detail
+        when: input.rule_type == chain
+        ids:
+          - $input.id
+        as: final
+      - binding: update_subscription
+        when: input.rule_type == subscription
+      - probe: subscription_detail
+        when: input.rule_type == subscription
+        ids:
+          - $input.id
+        as: final
+      - binding: update_lifecycle
+        when: input.rule_type == lifecycle
+      - probe: lifecycle_detail
+        when: input.rule_type == lifecycle
+        ids:
+          - $input.id
+        as: final
+      - binding: reject_sync_update
+        when: input.rule_type == sync
+    output:
+      fields:
+        actions: $result.actions
+        rule: $result.item
+        rule_type: $input.rule_type
+  delete:
+    description:
+      en: Delete an instance rule of the selected --rule-type and wait until it is absent
+      zh-CN: 删除所选 --rule-type 类型的实例规则，并等待其不存在
+    examples:
+      - ecctl acr instance rule delete <rule-id> --instance <cri-id> --rule-type scan
+      - ecctl acr instance rule delete <rule-id> --instance <cri-id> --rule-type sync --no-wait
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - rule_type:
+            required: true
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: locate_sync_rule
+        when: input.rule_type == sync
+        unless: input.no_wait
+      - binding: delete_scan_rule
+        when: input.rule_type == scan
+      - binding: delete_chain
+        when: input.rule_type == chain
+      - binding: delete_subscription
+        when: input.rule_type == subscription
+      - binding: delete_lifecycle
+        when: input.rule_type == lifecycle
+      - binding: delete_sync_rule
+        when: input.rule_type == sync
+      - wait: scan_absent_after_delete
+        when: input.rule_type == scan
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - wait: chain_absent_after_delete
+        when: input.rule_type == chain
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - wait: subscription_absent_after_delete
+        when: input.rule_type == subscription
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - wait: lifecycle_absent_after_delete
+        when: input.rule_type == lifecycle
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - wait: sync_absent_after_delete
+        when: input.rule_type == sync
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $input.id
+          deleted: true
+    output:
+      fields:
+        actions: $result.actions
+        deleted: $result.deleted
+        rule: $result.item
+        rule_type: $input.rule_type
+  get:
+    aliases: [show, describe]
+    description:
+      en: Get an instance rule of the selected --rule-type
+      zh-CN: 获取所选 --rule-type 类型的实例规则
+    examples:
+      - ecctl acr instance rule get <rule-id> --instance <cri-id> --rule-type scan
+      - ecctl acr instance rule get <rule-id> --instance <cri-id> --rule-type sync
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - rule_type:
+            required: true
+    workflow:
+      - probe: scan_detail
+        when: input.rule_type == scan
+        ids:
+          - $input.id
+        not_found: error
+      - probe: chain_detail
+        when: input.rule_type == chain
+        ids:
+          - $input.id
+        not_found: error
+      - probe: subscription_detail
+        when: input.rule_type == subscription
+        ids:
+          - $input.id
+        not_found: error
+      - probe: lifecycle_detail
+        when: input.rule_type == lifecycle
+        ids:
+          - $input.id
+        not_found: error
+      - binding: locate_sync_rule
+        when: input.rule_type == sync
+      - probe: sync_detail
+        when: input.rule_type == sync
+        ids:
+          - $input.id
+        not_found: error
+    output:
+      fields:
+        actions: $result.actions
+        rule: $result.item
+        rule_type: $input.rule_type
+  list:
+    description:
+      en: List instance rules of the selected --rule-type
+      zh-CN: 列出所选 --rule-type 类型的实例规则
+    examples:
+      - ecctl acr instance rule list --instance <cri-id> --rule-type scan
+      - ecctl acr instance rule list --instance <cri-id> --rule-type sync --filter target-instance=<cri-id>
+    input:
+      fields:
+        - instance:
+            required: true
+        - rule_type:
+            required: true
+      controls:
+        - filter
+        - limit
+        - page
+    filters:
+      scan-type:
+        target: scan_type
+      enable-delete-tag:
+        target: enable_delete_tag
+      target-instance:
+        target: target_instance
+      target-region:
+        target: target_region
+      namespace:
+        target: namespace
+      repo:
+        target: repo
+    workflow:
+      - binding: reject_invalid_list_filter
+        when: input.rule_type != scan && has(input.scan_type) || input.rule_type != lifecycle && has(input.enable_delete_tag) || input.rule_type != sync && has(input.target_instance) || input.rule_type != sync && has(input.target_region) || input.rule_type != chain && input.rule_type != sync && has(input.namespace) || input.rule_type != chain && input.rule_type != sync && has(input.repo)
+      - probe: scan_list
+        when: input.rule_type == scan
+        many: true
+      - probe: chain_list
+        when: input.rule_type == chain
+        many: true
+      - probe: subscription_list
+        when: input.rule_type == subscription
+        many: true
+      - probe: lifecycle_list
+        when: input.rule_type == lifecycle
+        many: true
+      - probe: sync_list
+        when: input.rule_type == sync
+        many: true
+    output:
+      fields:
+        actions: $result.actions
+        rules: $result.items
+        rule_type: $input.rule_type
+        total: $result.total
+        pagination: $result.pagination

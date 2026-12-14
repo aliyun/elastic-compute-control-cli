@@ -45,13 +45,14 @@ description: "浏览 ecctl 支持的全部公开产品和资源。"
 
 管理容器镜像服务企业版资源
 
-**3 个资源**
+**4 个资源**
 
 | 资源 | 描述 |
 |---|---|
 | [instance](./resources/acr/instance.md) | 查询容器镜像服务企业版实例 |
 | [namespace](./resources/acr/namespace.md) | 管理容器镜像服务企业版命名空间 |
 | [repository](./resources/acr/repository.md) | 管理 ACR 企业版实例内的镜像仓库 |
+| [instance rule](./resources/acr/instance-rule.md) | 管理 ACR 企业版实例规则（扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型 |
 
 ## [AGENTRUN](../category/agentrun)
 
