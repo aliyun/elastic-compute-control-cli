@@ -20,12 +20,12 @@ canonical ID：`acr.chart`；`kind=regional`；API 产品 `cr`，版本 `2018-12
 
 ## 类型参数校验
 
-`--chart-type` 决定必填项与可用字段，须在发出任何 API 调用前完成客户端校验。spec 的 `require_when` 是「字段存在即触发」语义，无法表达「按 chart_type 取值」的条件必填，故用 Go before hook（`specs/acr/chart.go` 注册 `validate_chart_type_params`）做跨字段校验：
+`--chart-type` 决定必填项与可用字段，须在发出任何 API 调用前完成客户端校验。按 spec 优先原则，spec schema 能表达的校验全部声明在 `specs/acr/chart.yaml`，Go hook 只覆盖 spec 无法表达的跨类型字段校验：
 
-- `chart_type` 缺失或非法枚举 → 客户端错误（exit 1），不调用 API。
-- `repository` 类型：`--namespace` 必填；缺失 → exit 1。
-- 类型专属字段互斥：`namespace` 类型接受 `--auto-create-repo`/`--default-repo-type`，拒绝 `--repo-type`/`--summary`/`--namespace`；`repository` 类型接受 `--repo-type`/`--summary`/`--namespace`，拒绝 `--auto-create-repo`/`--default-repo-type`。传入不兼容字段 → exit 1，避免静默误用。
-- 该校验是跨字段归一，spec schema 无法表达，属 Go hook 正当用途；登记到 cli-design-rules.md 转译登记节，本设计审批即其人工 review。
+- `chart_type` 缺失或非法枚举：schema `required: true` + `enum: [namespace, repository]` 原生校验 → 客户端错误（exit 1），不调用 API。
+- `repository` 类型必填 `--namespace`：spec `require_when` 已支持 `field=value` 按值条件（`pkg/cli/resource.go` 的 `anyOperationConditionMatched`，值比较大小写不敏感；先例 `specs/acr/instance.yaml` 的 `when_any: [renewal_status=auto]`）。在 create/get/update/delete 各操作声明 `require_when: [{when_any: [chart_type=repository], require_any: [namespace]}]`；缺失 → exit 1，不调用 API。
+- 类型专属字段互斥（spec 无法表达，Go before hook `specs/acr/chart.go` 注册 `validate_chart_type_params`）：`namespace` 类型接受 `--auto-create-repo`/`--default-repo-type`，拒绝 `--repo-type`/`--summary`/`--namespace`；`repository` 类型接受 `--repo-type`/`--summary`/`--namespace`，拒绝 `--auto-create-repo`/`--default-repo-type`。spec `conflicts` 只按字段存在性触发，不能按 `chart_type` 取值禁用字段，故该值条件互斥由 hook 实现；传入不兼容字段 → exit 1，避免静默误用。
+- Go hook 仅保留值条件互斥与删除空检查两类 spec 无法表达的校验；登记到 cli-design-rules.md 转译登记节，本设计审批即其人工 review。required/enum/require_when 属 spec 原生声明，不登记转译。
 
 ## `ecctl acr chart create`
 
@@ -117,7 +117,7 @@ RAM 授权项逐 API 对照官方帮助文档「授权信息」表核实（操�
 
 离线覆盖（fake-caller 单测）：
 - 两个删除守卫 hook（逐页语义）：首页含作用域内子对象拒绝；前页均作用域外、后页出现作用域内子对象拒绝（服务端忽略过滤场景）；全作用域外且空页穷尽放行（`TotalCount>0` 仅记录观察）；首页即空放行；中途页调用失败/`IsSuccess=false`/items 缺失或不可解析拒绝；页数上限用尽未见空页拒绝；`--force` 跳过预检。
-- 类型校验 hook：chart_type 缺失/非法拒绝、repository 缺 `--namespace` 拒绝、类型不兼容字段拒绝。
+- 类型参数校验：chart_type 缺失/非法拒绝、repository 缺 `--namespace` 拒绝按 spec 原生校验（required/enum/require_when `chart_type=repository`）断言；类型不兼容字段拒绝按 Go hook 断言。
 - `pkg/aliyun/acr_chart.go`：Get/Update/Delete absence 码归一 NotFound、Create/List 业务码透传（按 live 实证码参数化）。
 
 live 用例（run-scoped 名称，run-id 前缀，小写字母/数字/`-`）。守卫的多页遍历与服务端忽略过滤分支由离线 fake-caller 覆盖；live 记录 ListChartRepository/ListChartRelease 的服务端过滤与分页实际行为（作用域参数是否收敛、PageSize 实际接受值），作为守卫客户端复核假设的实证：
@@ -141,7 +141,7 @@ repository 删除守卫查 ListChartRelease，非空场景需要一个 Chart 版
 
 - 纯新增资源 `acr.chart`，不改动 `acr.instance`/`acr.namespace`/`acr.repository` 既有命令、字段与行为；无破坏性变更。
 - 共享 product.yaml/catalog/coverage/cli-design-rules 仅追加；drift-baseline 增量插入。
-- 删除守卫、类型校验、absence 归一为本资源新增转译，均登记并经本设计人工 review。
+- 删除守卫、跨类型字段互斥校验、absence 归一为本资源新增转译，均登记并经本设计人工 review；chart_type 必填/枚举与 repository 条件必填为 spec 原生声明，不属转译。
 
 ## 暂不进入主命令面的 API
 
@@ -151,6 +151,7 @@ repository 删除守卫查 ListChartRelease，非空场景需要一个 Chart 版
 ## 修订记录
 
 - R2（2026-12-14）：设计评审打回。对照 Issue #233 当前正文「常规删除需要逐页确认集合为空，查询失败或存在子对象时停止」，原稿删除预检沿用镜像命名空间的单次 `TotalCount==0` 判定，未实现逐页确认语义；修订为逐页遍历 + 客户端作用域复核 + fail-closed（`TotalCount` 降为辅助观察），同步更新离线覆盖与 live 观察项。其余章节未变。
+- R3（2026-12-14）：评审打回仅针对参数校验设计。核实 `pkg/cli/resource.go` 的 `anyOperationConditionMatched` 已支持 `field=value` 按值条件（先例 `specs/acr/instance.yaml` `when_any: [renewal_status=auto]`），移除原稿「require_when 无法按值判断」的错误说法；repository 所需 `--namespace` 改由 spec `require_when`（`when_any: [chart_type=repository]`）声明，chart_type 必填/枚举走 schema 原生校验，Go hook 收窄为 spec 无法表达的跨类型字段互斥校验与删除空检查。R2 的逐页删除预检保持不变。
 
 ## 来源
 
@@ -169,4 +170,4 @@ repository 删除守卫查 ListChartRelease，非空场景需要一个 Chart 版
   - <https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchartrelease>
   - <https://help.aliyun.com/zh/acr/user-guide/push-and-pull-chart-using-helm-push-plugin>（数据面 fixture 前提）
 - 固定元数据：aliyun/aliyun-openapi-meta@674230d8a80b7797a10cf5cebce4a5f529796577，cr/2018-12-01（119 操作），`internal/openapimeta/manifest.json` 已核验；`make metadata-prepare` 后逐操作核对 canonical JSON（10 个 Chart API + ListChartRelease 均存在，参数必填/类型/响应字段与官方文档一致，TotalCount 为字符串数字）。
-- 既有实现先例：`docs/design/acr/namespace.md`、`docs/design/acr/repository.md`、`specs/acr/namespace.yaml`/`namespace.go`、`specs/acr/repository.yaml`、`pkg/aliyun/acr_namespace.go`/`acr_repository.go`、`specs/ecs/sg.yaml`/`eni.yaml`（when/unless == 分派）、`pkg/engine/operation.go`（条件引擎）。
+- 既有实现先例：`docs/design/acr/namespace.md`、`docs/design/acr/repository.md`、`specs/acr/namespace.yaml`/`namespace.go`、`specs/acr/repository.yaml`、`pkg/aliyun/acr_namespace.go`/`acr_repository.go`、`specs/ecs/sg.yaml`/`eni.yaml`（when/unless == 分派）、`pkg/engine/operation.go`（条件引擎）、`specs/acr/instance.yaml` + `pkg/cli/resource.go`（`require_when` `when_any` `field=value` 按值条件必填）。
