@@ -50,25 +50,6 @@ canonical ID：`acr.chart`；`kind=regional`；API 产品 `cr`，版本 `2018-12
 - 只发送显式传入字段，不做隐式 read-modify-write；未传字段是否被云端重置属云 API 行为，E2E 回读记录观察。
 - 权限：namespace `cr:UpdateNamespace`（ChartRepository）；repository `cr:UpdateRepository`（ChartRepository，ARN `…chart/{instanceid}/{namespacename}/{repositoryname}`）。
 
-## `ecctl acr chart get`
-
-调用 API（按类型择一）：
-
-- namespace：[GetChartNamespace](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getchartnamespace)。必填 `InstanceId` + `NamespaceName`（Chart Get 无 `NamespaceId` 输入，不同于镜像 GetNamespace 二选一）。输出 `name`、`namespace_id`、`status`（NORMAL/DELETING）、`auto_create_repo`、`default_repo_type`、`resource_group`、`instance`、`chart_type`。
-- repository：[GetChartRepository](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getchartrepository)。必填 `InstanceId` + `RepoNamespaceName` + `RepoName`。输出 `name`、`repo_id`、`namespace`、`status`（NORMAL/DELETING）、`repo_type`、`summary`、`resource_group`、`instance`、`chart_type`、`create_time`、`modified_time`。
-- 不存在归一 `NotFound`（exit 4）：cr/2018-12-01 不存在错误以 HTTP 200 + 业务码返回，通用 caller 归一为 CloudAPIError（exit 2），需按既有 per-product 模式新增 `pkg/aliyun/acr_chart.go` 业务码归一（参照 `acr_namespace.go`/`acr_repository.go`），原始 code/message/request_id 保留 `actions[]`。Chart 族具体 absence 业务码官方文档未列出（镜像命名空间实测 `NAMESPACE_NOT_EXIST`），live 首调实证后写入归一与 probe absent 规则；离线 fake-caller 单测按实证码参数化。
-- 权限：namespace `cr:GetNamespace`（ChartNamespace）；repository `cr:GetRepository`（ChartRepository，ARN `…chart/{InstanceId}/{NamespaceName}/{RepositoryName}`）。
-
-## `ecctl acr chart list`
-
-调用 API（按类型择一）：
-
-- namespace：[ListChartNamespace](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchartnamespace)。必填 `InstanceId`；筛选 `status=NORMAL|DELETING`（→`NamespaceStatus`）、`name=<ns>`（→`NamespaceName`）。
-- repository：[ListChartRepository](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchartrepository)。必填 `InstanceId`；筛选 `status=NORMAL|DELETING`（→`RepoStatus`）、`name=<repo>`（→`RepoName`）、`namespace=<ns>`（→`RepoNamespaceName`）。
-- 仅 page 分页（`PageNo`/`PageSize`，无 `NextToken`）→ 暴露 `--page/--limit`，不暴露 `--next-token`。`--limit` 默认 100（文档与元数据未给 PageSize 上限，live 观察实际接受值）。筛选全部走 `--filter`。`TotalCount` 为字符串数字，probe 转 int 输出 `total`；分页输出 `pagination.page`/`next_page`。
-- 服务端过滤实证待办：镜像族 ListNamespace 已被 live 实证忽略名称过滤。Chart 族是否服务端收敛尚未实证；spec 仍按契约传名称参数，E2E 名称收敛断言一律用客户端 JSONPath 过滤（`len($.charts[?(@.name == …)]) == 1`），不假设服务端过滤生效。空结果断言 `total=0`、`charts=[]`。
-- 权限：namespace `cr:ListNamespace`（ChartRepository，ARN `…chart/{Instanceid}/*`）；repository `cr:ListRepository`（全部资源 `*`）。
-
 ## `ecctl acr chart delete`
 
 调用 API（按类型择一）：namespace [DeleteChartNamespace](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deletechartnamespace)；repository [DeleteChartRepository](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deletechartrepository)。均必填 `InstanceId` + 自然键（namespace 为 `NamespaceName`；repository 为 `RepoNamespaceName`+`RepoName`）。
@@ -88,6 +69,25 @@ canonical ID：`acr.chart`；`kind=regional`；API 产品 `cr`，版本 `2018-12
 - 默认等待 absent（对应 Get 归一 NotFound / List 中消失），`--no-wait`/`--timeout` 可控。
 - 残余风险：预检（可能多次 List 调用）与删除是相互独立的 API 调用，存在竞态窗口——即使不加 `--force`，检查与删除之间其他客户端新建的子对象仍可能被服务端级联删除；delete 命令描述如实说明，删除前暂停面向该对象的写入者。
 - 权限：namespace `cr:DeleteNamespace`（ChartNamespace，ARN `…chart/{InstanceId}`）；repository `cr:DeleteRepository`（Repository，ARN `…chart/{InstanceId}/{NamespaceName}/{RepositoryName}`）。预检 ListChartRepository `cr:ListRepository`（全部资源）、ListChartRelease `cr:ListChartRelease`（ChartRepository）。
+
+## `ecctl acr chart get`
+
+调用 API（按类型择一）：
+
+- namespace：[GetChartNamespace](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getchartnamespace)。必填 `InstanceId` + `NamespaceName`（Chart Get 无 `NamespaceId` 输入，不同于镜像 GetNamespace 二选一）。输出 `name`、`namespace_id`、`status`（NORMAL/DELETING）、`auto_create_repo`、`default_repo_type`、`resource_group`、`instance`、`chart_type`。
+- repository：[GetChartRepository](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getchartrepository)。必填 `InstanceId` + `RepoNamespaceName` + `RepoName`。输出 `name`、`repo_id`、`namespace`、`status`（NORMAL/DELETING）、`repo_type`、`summary`、`resource_group`、`instance`、`chart_type`、`create_time`、`modified_time`。
+- 不存在归一 `NotFound`（exit 4）：cr/2018-12-01 不存在错误以 HTTP 200 + 业务码返回，通用 caller 归一为 CloudAPIError（exit 2），需按既有 per-product 模式新增 `pkg/aliyun/acr_chart.go` 业务码归一（参照 `acr_namespace.go`/`acr_repository.go`），原始 code/message/request_id 保留 `actions[]`。Chart 族具体 absence 业务码官方文档未列出（镜像命名空间实测 `NAMESPACE_NOT_EXIST`），live 首调实证后写入归一与 probe absent 规则；离线 fake-caller 单测按实证码参数化。
+- 权限：namespace `cr:GetNamespace`（ChartNamespace）；repository `cr:GetRepository`（ChartRepository，ARN `…chart/{InstanceId}/{NamespaceName}/{RepositoryName}`）。
+
+## `ecctl acr chart list`
+
+调用 API（按类型择一）：
+
+- namespace：[ListChartNamespace](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchartnamespace)。必填 `InstanceId`；筛选 `status=NORMAL|DELETING`（→`NamespaceStatus`）、`name=<ns>`（→`NamespaceName`）。
+- repository：[ListChartRepository](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchartrepository)。必填 `InstanceId`；筛选 `status=NORMAL|DELETING`（→`RepoStatus`）、`name=<repo>`（→`RepoName`）、`namespace=<ns>`（→`RepoNamespaceName`）。
+- 仅 page 分页（`PageNo`/`PageSize`，无 `NextToken`）→ 暴露 `--page/--limit`，不暴露 `--next-token`。`--limit` 默认 100（文档与元数据未给 PageSize 上限，live 观察实际接受值）。筛选全部走 `--filter`。`TotalCount` 为字符串数字，probe 转 int 输出 `total`；分页输出 `pagination.page`/`next_page`。
+- 服务端过滤实证待办：镜像族 ListNamespace 已被 live 实证忽略名称过滤。Chart 族是否服务端收敛尚未实证；spec 仍按契约传名称参数，E2E 名称收敛断言一律用客户端 JSONPath 过滤（`len($.charts[?(@.name == …)]) == 1`），不假设服务端过滤生效。空结果断言 `total=0`、`charts=[]`。
+- 权限：namespace `cr:ListNamespace`（ChartRepository，ARN `…chart/{Instanceid}/*`）；repository `cr:ListRepository`（全部资源 `*`）。
 
 ## 权限与计费前提
 
@@ -152,6 +152,7 @@ repository 删除守卫查 ListChartRelease，非空场景需要一个 Chart 版
 
 - R2（2026-12-14）：设计评审打回。对照 Issue #233 当前正文「常规删除需要逐页确认集合为空，查询失败或存在子对象时停止」，原稿删除预检沿用镜像命名空间的单次 `TotalCount==0` 判定，未实现逐页确认语义；修订为逐页遍历 + 客户端作用域复核 + fail-closed（`TotalCount` 降为辅助观察），同步更新离线覆盖与 live 观察项。其余章节未变。
 - R3（2026-12-14）：评审打回仅针对参数校验设计。核实 `pkg/cli/resource.go` 的 `anyOperationConditionMatched` 已支持 `field=value` 按值条件（先例 `specs/acr/instance.yaml` `when_any: [renewal_status=auto]`），移除原稿「require_when 无法按值判断」的错误说法；repository 所需 `--namespace` 改由 spec `require_when`（`when_any: [chart_type=repository]`）声明，chart_type 必填/枚举走 schema 原生校验，Go hook 收窄为 spec 无法表达的跨类型字段互斥校验与删除空检查。R2 的逐页删除预检保持不变。
+- R4（2026-12-14）：纯排版修订，设计语义不变。按 `docs/design/cli-design-rules.md` 与 `specs/lint_test.go` `TestSpecLintDesignDocOperationsOrder` 的固定章节顺序 create/update/delete/get/list，将 delete 章节移至 get/list 之前；各章节内容逐字保留，无其他改动。
 
 ## 来源
 
