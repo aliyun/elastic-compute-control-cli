@@ -22,6 +22,17 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ```
 
+## acr chart
+
+Manage Helm Chart namespaces and repositories in an ACR Enterprise Edition instance
+
+```bash
+ecctl acr chart list --chart-type namespace --instance <cri-id>
+ecctl acr chart get <name> --chart-type namespace --instance <cri-id>
+ecctl acr chart create --chart-type repository --instance <cri-id> --namespace <ns> --name <repo>
+ecctl acr chart delete <name> --chart-type namespace --instance <cri-id>
+```
+
 ## acr instance
 
 Query Container Registry enterprise edition instances

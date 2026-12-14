@@ -22,6 +22,17 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ```
 
+## acr chart
+
+管理 ACR 企业版实例内的 Helm Chart 命名空间与仓库
+
+```bash
+ecctl acr chart list --chart-type namespace --instance <cri-id>
+ecctl acr chart get <name> --chart-type namespace --instance <cri-id>
+ecctl acr chart create --chart-type repository --instance <cri-id> --namespace <ns> --name <repo>
+ecctl acr chart delete <name> --chart-type namespace --instance <cri-id>
+```
+
 ## acr instance
 
 查询容器镜像服务企业版实例

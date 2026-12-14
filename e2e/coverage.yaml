@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 69
-  operations: 327
+  resources: 70
+  operations: 332
   missing_cases: 4
   passed: 304
-  not_passed: 19
+  not_passed: 24
 exclusions:
   - resource: acr/instance
     reason: create/delete 均为付费/计费影响操作且退订不可恢复；维护者 2026-11-30 指示整个资源撤出自动化 E2E（delete 经 RefundInstance 实现后该指示未被撤销）
@@ -496,6 +496,38 @@ resources:
           time: "2026-07-28T18:10:09.278946+08:00"
           reason: live-verified
   acr:
+    chart:
+      operations:
+        create:
+          status: offline
+          case: cases/acr/chart-lifecycle.yaml
+          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
+          time: "2026-12-14T13:33:05.174216331+08:00"
+          reason: not-run
+        delete:
+          status: offline
+          case: cases/acr/chart-lifecycle.yaml
+          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
+          time: "2026-12-14T13:33:05.174216331+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/chart-lifecycle.yaml
+          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
+          time: "2026-12-14T13:33:05.174216331+08:00"
+          reason: not-run
+        list:
+          status: offline
+          case: cases/acr/chart-lifecycle.yaml
+          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
+          time: "2026-12-14T13:33:05.174216331+08:00"
+          reason: not-run
+        update:
+          status: offline
+          case: cases/acr/chart-lifecycle.yaml
+          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
+          time: "2026-12-14T13:33:05.174216331+08:00"
+          reason: not-run
     namespace:
       operations:
         create:

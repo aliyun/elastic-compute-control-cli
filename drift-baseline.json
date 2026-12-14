@@ -2032,6 +2032,142 @@
     },
     {
       "product": "acr",
+      "resource": "chart",
+      "binding": "create_chart_namespace",
+      "api": "CreateChartNamespace",
+      "parameters": [
+        "AutoCreateRepo",
+        "DefaultRepoType",
+        "InstanceId",
+        "NamespaceName"
+      ],
+      "covered": [
+        "AutoCreateRepo",
+        "DefaultRepoType",
+        "InstanceId",
+        "NamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "chart",
+      "binding": "create_chart_repository",
+      "api": "CreateChartRepository",
+      "parameters": [
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName",
+        "RepoType",
+        "Summary"
+      ],
+      "covered": [
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName",
+        "RepoType",
+        "Summary"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "chart",
+      "binding": "delete_chart_namespace",
+      "api": "DeleteChartNamespace",
+      "parameters": [
+        "InstanceId",
+        "NamespaceName"
+      ],
+      "covered": [
+        "InstanceId",
+        "NamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "chart",
+      "binding": "delete_chart_namespace_cascade",
+      "api": "DeleteChartNamespace",
+      "parameters": [
+        "InstanceId",
+        "NamespaceName"
+      ],
+      "covered": [
+        "InstanceId",
+        "NamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "chart",
+      "binding": "delete_chart_repository",
+      "api": "DeleteChartRepository",
+      "parameters": [
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName"
+      ],
+      "covered": [
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "chart",
+      "binding": "delete_chart_repository_cascade",
+      "api": "DeleteChartRepository",
+      "parameters": [
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName"
+      ],
+      "covered": [
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "chart",
+      "binding": "update_chart_namespace",
+      "api": "UpdateChartNamespace",
+      "parameters": [
+        "AutoCreateRepo",
+        "DefaultRepoType",
+        "InstanceId",
+        "NamespaceName"
+      ],
+      "covered": [
+        "AutoCreateRepo",
+        "DefaultRepoType",
+        "InstanceId",
+        "NamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "chart",
+      "binding": "update_chart_repository",
+      "api": "UpdateChartRepository",
+      "parameters": [
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName",
+        "RepoType",
+        "Summary"
+      ],
+      "covered": [
+        "InstanceId",
+        "RepoName",
+        "RepoNamespaceName",
+        "RepoType",
+        "Summary"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "instance",
       "binding": "create_to_running",
       "api": "CreateInstance",
