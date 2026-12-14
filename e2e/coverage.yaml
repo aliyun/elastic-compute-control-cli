@@ -555,27 +555,27 @@ resources:
         create:
           status: offline
           case: cases/acr/instance-lifecycle.yaml
-          fingerprint: sha256:9148f954c8fe85b1495732b94db81e4825827fa5663d145fc38cce6b0942cca5
-          time: "2026-12-14T19:26:10.369510692+08:00"
-          reason: not-run
+          fingerprint: sha256:81de423041ac389d938c523efc077207fc74e20f34db83700df66af89a0a964a
+          time: "2026-12-14T20:18:15.228609906+08:00"
+          reason: case-changed
         delete:
           status: offline
           case: cases/acr/instance-lifecycle.yaml
-          fingerprint: sha256:9148f954c8fe85b1495732b94db81e4825827fa5663d145fc38cce6b0942cca5
-          time: "2026-12-14T19:26:10.369510692+08:00"
-          reason: not-run
+          fingerprint: sha256:81de423041ac389d938c523efc077207fc74e20f34db83700df66af89a0a964a
+          time: "2026-12-14T20:18:15.228609906+08:00"
+          reason: case-changed
         get:
           status: offline
           case: cases/acr/instance-lifecycle.yaml
-          fingerprint: sha256:9148f954c8fe85b1495732b94db81e4825827fa5663d145fc38cce6b0942cca5
-          time: "2026-12-14T19:26:10.369510692+08:00"
-          reason: not-run
+          fingerprint: sha256:81de423041ac389d938c523efc077207fc74e20f34db83700df66af89a0a964a
+          time: "2026-12-14T20:18:15.228609906+08:00"
+          reason: case-changed
         list:
           status: offline
           case: cases/acr/instance-lifecycle.yaml
-          fingerprint: sha256:9148f954c8fe85b1495732b94db81e4825827fa5663d145fc38cce6b0942cca5
-          time: "2026-12-14T19:26:10.369510692+08:00"
-          reason: not-run
+          fingerprint: sha256:81de423041ac389d938c523efc077207fc74e20f34db83700df66af89a0a964a
+          time: "2026-12-14T20:18:15.228609906+08:00"
+          reason: case-changed
     namespace:
       operations:
         create:

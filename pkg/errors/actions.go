@@ -78,7 +78,7 @@ func ParseCloudError(raw string) (code string, message string, requestID string)
 		value = strings.TrimSpace(value)
 		switch strings.ToLower(strings.TrimSpace(key)) {
 		case "errorcode", "error code", "code":
-			code = value
+			code = strings.TrimRight(value, ".")
 		case "error message", "message":
 			message = value
 		case "requestid", "request id":

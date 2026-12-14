@@ -1105,6 +1105,8 @@ func TestOSSUtilCallerClassifiesBucketErrors(t *testing.T) {
 		{name: "missing", stderr: "Error Code: NoSuchBucket\nError Message: The specified bucket does not exist.\nRequest ID: req-missing", wantCode: "NotFound", wantExit: 4},
 		{name: "not empty", stderr: "Error Code: BucketNotEmpty\nError Message: The bucket has objects.\nRequest ID: req-dependency", wantCode: "DependencyViolation", wantExit: 2},
 		{name: "access denied", stderr: "Error Code: AccessDenied\nError Message: Access denied.\nRequest ID: req-denied", wantCode: "CloudAPIError", wantExit: 2},
+		{name: "missing ossutil 2.4.1 trailing period", stderr: "Error Code: NoSuchBucket.\nError Message: The specified bucket does not exist.\nRequest Id: req-missing-241", wantCode: "NotFound", wantExit: 4},
+		{name: "not empty ossutil 2.4.1 trailing period", stderr: "Error Code: BucketNotEmpty.\nError Message: The bucket has objects.\nRequest Id: req-dependency-241", wantCode: "DependencyViolation", wantExit: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1131,20 +1133,31 @@ func TestOSSUtilCallerClassifiesBucketErrors(t *testing.T) {
 }
 
 func TestOSSUtilListObjectsPreservesProviderBucketAbsence(t *testing.T) {
-	runner := &fakeOSSUtilRunner{results: []ossUtilRunnerResult{
-		{stdout: []byte("2.3.0")},
-		{stdout: []byte("ListObjects help")},
-		{stderr: []byte("Error Code: NoSuchBucket\nError Message: The specified bucket does not exist.\nRequest ID: req-absent"), err: errors.New("exit status 1")},
-	}}
-	caller := newTestOSSUtilCaller(t, runner, "cn-hangzhou")
-	_, err := caller.Call(context.Background(), "ListObjects", map[string]any{"Bucket": "absent-bucket", "MaxKeys": 1})
-	var appErr *ecerrors.AppError
-	if !errors.As(err, &appErr) || appErr.ExitCode() != 4 {
-		t.Fatalf("ListObjects absence error = %v", err)
+	stderrVariants := []struct {
+		name   string
+		stderr string
+	}{
+		{name: "legacy format", stderr: "Error Code: NoSuchBucket\nError Message: The specified bucket does not exist.\nRequest ID: req-absent"},
+		{name: "ossutil 2.4.1 trailing period", stderr: "Error Code: NoSuchBucket.\nError Message: The specified bucket does not exist.\nRequest Id: req-absent-241"},
 	}
-	actions := appErr.Actions()
-	if len(actions) != 1 || actions[0].ActionName != "ListObjects" || actions[0].Code != "NoSuchBucket" || actions[0].ProviderVerified {
-		t.Fatalf("ossutil diagnostic action must remain unverified: %+v", actions)
+	for _, variant := range stderrVariants {
+		t.Run(variant.name, func(t *testing.T) {
+			runner := &fakeOSSUtilRunner{results: []ossUtilRunnerResult{
+				{stdout: []byte("2.3.0")},
+				{stdout: []byte("ListObjects help")},
+				{stderr: []byte(variant.stderr), err: errors.New("exit status 1")},
+			}}
+			caller := newTestOSSUtilCaller(t, runner, "cn-hangzhou")
+			_, err := caller.Call(context.Background(), "ListObjects", map[string]any{"Bucket": "absent-bucket", "MaxKeys": 1})
+			var appErr *ecerrors.AppError
+			if !errors.As(err, &appErr) || appErr.ExitCode() != 4 {
+				t.Fatalf("ListObjects absence error = %v", err)
+			}
+			actions := appErr.Actions()
+			if len(actions) != 1 || actions[0].ActionName != "ListObjects" || actions[0].Code != "NoSuchBucket" || actions[0].ProviderVerified {
+				t.Fatalf("ossutil diagnostic action must remain unverified: %+v", actions)
+			}
+		})
 	}
 }
 

@@ -24,7 +24,7 @@ steps:
       name: {eq: "{{.resource_prefix}}-inst"}
       status: {eq: RUNNING}
       spec: {eq: Enterprise_Basic}
-      order_id: {type: string, min_len: 1}
+      order_id: {type: number}
     assert:
       - 'len($.actions[?(@.action_name == "CreateInstance")]) == 1'
     capture:
@@ -55,7 +55,7 @@ steps:
     expect:
       $.deleted: {eq: true}
       $.id: {eq: "{{.instance_id}}"}
-      $.order_id: {type: string, min_len: 1}
+      $.order_id: {type: number}
       $.delete_option_results: {type: array, len: 1}
       $.delete_option_results[0].option: {eq: default-oss-bucket}
       $.delete_option_results[0].status: {eq: cleaned}
