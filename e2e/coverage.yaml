@@ -7,8 +7,8 @@ summary:
   resources: 71
   operations: 336
   missing_cases: 0
-  passed: 313
-  not_passed: 23
+  passed: 317
+  not_passed: 19
 resources:
   ack:
     ack:
@@ -553,29 +553,29 @@ resources:
     instance:
       operations:
         create:
-          status: offline
+          status: live-pass
           case: cases/acr/instance-lifecycle.yaml
           fingerprint: sha256:81de423041ac389d938c523efc077207fc74e20f34db83700df66af89a0a964a
-          time: "2026-12-14T20:18:15.228609906+08:00"
-          reason: case-changed
+          time: "2026-12-14T20:46:44+08:00"
+          reason: live-verified
         delete:
-          status: offline
+          status: live-pass
           case: cases/acr/instance-lifecycle.yaml
           fingerprint: sha256:81de423041ac389d938c523efc077207fc74e20f34db83700df66af89a0a964a
-          time: "2026-12-14T20:18:15.228609906+08:00"
-          reason: case-changed
+          time: "2026-12-14T20:46:44+08:00"
+          reason: live-verified
         get:
-          status: offline
+          status: live-pass
           case: cases/acr/instance-lifecycle.yaml
           fingerprint: sha256:81de423041ac389d938c523efc077207fc74e20f34db83700df66af89a0a964a
-          time: "2026-12-14T20:18:15.228609906+08:00"
-          reason: case-changed
+          time: "2026-12-14T20:46:44+08:00"
+          reason: live-verified
         list:
-          status: offline
+          status: live-pass
           case: cases/acr/instance-lifecycle.yaml
           fingerprint: sha256:81de423041ac389d938c523efc077207fc74e20f34db83700df66af89a0a964a
-          time: "2026-12-14T20:18:15.228609906+08:00"
-          reason: case-changed
+          time: "2026-12-14T20:46:44+08:00"
+          reason: live-verified
     namespace:
       operations:
         create:
