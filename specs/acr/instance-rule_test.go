@@ -340,6 +340,54 @@ func TestSyncTriggerOmission(t *testing.T) {
 	})
 }
 
+// TestLifecycleListEnableDeleteTagOmission asserts the lifecycle list probe only
+// sends EnableDeleteTag when the filter is explicitly true. The cloud rejects a
+// serialized false with InvalidEnable, so false and unset must both be omitted
+// (Issue #244 live E2E observation).
+func TestLifecycleListEnableDeleteTagOmission(t *testing.T) {
+	resource, err := spec.LoadResourceWithParent("..", "acr", "rule", "instance")
+	if err != nil {
+		t.Fatalf("load spec: %v", err)
+	}
+	probe, ok := resource.Probes["lifecycle_list"]
+	if !ok {
+		t.Fatal("lifecycle_list probe missing")
+	}
+	resolve := func(input map[string]any) map[string]any {
+		t.Helper()
+		request, _, err := engine.ResolveResourceBindingRequest(resource, spec.Binding{Request: probe.Request}, engine.ExecutionContext{Input: input})
+		if err != nil {
+			t.Fatalf("resolve: %v", err)
+		}
+		return request
+	}
+	baseInput := map[string]any{"instance": "cri-1", "rule_type": "lifecycle", "page": 1, "limit": 100}
+	t.Run("unset enable_delete_tag is not sent", func(t *testing.T) {
+		if _, present := resolve(baseInput)["EnableDeleteTag"]; present {
+			t.Fatal("EnableDeleteTag must be absent when the filter is unset")
+		}
+	})
+	t.Run("false enable_delete_tag is not sent", func(t *testing.T) {
+		input := map[string]any{"enable_delete_tag": false}
+		for key, value := range baseInput {
+			input[key] = value
+		}
+		if _, present := resolve(input)["EnableDeleteTag"]; present {
+			t.Fatal("EnableDeleteTag must be absent when the filter is false")
+		}
+	})
+	t.Run("true enable_delete_tag is forwarded", func(t *testing.T) {
+		input := map[string]any{"enable_delete_tag": true}
+		for key, value := range baseInput {
+			input[key] = value
+		}
+		request := resolve(input)
+		if request["EnableDeleteTag"] != "true" {
+			t.Fatalf("EnableDeleteTag = %v, want true", request["EnableDeleteTag"])
+		}
+	})
+}
+
 type syncRulePageCaller struct {
 	pages map[int][]any
 	calls int

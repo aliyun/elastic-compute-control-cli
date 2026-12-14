@@ -454,7 +454,7 @@ probes:
       InstanceId: $.instance
       PageNo: $.page
       PageSize: $.limit
-      EnableDeleteTag: $.enable_delete_tag
+      EnableDeleteTag: $map_value($.enable_delete_tag, "true=true", "false=")
     response:
       items: $.Rules
       total: $.TotalCount

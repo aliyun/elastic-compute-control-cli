@@ -21,9 +21,9 @@ func acrInstanceRuleAbsenceCode(apiName, code string) bool {
 	case strings.HasSuffix(apiName, "Chain"):
 		return code == "CHAIN_NOT_EXIST"
 	case strings.Contains(apiName, "ArtifactSubscriptionRule"):
-		return code == "RULE_NOT_EXIST"
+		return code == "ARTIFACT_SUBSCRIPTION_RULE_NOT_EXIST"
 	case strings.Contains(apiName, "ArtifactLifecycleRule"):
-		return code == "RULE_NOT_EXIST"
+		return code == "ARTIFACT_LIFECYCLE_RULE_NOT_EXIST"
 	}
 	return false
 }

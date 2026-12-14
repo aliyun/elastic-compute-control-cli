@@ -14,11 +14,11 @@
 #     namespace; never mutated). No images are pushed and no sync traffic is
 #     generated: the main sync rule uses explicit INITIATIVE (manual trigger).
 #
-# Live-observation items (recorded, not preset assertions): scan update whitelist
-# outcome (the un-whitelisted test identity default is exit 2 cloud passthrough,
-# per the approved design's acceptance), SBOM support, chain ChainConfig
-# reserialization fidelity, subscription pull behavior, and the server-side
-# SyncTrigger value when --sync-trigger is omitted.
+# Live-observation items (recorded, not preset assertions): SBOM support, chain
+# ChainConfig reserialization fidelity, subscription pull behavior, and the
+# server-side SyncTrigger value when --sync-trigger is omitted. The scan update
+# whitelist outcome is asserted as success (the test identity is whitelisted; the
+# approved design also permits the un-whitelisted exit 2 cloud passthrough).
 resource: acr/rule
 execution: dag
 needs: [acr_namespace_info, acr_rule_repo_source, acr_rule_repo_target]
@@ -43,7 +43,7 @@ steps:
       rule_name: { eq: "{{.resource_prefix}}-scan" }
       scan_scope: { eq: INSTANCE }
       trigger_type: { eq: MANUAL }
-      rule_type: { eq: scan }
+      $.rule_type: { eq: scan }
     capture:
       scan_id: id
     teardown: >
@@ -60,7 +60,7 @@ steps:
       id: { eq: "{{.scan_id}}" }
       rule_name: { eq: "{{.resource_prefix}}-scan" }
       scan_scope: { eq: INSTANCE }
-      rule_type: { eq: scan }
+      $.rule_type: { eq: scan }
 
   - name: scan list first page
     depends_on: [scan create]
@@ -84,9 +84,9 @@ steps:
     assert:
       - 'len($.rules[?(@.id == "{{.scan_id}}")]) == 1'
 
-  # Live observation: the un-whitelisted test identity default is exit 2 cloud
-  # passthrough (approved design acceptance). A whitelisted identity succeeds;
-  # the live stage records the actual outcome via the diagnostic rerun.
+  # The test identity is whitelisted for UpdateScanRule (live-confirmed exit 0),
+  # so the update succeeds and reads back the new name/pattern. The approved
+  # design also permits the un-whitelisted exit 2 cloud passthrough outcome.
   - name: scan update
     depends_on: [scan get]
     run: >
@@ -96,10 +96,12 @@ steps:
       --scan-scope INSTANCE
       --trigger-type MANUAL
       --repo-tag-filter-pattern '^{{.resource_prefix}}-updated-.*'
-    exit: 2
+    at: $.rule
     expect:
-      $.error.kind: { eq: service }
-      $.actions[0].action_name: { eq: UpdateScanRule }
+      id: { eq: "{{.scan_id}}" }
+      rule_name: { eq: "{{.resource_prefix}}-scan-renamed" }
+      repo_tag_filter_pattern: { eq: "^{{.resource_prefix}}-updated-.*" }
+      $.rule_type: { eq: scan }
 
   - name: scan namespace create
     run: >
@@ -117,7 +119,7 @@ steps:
       id: { type: string, prefix: "crscnr-" }
       scan_scope: { eq: NAMESPACE }
       trigger_type: { eq: AUTO }
-      rule_type: { eq: scan }
+      $.rule_type: { eq: scan }
     capture:
       scan_ns_id: id
     teardown: >
@@ -137,11 +139,6 @@ steps:
     expect:
       $.error.kind: { eq: client }
       $.error.code: { eq: ScanScopeNamespaceRequired }
-    capture:
-      scan_bad_id: id
-    teardown: >
-      ecctl acr instance rule delete {{.scan_bad_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}} --rule-type scan
 
   - name: scan delete
     depends_on: [scan get, scan list first page, scan list member]
@@ -197,7 +194,7 @@ steps:
     expect:
       id: { type: string, prefix: "chi-" }
       rule_name: { eq: "{{.resource_prefix}}-chain" }
-      rule_type: { eq: chain }
+      $.rule_type: { eq: chain }
     capture:
       chain_id: id
     teardown: >
@@ -213,7 +210,7 @@ steps:
     expect:
       id: { eq: "{{.chain_id}}" }
       rule_name: { eq: "{{.resource_prefix}}-chain" }
-      rule_type: { eq: chain }
+      $.rule_type: { eq: chain }
     assert:
       - 'len($.rule.scope_exclude[?(@ == "{{.resource_prefix}}-rule-tgt")]) == 1'
 
@@ -279,7 +276,7 @@ steps:
       source_repo: { eq: nginx }
       namespace: { eq: "{{.stack.acr_namespace}}" }
       repo: { eq: "{{.resource_prefix}}-rule-tgt" }
-      rule_type: { eq: subscription }
+      $.rule_type: { eq: subscription }
     capture:
       subscription_id: id
     teardown: >
@@ -297,7 +294,7 @@ steps:
       source_provider: { eq: DOCKER_HUB }
       source_repo: { eq: nginx }
       repo: { eq: "{{.resource_prefix}}-rule-tgt" }
-      rule_type: { eq: subscription }
+      $.rule_type: { eq: subscription }
 
   - name: subscription list
     depends_on: [subscription create]
@@ -316,7 +313,7 @@ steps:
     at: $.rule
     expect:
       id: { eq: "{{.subscription_id}}" }
-      rule_type: { eq: subscription }
+      $.rule_type: { eq: subscription }
     assert:
       - 'len($.rule.tag_list[?(@ == "stable")]) == 1'
 
@@ -336,11 +333,6 @@ steps:
     expect:
       $.error.kind: { eq: client }
       $.error.code: { eq: SubscriptionTagMatchConflict }
-    capture:
-      subscription_bad_id: id
-    teardown: >
-      ecctl acr instance rule delete {{.subscription_bad_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}} --rule-type subscription
 
   - name: subscription delete
     depends_on: [subscription get, subscription list, subscription update]
@@ -360,7 +352,10 @@ steps:
     expect:
       $.error.kind: { eq: not_found }
 
-  # ---- lifecycle (DryRun, no real cleanup) ----
+  # ---- lifecycle (tag retention + untagged DryRun, no real cleanup) ----
+  # Tag-retention rules ignore DryRun (live readback false); DryRun persistence is
+  # verified on the untagged rule below. auto=false and the short rule lifetime
+  # keep cleanup from running.
   - name: lifecycle create
     run: >
       ecctl acr instance rule create
@@ -369,7 +364,6 @@ steps:
       --scope REPO
       --namespace {{.stack.acr_namespace}}
       --repo {{.resource_prefix}}-rule-src
-      --dry-run=true
       --auto=false
       --enable-delete-tag=true
       --retention-tag-count 1
@@ -377,9 +371,8 @@ steps:
     expect:
       id: { type: string, prefix: "cralr-" }
       scope: { eq: REPO }
-      dry_run: { eq: true }
       retention_tag_count: { eq: 1 }
-      rule_type: { eq: lifecycle }
+      $.rule_type: { eq: lifecycle }
     capture:
       lifecycle_id: id
     teardown: >
@@ -394,15 +387,15 @@ steps:
     at: $.rule
     expect:
       id: { eq: "{{.lifecycle_id}}" }
-      dry_run: { eq: true }
       retention_tag_count: { eq: 1 }
-      rule_type: { eq: lifecycle }
+      $.rule_type: { eq: lifecycle }
 
   - name: lifecycle list
     depends_on: [lifecycle create]
     run: >
       ecctl acr instance rule list
       --instance {{.prerequisites.acr.instance.instance_id}} --rule-type lifecycle
+      --filter enable-delete-tag=true
     assert:
       - 'len($.rules[?(@.id == "{{.lifecycle_id}}")]) == 1'
 
@@ -416,7 +409,7 @@ steps:
     expect:
       id: { eq: "{{.lifecycle_id}}" }
       retention_tag_count: { eq: 5 }
-      rule_type: { eq: lifecycle }
+      $.rule_type: { eq: lifecycle }
 
   - name: lifecycle delete conflict is rejected
     run: >
@@ -433,11 +426,6 @@ steps:
     expect:
       $.error.kind: { eq: client }
       $.error.code: { eq: LifecycleDeleteConflict }
-    capture:
-      lifecycle_bad_id: id
-    teardown: >
-      ecctl acr instance rule delete {{.lifecycle_bad_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}} --rule-type lifecycle
 
   - name: lifecycle delete
     depends_on: [lifecycle get, lifecycle list, lifecycle update]
@@ -452,6 +440,62 @@ steps:
     depends_on: [lifecycle delete]
     run: >
       ecctl acr instance rule get {{.lifecycle_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --rule-type lifecycle
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # DryRun persists only on untagged-cleanup rules; untagged rules are limited to
+  # one per repo and never appear in list, so this branch asserts create/get/delete
+  # persistence only (no retention/list assertions).
+  - name: lifecycle untagged create
+    run: >
+      ecctl acr instance rule create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --rule-type lifecycle
+      --scope REPO
+      --namespace {{.stack.acr_namespace}}
+      --repo {{.resource_prefix}}-rule-src
+      --dry-run=true
+      --auto=false
+      --enable-delete-untagged-manifest=true
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "cralr-" }
+      scope: { eq: REPO }
+      dry_run: { eq: true }
+      enable_delete_untagged_manifest: { eq: true }
+      $.rule_type: { eq: lifecycle }
+    capture:
+      lifecycle_untagged_id: id
+    teardown: >
+      ecctl acr instance rule delete {{.lifecycle_untagged_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --rule-type lifecycle
+
+  - name: lifecycle untagged get
+    depends_on: [lifecycle untagged create]
+    run: >
+      ecctl acr instance rule get {{.lifecycle_untagged_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --rule-type lifecycle
+    at: $.rule
+    expect:
+      id: { eq: "{{.lifecycle_untagged_id}}" }
+      dry_run: { eq: true }
+      $.rule_type: { eq: lifecycle }
+
+  - name: lifecycle untagged delete
+    depends_on: [lifecycle untagged get]
+    run: >
+      ecctl acr instance rule delete {{.lifecycle_untagged_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --rule-type lifecycle
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: lifecycle }
+
+  - name: lifecycle untagged absent after delete
+    depends_on: [lifecycle untagged delete]
+    run: >
+      ecctl acr instance rule get {{.lifecycle_untagged_id}}
       --instance {{.prerequisites.acr.instance.instance_id}} --rule-type lifecycle
     exit: 4
     expect:
@@ -480,7 +524,7 @@ steps:
       sync_scope: { eq: REPO }
       sync_trigger: { eq: INITIATIVE }
       target_instance: { eq: "{{.prerequisites.acr.sync_target.instance_id}}" }
-      rule_type: { eq: sync }
+      $.rule_type: { eq: sync }
     capture:
       sync_id: id
     teardown: >
@@ -498,7 +542,7 @@ steps:
       id: { eq: "{{.sync_id}}" }
       sync_scope: { eq: REPO }
       target_instance: { eq: "{{.prerequisites.acr.sync_target.instance_id}}" }
-      rule_type: { eq: sync }
+      $.rule_type: { eq: sync }
 
   - name: sync list
     depends_on: [sync create]
@@ -560,7 +604,7 @@ steps:
     expect:
       id: { type: string, prefix: "crsr-" }
       sync_scope: { eq: REPO }
-      rule_type: { eq: sync }
+      $.rule_type: { eq: sync }
     capture:
       sync_omit_id: id
     teardown: >
@@ -599,11 +643,6 @@ steps:
     expect:
       $.error.kind: { eq: client }
       $.error.code: { eq: RuleTypeFieldMismatch }
-    capture:
-      scan_x_id: id
-    teardown: >
-      ecctl acr instance rule delete {{.scan_x_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}} --rule-type scan
 
   - name: get missing rule type is rejected
     run: >
