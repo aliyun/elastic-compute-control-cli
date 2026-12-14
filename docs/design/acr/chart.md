@@ -20,12 +20,15 @@ canonical ID：`acr.chart`；`kind=regional`；API 产品 `cr`，版本 `2018-12
 
 ## 类型参数校验
 
-`--chart-type` 决定必填项与可用字段，须在发出任何 API 调用前完成客户端校验。按 spec 优先原则，spec schema 能表达的校验全部声明在 `specs/acr/chart.yaml`，Go hook 只覆盖 spec 无法表达的跨类型字段校验：
+`--chart-type` 决定必填项与可用字段，须在发出任何 API 调用前完成客户端校验。按 spec 优先原则，spec schema 能表达的校验全部声明在 `specs/acr/chart.yaml`，资源专属 Go 校验只覆盖 spec 无法表达的跨类型字段校验：
 
 - `chart_type` 缺失或非法枚举：schema `required: true` + `enum: [namespace, repository]` 原生校验 → 客户端错误（exit 1），不调用 API。
 - `repository` 类型必填 `--namespace`：spec `require_when` 已支持 `field=value` 按值条件（`pkg/cli/resource.go` 的 `anyOperationConditionMatched`，值比较大小写不敏感；先例 `specs/acr/instance.yaml` 的 `when_any: [renewal_status=auto]`）。在 create/get/update/delete 各操作声明 `require_when: [{when_any: [chart_type=repository], require_any: [namespace]}]`；缺失 → exit 1，不调用 API。
-- 类型专属字段互斥（spec 无法表达，Go before hook `specs/acr/chart.go` 注册 `validate_chart_type_params`）：`namespace` 类型接受 `--auto-create-repo`/`--default-repo-type`，拒绝 `--repo-type`/`--summary`/`--namespace`；`repository` 类型接受 `--repo-type`/`--summary`/`--namespace`，拒绝 `--auto-create-repo`/`--default-repo-type`。spec `conflicts` 只按字段存在性触发，不能按 `chart_type` 取值禁用字段，故该值条件互斥由 hook 实现；传入不兼容字段 → exit 1，避免静默误用。
-- Go hook 仅保留值条件互斥与删除空检查两类 spec 无法表达的校验；登记到 cli-design-rules.md 转译登记节，本设计审批即其人工 review。required/enum/require_when 属 spec 原生声明，不登记转译。
+- 类型专属字段互斥（spec 无法表达）：`namespace` 类型接受 `--auto-create-repo`/`--default-repo-type`，拒绝 `--repo-type`/`--summary`/`--namespace`；`repository` 类型接受 `--repo-type`/`--summary`/`--namespace`，拒绝 `--auto-create-repo`/`--default-repo-type`。spec `conflicts` 只按字段存在性触发，不能按 `chart_type` 取值禁用字段，故该值条件互斥由资源专属 Go 校验实现，逻辑单点落在 `specs/acr/chart.go`（`validate_chart_type_params`），分两层执行，传入不兼容字段 → `ChartTypeIncompatibleField` exit 1，避免静默误用：
+  - CLI 层前置校验（覆盖全部 action，含 probe-only 的 get/list）：沿用 `pkg/cli/sandbox_template.go` `sandboxTemplateTransport` 在 `runResourceAction` 入口对全 action 做模式互斥前置校验的先例，在 `pkg/cli/resource.go` `runResourceAction` 中地域解析、输入解析与凭证准备之前对 `acr.chart` 执行同一校验。CLI 侧按显式传入 flag（`cmd.Flags().Changed`，映射为 API 字段名）加 `ChartType` 构造仅用于校验的请求 map，经 `spechooks.BeforeOperationHook("acr", "chart", "validate_chart_type_params")` 注册表取同一逻辑 dry-run（纯客户端校验，不传 OperationCaller，不发出任何 API 调用）。前置校验仅在 `--chart-type` 显式传入且为合法枚举时执行互斥检查；缺失/非法仍由 spec 原生 required/enum 校验拒绝（同样先于 API 调用），错误语义不变。
+  - binding before hook（create/update/delete）：保留 workflow binding 步骤执行同一 hook，剥离请求中的 `ChartType` 判别字段并复核互斥，确保发往云端的请求不含判别字段与不兼容字段。
+  - 机制依据：框架 before hook 只在 binding 步骤执行（`pkg/engine/operation.go` `applyBeforeBindingHooks`）；get/list 为 probe-only workflow，无 binding，hook 不会执行，且 probe 请求只映射各自用字段，不含未用的 `--namespace`。只读诊断实证：无 CLI 前置时 `get/list --chart-type namespace --namespace x` 未拒绝、直发 GetChartNamespace/ListChartNamespace。不为框架新增 operation 级 hook 扩展（框架变更超出本单资源批准范围）。
+- 资源专属 Go 校验仅保留值条件互斥（CLI 前置 + binding hook）与删除空检查两类 spec 无法表达的校验；登记到 cli-design-rules.md 转译登记节，本设计审批即其人工 review。required/enum/require_when 属 spec 原生声明，不登记转译。
 
 ## `ecctl acr chart create`
 
@@ -117,11 +120,11 @@ RAM 授权项逐 API 对照官方帮助文档「授权信息」表核实（操�
 
 离线覆盖（fake-caller 单测）：
 - 两个删除守卫 hook（逐页语义）：首页含作用域内子对象拒绝；前页均作用域外、后页出现作用域内子对象拒绝（服务端忽略过滤场景）；全作用域外且空页穷尽放行（`TotalCount>0` 仅记录观察）；首页即空放行；中途页调用失败/`IsSuccess=false`/items 缺失或不可解析拒绝；页数上限用尽未见空页拒绝；`--force` 跳过预检。
-- 类型参数校验：chart_type 缺失/非法拒绝、repository 缺 `--namespace` 拒绝按 spec 原生校验（required/enum/require_when `chart_type=repository`）断言；类型不兼容字段拒绝按 Go hook 断言。
+- 类型参数校验：chart_type 缺失/非法拒绝、repository 缺 `--namespace` 拒绝按 spec 原生校验（required/enum/require_when `chart_type=repository`）断言；类型不兼容字段拒绝对全部 action（含 probe-only get/list）按 CLI 前置校验断言 exit 1 且零 API 调用（fake-caller 无请求记录），create/update/delete 另按 binding hook 断言剥离 `ChartType` 后请求不含判别字段与不兼容字段。
 - `pkg/aliyun/acr_chart.go`：Get/Update/Delete absence 码归一 NotFound、Create/List 业务码透传（按 live 实证码参数化）。
 
 live 用例（run-scoped 名称，run-id 前缀，小写字母/数字/`-`）。守卫的多页遍历与服务端忽略过滤分支由离线 fake-caller 覆盖；live 记录 ListChartRepository/ListChartRelease 的服务端过滤与分页实际行为（作用域参数是否收敛、PageSize 实际接受值），作为守卫客户端复核假设的实证：
-1. namespace 生命周期：`create --chart-type namespace --instance … --name … --auto-create-repo=false --default-repo-type=PRIVATE` → 断言 `actions[].action_name=CreateChartNamespace`、回读 `status=NORMAL`、字段一致；`get` → `namespace_id` 前缀 `crcn-`；`list --filter name=…` 客户端 JSONPath 唯一命中、`list --limit 1` 分页断言、空结果断言；`update --auto-create-repo=true --default-repo-type=PUBLIC` → get 回读两字段生效；空删除 `delete`（不带 --force）→ deleted、get NotFound exit 4。
+1. namespace 生命周期：`create --chart-type namespace --instance … --name … --auto-create-repo=false --default-repo-type=PRIVATE` → 断言 `actions[].action_name=CreateChartNamespace`、回读 `status=NORMAL`、字段一致；`get` → `namespace_id` 前缀 `crcn-`；`list --filter name=…` 客户端 JSONPath 唯一命中、`list --limit 1` 分页断言、空结果断言；`update --auto-create-repo=true --default-repo-type=PUBLIC` → get 回读两字段生效；互斥前置负例 `get --chart-type namespace --instance … --name … --namespace x` 与 `list --chart-type namespace --instance … --namespace x` → exit 1（ChartTypeIncompatibleField）且 `actions[]` 无任何 API 调用；空删除 `delete`（不带 --force）→ deleted、get NotFound exit 4。
 2. repository 生命周期：`create --chart-type repository --instance … --namespace … --name … --repo-type PRIVATE --summary …` → 断言 CreateChartRepository、`repo_id` 前缀 `crcr-`；`get`/`list`（分页/空结果）；`update --repo-type PUBLIC --summary …` → get 回读；空删除 → deleted、get NotFound。
 3. namespace 非空删除保护：另建 run-scoped namespace → 用本资源 `create --chart-type repository` 建子仓库 fixture → namespace `delete`（不带 --force）→ 断言 DependencyViolation exit 2 且 namespace 仍 NORMAL → `delete --force` → deleted，raw `ecctl call cr GetChartRepository` 确认子仓库级联消失。
 4. repository 非空删除保护：需要 Chart 版本 fixture。Chart 版本仅能经数据面 helm push 创建（管理面无 CreateChartRelease），见下方专项说明。
@@ -141,7 +144,7 @@ repository 删除守卫查 ListChartRelease，非空场景需要一个 Chart 版
 
 - 纯新增资源 `acr.chart`，不改动 `acr.instance`/`acr.namespace`/`acr.repository` 既有命令、字段与行为；无破坏性变更。
 - 共享 product.yaml/catalog/coverage/cli-design-rules 仅追加；drift-baseline 增量插入。
-- 删除守卫、跨类型字段互斥校验、absence 归一为本资源新增转译，均登记并经本设计人工 review；chart_type 必填/枚举与 repository 条件必填为 spec 原生声明，不属转译。
+- 删除守卫、跨类型字段互斥校验（CLI 前置 + binding hook）、absence 归一为本资源新增转译，均登记并经本设计人工 review；chart_type 必填/枚举与 repository 条件必填为 spec 原生声明，不属转译。
 
 ## 暂不进入主命令面的 API
 
@@ -153,6 +156,7 @@ repository 删除守卫查 ListChartRelease，非空场景需要一个 Chart 版
 - R2（2026-12-14）：设计评审打回。对照 Issue #233 当前正文「常规删除需要逐页确认集合为空，查询失败或存在子对象时停止」，原稿删除预检沿用镜像命名空间的单次 `TotalCount==0` 判定，未实现逐页确认语义；修订为逐页遍历 + 客户端作用域复核 + fail-closed（`TotalCount` 降为辅助观察），同步更新离线覆盖与 live 观察项。其余章节未变。
 - R3（2026-12-14）：评审打回仅针对参数校验设计。核实 `pkg/cli/resource.go` 的 `anyOperationConditionMatched` 已支持 `field=value` 按值条件（先例 `specs/acr/instance.yaml` `when_any: [renewal_status=auto]`），移除原稿「require_when 无法按值判断」的错误说法；repository 所需 `--namespace` 改由 spec `require_when`（`when_any: [chart_type=repository]`）声明，chart_type 必填/枚举走 schema 原生校验，Go hook 收窄为 spec 无法表达的跨类型字段互斥校验与删除空检查。R2 的逐页删除预检保持不变。
 - R4（2026-12-14）：纯排版修订，设计语义不变。按 `docs/design/cli-design-rules.md` 与 `specs/lint_test.go` `TestSpecLintDesignDocOperationsOrder` 的固定章节顺序 create/update/delete/get/list，将 delete 章节移至 get/list 之前；各章节内容逐字保留，无其他改动。
+- R5（2026-12-14）：implement_candidate 只读诊断发现原稿互斥机制对 get/list 不可行：框架 before hook 只在 binding 步骤执行，get/list 为 probe-only workflow 无 binding，`get/list --chart-type namespace --namespace x` 未拒绝、直发 API，违反「各操作在发出 API 调用前按类型校验参数」验收。修订为双层机制：沿用 `sandboxTemplateTransport` 先例在 `runResourceAction` 入口（凭证/API 解析前）对全部 action 做 CLI 前置互斥校验，逻辑经 `spechooks.BeforeOperationHook` 注册表单点复用 `specs/acr/chart.go`；binding hook 保留（剥离 ChartType + 复核）。拒绝为框架新增 operation 级 hook 的备选（框架变更超出单资源批准范围）。同步更新离线覆盖（全 action 零 API 调用断言）与 live 用例 1（get/list 互斥负例）。其余章节未变。
 
 ## 来源
 
@@ -171,4 +175,4 @@ repository 删除守卫查 ListChartRelease，非空场景需要一个 Chart 版
   - <https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchartrelease>
   - <https://help.aliyun.com/zh/acr/user-guide/push-and-pull-chart-using-helm-push-plugin>（数据面 fixture 前提）
 - 固定元数据：aliyun/aliyun-openapi-meta@674230d8a80b7797a10cf5cebce4a5f529796577，cr/2018-12-01（119 操作），`internal/openapimeta/manifest.json` 已核验；`make metadata-prepare` 后逐操作核对 canonical JSON（10 个 Chart API + ListChartRelease 均存在，参数必填/类型/响应字段与官方文档一致，TotalCount 为字符串数字）。
-- 既有实现先例：`docs/design/acr/namespace.md`、`docs/design/acr/repository.md`、`specs/acr/namespace.yaml`/`namespace.go`、`specs/acr/repository.yaml`、`pkg/aliyun/acr_namespace.go`/`acr_repository.go`、`specs/ecs/sg.yaml`/`eni.yaml`（when/unless == 分派）、`pkg/engine/operation.go`（条件引擎）、`specs/acr/instance.yaml` + `pkg/cli/resource.go`（`require_when` `when_any` `field=value` 按值条件必填）。
+- 既有实现先例：`docs/design/acr/namespace.md`、`docs/design/acr/repository.md`、`specs/acr/namespace.yaml`/`namespace.go`、`specs/acr/repository.yaml`、`pkg/aliyun/acr_namespace.go`/`acr_repository.go`、`specs/ecs/sg.yaml`/`eni.yaml`（when/unless == 分派）、`pkg/engine/operation.go`（条件引擎与 `applyBeforeBindingHooks` 仅 binding 步骤执行）、`specs/acr/instance.yaml` + `pkg/cli/resource.go`（`require_when` `when_any` `field=value` 按值条件必填）、`pkg/cli/sandbox_template.go`（`sandboxTemplateTransport` 在 `runResourceAction` 入口对全 action 做模式互斥前置校验）。
