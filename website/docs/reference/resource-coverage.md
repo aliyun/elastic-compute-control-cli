@@ -66,6 +66,7 @@ ecctl schema --list acr
 | Resource | Actions |
 |---|---|
 | `instance` | `list`, `get`, `create`, `delete` |
+| `instance rule` | `create`, `update`, `delete`, `get`, `list` |
 | `namespace` | `list`, `get`, `create`, `update`, `delete` |
 | `repository` | `list`, `get`, `create`, `update`, `delete` |
 
