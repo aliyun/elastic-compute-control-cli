@@ -68,6 +68,32 @@ steps:
     assert:
       - 'len($.charts[?(@.name == "{{.ns_name}}")]) == 1'
 
+  - name: get namespace rejects repository field
+    depends_on: [create namespace]
+    run: >
+      ecctl acr chart get {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.resource_prefix}}-cns
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ChartTypeIncompatibleField }
+      $.error.field: { eq: "--namespace" }
+      $.actions: { exists: false }
+
+  - name: list namespace rejects repository field
+    depends_on: [create namespace]
+    run: >
+      ecctl acr chart list --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.resource_prefix}}-cns
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ChartTypeIncompatibleField }
+      $.error.field: { eq: "--namespace" }
+      $.actions: { exists: false }
+
   - name: list namespace first page
     depends_on: [create namespace]
     run: >

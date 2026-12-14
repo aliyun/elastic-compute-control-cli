@@ -501,33 +501,33 @@ resources:
         create:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
-          time: "2026-12-14T13:33:05.174216331+08:00"
-          reason: not-run
+          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
+          time: "2026-12-14T14:48:02.947769627+08:00"
+          reason: case-changed
         delete:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
-          time: "2026-12-14T13:33:05.174216331+08:00"
-          reason: not-run
+          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
+          time: "2026-12-14T14:48:02.947769627+08:00"
+          reason: case-changed
         get:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
-          time: "2026-12-14T13:33:05.174216331+08:00"
-          reason: not-run
+          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
+          time: "2026-12-14T14:48:02.947769627+08:00"
+          reason: case-changed
         list:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
-          time: "2026-12-14T13:33:05.174216331+08:00"
-          reason: not-run
+          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
+          time: "2026-12-14T14:48:02.947769627+08:00"
+          reason: case-changed
         update:
           status: offline
           case: cases/acr/chart-lifecycle.yaml
-          fingerprint: sha256:2251f00e1d572c91026899435f1f1629e1f4991a0f419d7e682dbc87f592aded
-          time: "2026-12-14T13:33:05.174216331+08:00"
-          reason: not-run
+          fingerprint: sha256:c40aae5a16d923d3a0c580937474a0d20ccb67cd74e02bae009a2f3adb85b98d
+          time: "2026-12-14T14:48:02.947769627+08:00"
+          reason: case-changed
     namespace:
       operations:
         create:
