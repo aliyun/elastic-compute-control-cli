@@ -60,6 +60,9 @@ func (c *OpenAPICaller) resourceResponseError(req *openAPIRequest, response map[
 	if c.isACRRepository() {
 		return c.acrRepositoryResponseError(req, response)
 	}
+	if c.isACRChart() {
+		return c.acrChartResponseError(req, response)
+	}
 	if !c.isFCSandboxTeam() {
 		return openAPIBusinessError(response)
 	}
