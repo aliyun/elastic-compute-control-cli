@@ -256,7 +256,7 @@ func TestOSSUtilMetadataDefinesCallSurface(t *testing.T) {
 	if !ok {
 		t.Fatal("OSS product metadata is missing")
 	}
-	wantOperations := []string{"DeleteBucket", "DeleteObject", "GetBucketAcl", "GetBucketInfo", "GetObject", "ListBuckets", "ListObjects", "PutBucket", "PutObject"}
+	wantOperations := []string{"DeleteBucket", "DeleteObject", "GetBucketAcl", "GetBucketInfo", "GetObject", "ListBuckets", "ListMultipartUploads", "ListObjectVersions", "ListObjects", "PutBucket", "PutObject"}
 	if !reflect.DeepEqual(product.APINames, wantOperations) {
 		t.Fatalf("OSS operations = %#v, want %#v", product.APINames, wantOperations)
 	}
@@ -280,6 +280,29 @@ func TestOSSUtilMetadataDefinesCallSurface(t *testing.T) {
 	}
 	if fetchOwner := listDetail.FindParameter("FetchOwner"); fetchOwner == nil || fetchOwner.Type != "Boolean" || fetchOwner.Required {
 		t.Fatalf("FetchOwner parameter = %#v", fetchOwner)
+	}
+	versionsDetail, ok := OpenAPIOperationDetailFor("en", product, "ListObjectVersions")
+	if !ok {
+		t.Fatal("ListObjectVersions detail is missing")
+	}
+	if bucket := versionsDetail.FindParameter("Bucket"); bucket == nil || !bucket.Required || bucket.Position != "Path" {
+		t.Fatalf("ListObjectVersions Bucket parameter = %#v", bucket)
+	}
+	if maxKeys := versionsDetail.FindParameter("MaxKeys"); maxKeys == nil || maxKeys.Type != "Integer" || maxKeys.Required {
+		t.Fatalf("ListObjectVersions MaxKeys parameter = %#v", maxKeys)
+	}
+	if marker := versionsDetail.FindParameter("VersionIdMarker"); marker == nil || marker.Type != "String" {
+		t.Fatalf("ListObjectVersions VersionIdMarker parameter = %#v", marker)
+	}
+	uploadsDetail, ok := OpenAPIOperationDetailFor("en", product, "ListMultipartUploads")
+	if !ok {
+		t.Fatal("ListMultipartUploads detail is missing")
+	}
+	if maxUploads := uploadsDetail.FindParameter("MaxUploads"); maxUploads == nil || maxUploads.Type != "Integer" || maxUploads.Required {
+		t.Fatalf("ListMultipartUploads MaxUploads parameter = %#v", maxUploads)
+	}
+	if marker := uploadsDetail.FindParameter("UploadIdMarker"); marker == nil || marker.Type != "String" {
+		t.Fatalf("ListMultipartUploads UploadIdMarker parameter = %#v", marker)
 	}
 	deleteDetail, ok := OpenAPIOperationDetailFor("en", product, "DeleteObject")
 	if !ok {
@@ -847,6 +870,22 @@ func TestOSSUtilCallerMapsEveryOperation(t *testing.T) {
 			"--auto-plugin-install", "false", "ossutil", "api", "list-objects-v2", "--bucket", "bucket",
 			"--continuation-token", "token", "--delimiter", "/", "--encoding-type", "url", "--fetch-owner",
 			"--max-keys", "10", "--prefix", "pre", "--start-after", "start",
+		}},
+		{operation: "ListObjectVersions", request: map[string]any{
+			"Bucket": "bucket", "Delimiter": "/", "EncodingType": "url", "KeyMarker": "mark",
+			"MaxKeys": 1, "Prefix": "pre", "VersionIdMarker": "version-mark",
+		}, want: []string{
+			"--auto-plugin-install", "false", "ossutil", "api", "list-object-versions", "--bucket", "bucket",
+			"--delimiter", "/", "--encoding-type", "url", "--key-marker", "mark", "--max-keys", "1",
+			"--prefix", "pre", "--version-id-marker", "version-mark",
+		}},
+		{operation: "ListMultipartUploads", request: map[string]any{
+			"Bucket": "bucket", "Delimiter": "/", "EncodingType": "url", "KeyMarker": "mark",
+			"MaxUploads": 1, "Prefix": "pre", "UploadIdMarker": "upload-mark",
+		}, want: []string{
+			"--auto-plugin-install", "false", "ossutil", "api", "list-multipart-uploads", "--bucket", "bucket",
+			"--delimiter", "/", "--encoding-type", "url", "--key-marker", "mark", "--max-uploads", "1",
+			"--prefix", "pre", "--upload-id-marker", "upload-mark",
 		}},
 		{operation: "DeleteObject", request: map[string]any{
 			"Bucket": "bucket", "Key": "dir/object.txt", "VersionId": "version-1", "BypassGovernanceRetention": true,

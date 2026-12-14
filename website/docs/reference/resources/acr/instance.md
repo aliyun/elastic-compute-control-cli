@@ -49,7 +49,7 @@ Create (subscribe to) an enterprise edition instance. Paid operation: creates a 
 ecctl acr instance delete <id> [flags]
 ```
 
-Delete (refund and release) an enterprise edition instance. Billing-impacting and irreversible: only the actually paid amount is refunded, used vouchers are not refunded, and a refunded instance cannot be recovered. Refund is available only to direct-sales customers; product support is not guaranteed, and product-support restrictions require the maintainer to request enablement via a ticket.
+Delete (refund and release) an enterprise edition instance. Billing-impacting and irreversible: only the actually paid amount is refunded, used vouchers are not refunded, and a refunded instance cannot be recovered. Refund is available only to direct-sales customers; product support is not guaranteed, and product-support restrictions require the maintainer to request enablement via a ticket. OSS storage is retained by default; --delete-option default-oss-bucket additionally cleans up the instance's default OSS bucket after release. Cleanup conflicts with --no-wait and runs only after the instance is released: it deletes the default bucket <instance-id>-registry only when the bucket belongs to the pinned account and the configured region and is empty (no objects, versions, delete markers, or pending multipart uploads; OSS DeleteBucket re-validates emptiness server-side). Custom, unverified, or non-empty buckets are retained with a reason for manual cleanup. Refund and cleanup are reported separately in delete_option_results; a cleanup failure preserves the refund order_id and exits 2. Cleanup requires oss:GetBucketInfo, oss:ListObjects, oss:ListObjectVersions, oss:ListMultipartUploads, and oss:DeleteBucket in addition to bss:RefundBatchRemainRefund and cr:ListInstance.
 
 - Kind: `mutation` · Risk: high
 - Synchronous: waits for `absent` (waiter `deleted_after_delete`, timeout `300s`); use `--no-wait` to skip.
@@ -63,6 +63,7 @@ Delete (refund and release) an enterprise edition instance. Billing-impacting an
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `--region` | string | ✓ | Alibaba Cloud region |
+| `--delete-option` | string |  | residual resource cleanup option; repeatable. default-oss-bucket deletes the instance's default OSS bucket only after the instance is released, ownership is confirmed, and the bucket is empty |
 | `--site` | string |  | purchase site; selects ProductType and the BSS endpoint (default: `cn`) |
 
 ## get

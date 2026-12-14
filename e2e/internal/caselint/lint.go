@@ -780,6 +780,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/namespace" ||
 		resource == "acr/chart" ||
 		resource == "acr/custom-domain" ||
+		resource == "acr/instance" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||

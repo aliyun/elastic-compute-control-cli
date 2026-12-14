@@ -1,6 +1,7 @@
 package spec_resource
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -438,6 +439,9 @@ func TestACRInstanceDeleteMapsBSSRequestAndWaitsAbsent(t *testing.T) {
 	if _, ok := out["deletion_requested"]; ok {
 		t.Fatalf("waited delete must not report deletion_requested: %#v", out)
 	}
+	if _, ok := out["delete_option_results"]; ok {
+		t.Fatalf("delete without --delete-option must not report cleanup results: %#v", out)
+	}
 }
 
 func TestACRInstanceDeleteNoWaitReportsDeletionRequested(t *testing.T) {
@@ -618,5 +622,222 @@ func TestACRInstanceDeleteDefaultWaitUsesDeleteWaiterTimeout(t *testing.T) {
 	probes := countSpecCalls(fake, "ListInstance")
 	if probes < 1 || probes > 61 {
 		t.Fatalf("ListInstance probes = %d, want [1,61] for the scaled 300s delete waiter", probes)
+	}
+}
+
+func fakeACRBucketInfoResponse(accountID, location string) map[string]any {
+	return map[string]any{
+		"Bucket": map[string]any{
+			"Owner":    map[string]any{"ID": accountID},
+			"Location": location,
+		},
+	}
+}
+
+func acrDeleteOptionResponses() []map[string]any {
+	return []map[string]any{
+		fakeACRRefundResponse("refund-order-1"),
+		{"RequestId": "req-list", "TotalCount": 0, "Instances": []any{}},
+		fakeACRBucketInfoResponse("1234567890", "oss-cn-beijing"),
+		{},
+		{},
+		{},
+		{},
+	}
+}
+
+func TestACRInstanceDeleteOptionUnknownValueRejectedBeforeCloud(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--delete-option", "custom-bucket", "--region", "cn-beijing")
+	if code != 1 {
+		t.Fatalf("unknown delete-option exit %d, want 1; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "InvalidParameter" {
+		t.Fatalf("error.code = %q, want InvalidParameter; stdout=%s", got, stdout)
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("unknown delete-option must not call cloud APIs: %#v", fake.calls)
+	}
+}
+
+func TestACRInstanceDeleteOptionConflictsNoWait(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--delete-option", "default-oss-bucket", "--no-wait", "--region", "cn-beijing")
+	if code != 1 {
+		t.Fatalf("conflicting delete exit %d, want 1; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "ConflictingParameters" {
+		t.Fatalf("error.code = %q, want ConflictingParameters; stdout=%s", got, stdout)
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("conflicting delete must not call cloud APIs: %#v", fake.calls)
+	}
+}
+
+func TestACRInstanceDeleteOptionCleanedReportsSeparately(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: acrDeleteOptionResponses(), pinnedAccountID: "1234567890"}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "delete", "cri-123", "--delete-option", "default-oss-bucket", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("delete-option exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	wantOperations := []string{"RefundInstance", "ListInstance", "GetBucketInfo", "ListObjects", "ListObjectVersions", "ListMultipartUploads", "DeleteBucket"}
+	if len(fake.calls) != len(wantOperations) {
+		t.Fatalf("calls = %#v, want %#v", fake.calls, wantOperations)
+	}
+	for index, operation := range wantOperations {
+		if fake.calls[index].operation != operation {
+			t.Fatalf("calls = %#v, want %#v", fake.calls, wantOperations)
+		}
+	}
+	ossRoutes := 0
+	for _, route := range fake.routes {
+		if route.apiProduct == "oss" {
+			ossRoutes++
+		}
+	}
+	if ossRoutes != 5 {
+		t.Fatalf("oss routes = %d, want 5; routes=%#v", ossRoutes, fake.routes)
+	}
+	out := decodeObject(t, stdout)
+	if out["id"] != "cri-123" || out["order_id"] != "refund-order-1" || out["deleted"] != true {
+		t.Fatalf("refund output = %#v; stdout=%s", out, stdout)
+	}
+	results, _ := out["delete_option_results"].([]any)
+	if len(results) != 1 {
+		t.Fatalf("delete_option_results = %#v; stdout=%s", out["delete_option_results"], stdout)
+	}
+	result, _ := results[0].(map[string]any)
+	if result["option"] != "default-oss-bucket" || result["status"] != "cleaned" || result["bucket"] != "cri-123-registry" {
+		t.Fatalf("result = %#v; stdout=%s", result, stdout)
+	}
+	if _, ok := result["reason"]; ok {
+		t.Fatalf("cleaned result must omit reason: %#v", result)
+	}
+}
+
+func TestACRInstanceDeleteOptionRetainedNonEmptyExit0(t *testing.T) {
+	t.Parallel()
+	responses := acrDeleteOptionResponses()
+	responses[3] = map[string]any{"Contents": map[string]any{"Key": "object"}, "KeyCount": "1"}
+	fake := &fakeSpecCaller{responses: responses, pinnedAccountID: "1234567890"}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--delete-option", "default-oss-bucket", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("retained cleanup exit %d, want 0; stdout=%s", code, stdout)
+	}
+	if countSpecCalls(fake, "DeleteBucket") != 0 {
+		t.Fatalf("non-empty bucket must not be deleted: %#v", fake.calls)
+	}
+	out := decodeObject(t, stdout)
+	if out["order_id"] != "refund-order-1" || out["deleted"] != true {
+		t.Fatalf("refund output = %#v; stdout=%s", out, stdout)
+	}
+	results, _ := out["delete_option_results"].([]any)
+	result, _ := results[0].(map[string]any)
+	if result["status"] != "retained" || result["reason"] != "bucket still contains objects" || result["bucket"] != "cri-123-registry" {
+		t.Fatalf("result = %#v; stdout=%s", result, stdout)
+	}
+}
+
+func TestACRInstanceDeleteOptionRetainedUnpinnedAccount(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: acrDeleteOptionResponses()}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--delete-option", "default-oss-bucket", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("retained cleanup exit %d, want 0; stdout=%s", code, stdout)
+	}
+	if countSpecCalls(fake, "DeleteBucket") != 0 || countSpecCalls(fake, "ListObjects") != 0 {
+		t.Fatalf("unverified ownership must stop after GetBucketInfo: %#v", fake.calls)
+	}
+	out := decodeObject(t, stdout)
+	results, _ := out["delete_option_results"].([]any)
+	result, _ := results[0].(map[string]any)
+	if result["status"] != "retained" || result["reason"] != "bucket ownership cannot be verified from the pinned account and bucket info" {
+		t.Fatalf("result = %#v; stdout=%s", result, stdout)
+	}
+}
+
+func TestACRInstanceDeleteOptionNoSuchBucketCleaned(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		responses: []map[string]any{
+			fakeACRRefundResponse("refund-order-1"),
+			{"RequestId": "req-list", "TotalCount": 0, "Instances": []any{}},
+		},
+		errors: []error{
+			nil,
+			nil,
+			ecerrors.NotFound("NotFound", "cri-123-registry not found",
+				ecerrors.WithRawCause("NoSuchBucket", "The specified bucket does not exist."), ecerrors.WithRequestID("req-missing")),
+		},
+		pinnedAccountID: "1234567890",
+	}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--delete-option", "default-oss-bucket", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("NoSuchBucket cleanup exit %d, want 0; stdout=%s", code, stdout)
+	}
+	if len(fake.calls) != 3 {
+		t.Fatalf("NoSuchBucket must stop cleanup after GetBucketInfo: %#v", fake.calls)
+	}
+	out := decodeObject(t, stdout)
+	results, _ := out["delete_option_results"].([]any)
+	result, _ := results[0].(map[string]any)
+	if result["status"] != "cleaned" {
+		t.Fatalf("result = %#v; stdout=%s", result, stdout)
+	}
+}
+
+func TestACRInstanceDeleteOptionFailedKeepsRefundExit2(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		responses: acrDeleteOptionResponses(),
+		errors: []error{
+			nil, nil, nil, nil, nil, nil,
+			ecerrors.Service("CloudAPIError", "access denied", false,
+				ecerrors.WithRawCause("AccessDenied", "You have no right to access this object."), ecerrors.WithRequestID("req-denied")),
+		},
+		pinnedAccountID: "1234567890",
+	}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "delete", "cri-123", "--delete-option", "default-oss-bucket", "--region", "cn-beijing")
+	if code != 2 {
+		t.Fatalf("failed cleanup exit %d, want 2; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "DeleteOptionCleanupFailed" {
+		t.Fatalf("error.code = %q, want DeleteOptionCleanupFailed; stdout=%s", got, stdout)
+	}
+	out := decodeObject(t, stdout)
+	errObj, _ := out["error"].(map[string]any)
+	detail, _ := errObj["detail"].(string)
+	for _, want := range []string{"id=cri-123", "order_id=refund-order-1", "bucket=cri-123-registry", "AccessDenied"} {
+		if !strings.Contains(detail, want) {
+			t.Fatalf("error detail %q missing %q; stdout=%s", detail, want, stdout)
+		}
+	}
+	actions, _ := out["actions"].([]any)
+	foundDeleteBucket := false
+	for _, raw := range actions {
+		action, _ := raw.(map[string]any)
+		if action["action_name"] == "DeleteBucket" && action["code"] == "AccessDenied" && action["request_id"] == "req-denied" {
+			foundDeleteBucket = true
+		}
+	}
+	if !foundDeleteBucket {
+		t.Fatalf("actions missing failed DeleteBucket: %#v; stdout=%s", actions, stdout)
 	}
 }

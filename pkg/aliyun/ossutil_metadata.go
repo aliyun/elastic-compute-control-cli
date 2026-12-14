@@ -95,6 +95,38 @@ var ossUtilOperations = map[string]ossUtilOperationMetadata{
 			ossUtilParameter("StartAfter", "start-after", "The object name after which the listing starts.", "Query", "String", false),
 		},
 	},
+	"ListObjectVersions": {
+		command: "list-object-versions",
+		summary: map[string]string{
+			"en": "List object versions and delete markers in an OSS bucket.",
+			"zh": "列举 OSS Bucket 中的对象历史版本与删除标记。",
+		},
+		parameters: []ossUtilParameterMetadata{
+			ossUtilParameter("Bucket", "bucket", "The name of the bucket.", "Path", "String", true),
+			ossUtilParameter("Delimiter", "delimiter", "The character used to group object names.", "Query", "String", false),
+			ossUtilParameter("EncodingType", "encoding-type", "The encoding type of object names in the response.", "Query", "String", false),
+			ossUtilParameter("KeyMarker", "key-marker", "The object name after which the version listing starts.", "Query", "String", false),
+			ossUtilParameter("MaxKeys", "max-keys", "The maximum number of versions to return.", "Query", "Integer", false),
+			ossUtilParameter("Prefix", "prefix", "The prefix that object names must contain.", "Query", "String", false),
+			ossUtilParameter("VersionIdMarker", "version-id-marker", "The version ID after which the listing starts, used together with KeyMarker.", "Query", "String", false),
+		},
+	},
+	"ListMultipartUploads": {
+		command: "list-multipart-uploads",
+		summary: map[string]string{
+			"en": "List pending multipart uploads in an OSS bucket.",
+			"zh": "列举 OSS Bucket 中未完成的分片上传。",
+		},
+		parameters: []ossUtilParameterMetadata{
+			ossUtilParameter("Bucket", "bucket", "The name of the bucket.", "Path", "String", true),
+			ossUtilParameter("Delimiter", "delimiter", "The character used to group object names.", "Query", "String", false),
+			ossUtilParameter("EncodingType", "encoding-type", "The encoding type of object names in the response.", "Query", "String", false),
+			ossUtilParameter("KeyMarker", "key-marker", "The object name after which the listing starts, used together with UploadIdMarker.", "Query", "String", false),
+			ossUtilParameter("MaxUploads", "max-uploads", "The maximum number of multipart uploads to return.", "Query", "Integer", false),
+			ossUtilParameter("Prefix", "prefix", "The prefix that object names must contain.", "Query", "String", false),
+			ossUtilParameter("UploadIdMarker", "upload-id-marker", "The upload ID after which the listing starts, used together with KeyMarker.", "Query", "String", false),
+		},
+	},
 	"GetObject": {
 		command:  "cp",
 		transfer: ossUtilDownload,

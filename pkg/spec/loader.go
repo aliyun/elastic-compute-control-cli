@@ -690,6 +690,7 @@ type WorkflowStep struct {
 	WaitUnless string   `yaml:"wait_unless"`
 	Wait       string   `yaml:"wait"`
 	Probe      string   `yaml:"probe"`
+	Hook       string   `yaml:"hook"`
 	Many       bool     `yaml:"many"`
 	IDs        []string `yaml:"ids"`
 	As         string   `yaml:"as"`
@@ -1296,6 +1297,11 @@ func Validate(spec ResourceSpec) error {
 			if step.Probe != "" {
 				if _, ok := spec.Probes[step.Probe]; !ok {
 					return fmt.Errorf("operation %q workflow step %d references unknown probe %q", name, i, step.Probe)
+				}
+			}
+			if step.Hook != "" {
+				if step.Binding != "" || step.Wait != "" || step.Probe != "" || step.Emit != nil {
+					return fmt.Errorf("operation %q workflow step %d hook cannot combine with binding/wait/probe/emit", name, i)
 				}
 			}
 		}

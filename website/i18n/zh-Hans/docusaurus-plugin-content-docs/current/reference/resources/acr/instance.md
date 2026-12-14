@@ -49,7 +49,7 @@ ecctl acr instance create [flags]
 ecctl acr instance delete <id> [flags]
 ```
 
-删除（退订释放）企业版实例。计费影响且不可恢复：仅退还实付金额，已使用代金券不退还，退订后的实例无法恢复。仅支持直销客户调用；产品支持不保证，若返回产品支持限制须由维护者提交工单申请开通。
+删除（退订释放）企业版实例。计费影响且不可恢复：仅退还实付金额，已使用代金券不退还，退订后的实例无法恢复。仅支持直销客户调用；产品支持不保证，若返回产品支持限制须由维护者提交工单申请开通。OSS 存储默认保留；--delete-option default-oss-bucket 在实例释放后额外清理该实例的默认 OSS Bucket。清理与 --no-wait 互斥，且仅在实例已释放后执行：仅当默认桶 <实例ID>-registry 归属当前 pin 账号、位于配置地域且为空（无对象、历史版本、删除标记、未完成分片上传；OSS DeleteBucket 服务端再次校验空桶）时才删除。自定义桶、归属无法核验的桶与非空桶保留并给出原因，需人工处理。退订与清理在 delete_option_results 中分开报告；清理失败时保留退款订单号 order_id 并以退出码 2 结束。清理除 bss:RefundBatchRemainRefund 与 cr:ListInstance 外，另需 oss:GetBucketInfo、oss:ListObjects、oss:ListObjectVersions、oss:ListMultipartUploads、oss:DeleteBucket 权限。
 
 - 类型：`mutation` · 风险：high
 - 同步：等待 `absent`（waiter `deleted_after_delete`，超时 `300s`）；用 `--no-wait` 跳过等待。
@@ -63,6 +63,7 @@ ecctl acr instance delete <id> [flags]
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `--region` | string | ✓ | Alibaba Cloud region |
+| `--delete-option` | string |  | 残留资源清理选项，可重复。default-oss-bucket 在实例已释放、默认桶归属已确认且桶为空时才删除该实例的默认 OSS Bucket |
 | `--site` | string |  | 购买站点；决定 ProductType 与 BSS 接入点（默认：`cn`） |
 
 ## get

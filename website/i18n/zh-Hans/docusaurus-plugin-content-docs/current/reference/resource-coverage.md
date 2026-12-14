@@ -69,8 +69,9 @@ ecctl schema --list acr
 | `namespace` | `list`, `get`, `create`, `update`, `delete` |
 | `repository` | `list`, `get`, `create`, `update`, `delete` |
 
-实例 `create` 为付费订阅企业版实例，`delete` 为退订释放；计费与退订细节见
-[实例参考](./resources/acr/instance.md)。
+实例 `create` 为付费订阅企业版实例，`delete` 为退订释放；
+`delete --delete-option default-oss-bucket` 可在释放后可选清理该实例的空默认
+OSS Bucket。计费、退订与清理细节见[实例参考](./resources/acr/instance.md)。
 
 ## AgentRun
 

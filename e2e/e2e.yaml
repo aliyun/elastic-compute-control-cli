@@ -18,12 +18,13 @@ regions:
 # AgentRun lifecycle cases create temporary CodeInterpreter templates with the
 # platform-provided image and PUBLIC networking; no local prerequisites apply.
 
-# The acr.instance resource is excluded from automated E2E (see the exclusions
-# list in coverage.yaml); it has no automated lifecycle case. Sibling ACR cases
-# (namespace/repository) still read a shared enterprise edition instance: declare
-# the acr.instance prerequisite bundle (mode=lookup, instance_id) under the
-# matching region profile in e2e.local.yaml. The shared instance is never deleted
-# or reconfigured.
+# The acr.instance resource has a run-scoped paid lifecycle case
+# (cases/acr/instance-lifecycle.yaml): at most one basic/1-month/cn instance per
+# run, refunded in the same run with --delete-option default-oss-bucket. Sibling
+# ACR cases (namespace/repository) still read a shared enterprise edition
+# instance: declare the acr.instance prerequisite bundle (mode=lookup,
+# instance_id) under the matching region profile in e2e.local.yaml. The shared
+# instance is never deleted or reconfigured.
 
 # Paths to E2E files in the repository. Relative paths are resolved from this
 # file's directory.

@@ -47,9 +47,10 @@ excluded resource. Re-introducing an excluded resource's case or registry entry
 fails lint/check. Restoring automated E2E requires a new design approval that
 explicitly removes the exclusion.
 
-| Resource | Reason | Approval |
-|---|---|---|
-| `acr/instance` | create/delete are paid, billing-impacting operations and refund is irreversible; the maintainer directed the whole resource (including the merged read-only list/get) out of automated E2E on 2026-11-30, and that direction was not revoked when delete was implemented via BSS RefundInstance. | Work item 6cc8501f maintainer 2026-11-30 instance design review supplement and the human approval of this resource design. |
+No resource is currently excluded. The former `acr/instance` exclusion
+(maintainer 2026-11-30) was revoked by the maintainer on 2026-12-14 with the
+approval of acr.instance design v7; the resource is covered by the run-scoped
+paid lifecycle case `cases/acr/instance-lifecycle.yaml`.
 
 ## Gap closure and prerequisite model
 

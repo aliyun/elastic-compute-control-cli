@@ -169,6 +169,33 @@ func (e *Executor) executeOperationWorkflow(ctx context.Context, req Request, op
 			if err := applyEmit(&result, step.Emit, execCtx); err != nil {
 				return Result{}, err
 			}
+		case step.Hook != "":
+			if result.DryRun {
+				continue
+			}
+			hook, ok := spechooks.WorkflowOperationHook(e.spec.Product, e.spec.Resource, step.Hook)
+			if !ok {
+				return result, ecerrors.Client("UnknownHook", fmt.Sprintf("workflow hook %q is not registered", step.Hook))
+			}
+			var hookActions []ecerrors.Action
+			state := map[string]any{
+				"input":   cloneMap(execCtx.Input),
+				"context": cloneMap(execCtx.Context),
+			}
+			derived, hookErr := hook(ctx, operationHookCaller{caller: e.caller, actions: &hookActions}, state)
+			for key, value := range derived {
+				execCtx.Context[key] = value
+			}
+			for _, action := range hookActions {
+				result.Actions = appendAction(result.Actions, action)
+			}
+			if hookErr != nil {
+				combined := result.Actions
+				for _, action := range actionsFromError(hookErr, step.Hook) {
+					combined = appendAction(combined, action)
+				}
+				return result, ecerrors.WithActions(hookErr, combined)
+			}
 		}
 	}
 	return result, nil
@@ -780,6 +807,31 @@ func (c operationHookCaller) CallRaw(ctx context.Context, operation string, requ
 		recordAction(c.actions, ecerrors.Action{RequestID: requestID, ActionName: operation})
 	}
 	return response, err
+}
+
+// CallProduct routes a hook call to another API product through the caller's
+// ProductCallerResolver while keeping the same credential surface and action
+// recording. It satisfies spechooks.ProductOperationCaller.
+func (c operationHookCaller) CallProduct(ctx context.Context, apiProduct, operation string, request map[string]any) (map[string]any, error) {
+	resolver, ok := c.caller.(ProductCallerResolver)
+	if !ok {
+		return nil, ecerrors.Client("UnsupportedProductRouting", "caller does not support per-product hook routing")
+	}
+	routed, err := resolver.CallerForProduct(apiProduct, "")
+	if err != nil {
+		return nil, err
+	}
+	return operationHookCaller{caller: routed, actions: c.actions}.CallRaw(ctx, operation, request)
+}
+
+// PinnedAccountID exposes the credential identity pin's account ID to hooks.
+// It satisfies spechooks.PinnedAccountProvider; an empty value means the
+// account cannot be verified from the pin.
+func (c operationHookCaller) PinnedAccountID() string {
+	if provider, ok := c.caller.(interface{ PinnedAccountID() string }); ok {
+		return provider.PinnedAccountID()
+	}
+	return ""
 }
 
 func requireAnyBindingInput(binding spec.Binding, request map[string]any, execCtx ExecutionContext) error {

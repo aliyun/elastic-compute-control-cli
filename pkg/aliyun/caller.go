@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"net/http"
 	"net/url"
+	"os"
 	"reflect"
 	"regexp"
 	"strconv"
@@ -69,6 +70,7 @@ type OpenAPICaller struct {
 	// not change the RegionId request parameter or the configured region.
 	endpointRegion        string
 	Profile               resolvedOpenAPIProfile
+	getenv                func(string) string
 	executor              openAPIExecutor
 	endpointResolver      func(OpenAPIProduct, string, string) (string, error)
 	templateMu            sync.Mutex
@@ -131,6 +133,7 @@ func NewOpenAPICallerWithRegionSource(profileName, configPath, product string, r
 		Product: product,
 		Region:  openAPIProfile.RegionID,
 		Profile: openAPIProfile,
+		getenv:  getenv,
 	}, nil
 }
 
@@ -162,12 +165,16 @@ func (c *OpenAPICaller) CallerForProduct(apiProduct, endpointRegion string) (eng
 	if product == "" {
 		product = c.Product
 	}
+	if strings.EqualFold(strings.TrimSpace(product), ossUtilProductCode) {
+		return c.ossUtilCallerForProduct(endpointRegion), nil
+	}
 	routed := &OpenAPICaller{
 		Product:           product,
 		Resource:          c.Resource,
 		Region:            c.Region,
 		endpointRegion:    endpointRegion,
 		Profile:           c.Profile,
+		getenv:            c.getenv,
 		executor:          c.executor,
 		endpointResolver:  c.endpointResolver,
 		retryMaxAttempts:  c.retryMaxAttempts,
@@ -186,6 +193,35 @@ func (c *OpenAPICaller) CallerForProduct(apiProduct, endpointRegion string) (eng
 		routed.templateScrub = true
 	}
 	return routed, nil
+}
+
+// ossUtilCallerForProduct reuses the existing oss→OSSUtilCaller carriage (the
+// same path as `ecctl call oss`) with the already-resolved profile, credential
+// pin, and region. requestedProfile stays empty so pinned fixture shortcuts
+// never apply to routed cross-product calls.
+func (c *OpenAPICaller) ossUtilCallerForProduct(endpointRegion string) *OSSUtilCaller {
+	region := c.Region
+	if endpointRegion != "" {
+		region = endpointRegion
+	}
+	getenv := c.getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	return &OSSUtilCaller{
+		Region:         region,
+		Profile:        c.Profile,
+		runner:         execCLICommandRunner{},
+		getenv:         getenv,
+		resolveRuntime: resolveInstalledOSSUtilRuntime,
+	}
+}
+
+// PinnedAccountID reports the account ID pinned for the current credential
+// identity. An empty value means no account is pinned and ownership cannot be
+// verified from the pin alone.
+func (c *OpenAPICaller) PinnedAccountID() string {
+	return c.Profile.ExpectedAccountID
 }
 
 func (c *OpenAPICaller) acquireCredentialLease(ctx context.Context) (*credentialLease, error) {

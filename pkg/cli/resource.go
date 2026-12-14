@@ -1286,7 +1286,7 @@ func runResourceAction(cmd *cobra.Command, options *globalOptions, stdout io.Wri
 	result, err := engine.NewExecutor(resource, caller).Execute(cmd.Context(), engine.Request{
 		Action:  actionName,
 		Input:   input,
-		Context: map[string]any{"region": region.Value},
+		Context: map[string]any{"region": region.Value, "lang": options.lang},
 		Timeout: timeout,
 	})
 	if err != nil {
@@ -2978,10 +2978,22 @@ func validateParamEnum(flag string, param spec.Param, value any) error {
 	if len(param.Enum) == 0 || isInputValueEmpty(value) {
 		return nil
 	}
+	if values, ok := value.([]string); ok {
+		for _, item := range values {
+			if err := validateParamEnumScalar(flag, param, item); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	got, ok := value.(string)
 	if !ok {
 		return nil
 	}
+	return validateParamEnumScalar(flag, param, got)
+}
+
+func validateParamEnumScalar(flag string, param spec.Param, got string) error {
 	for _, allowed := range param.Enum {
 		if got == allowed {
 			return nil
