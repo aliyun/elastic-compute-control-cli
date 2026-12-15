@@ -23,6 +23,40 @@ func TestAPICallDescriptionsDoNotCacheAcrossUnavailableWorkflowSteps(t *testing.
 	}
 }
 
+func TestHookWorkflowStepsDescribeRepeatedReadbackCallsAndBreakProbeCache(t *testing.T) {
+	resource := spec.ResourceSpec{Probes: map[string]spec.Probe{"read": {API: "ReadThing"}}}
+	hookStep := spec.WorkflowStep{
+		Hook: "find_rule",
+		When: `input.rule_type != ""`,
+		APICalls: []spec.HookAPICall{
+			{Hook: "find_rule", API: "ListRepoBuildRule", Phase: "readback", Condition: `input.rule_type == "build"`, Purpose: spec.LocalizedText{"en": "Locate the build rule."}},
+			{Hook: "find_rule", API: "ListRepoTrigger", Phase: "readback", Condition: `input.rule_type == "trigger"`, Purpose: spec.LocalizedText{"en": "Locate the trigger."}},
+		},
+	}
+	calls := operationAPICalls(resource, spec.Operation{Workflow: []spec.WorkflowStep{{Probe: "read"}, hookStep, {Probe: "read"}}}, "en")
+	if len(calls) != 4 {
+		t.Fatalf("hook api calls missing from trace: %+v", calls)
+	}
+	for index, want := range []struct{ api, condition string }{
+		{"ListRepoBuildRule", `input.rule_type != "" && input.rule_type == "build"`},
+		{"ListRepoTrigger", `input.rule_type != "" && input.rule_type == "trigger"`},
+	} {
+		call := calls[index+1]
+		if call.API != want.api || call.Phase != "readback" || !call.Repeated || call.Cached {
+			t.Fatalf("hook call %d = %+v", index, call)
+		}
+		if call.Condition != want.condition {
+			t.Fatalf("hook call %d lost step condition: %+v", index, call)
+		}
+	}
+	if calls[1].Purpose != "Locate the build rule." || calls[2].Purpose != "Locate the trigger." {
+		t.Fatalf("hook purposes = %+v", calls[1:3])
+	}
+	if calls[3].Cached {
+		t.Fatalf("probe after hook reused stale cache: %+v", calls[3])
+	}
+}
+
 func TestAPIConditionsPreserveQuotedDisjunctionsAndDryRunAlternatives(t *testing.T) {
 	for _, condition := range []string{`input.name == "escaped\" || still quoted"`, `input.name == 'escaped\' || still quoted'`} {
 		if apiConditionHasTopLevelDisjunction(condition) {

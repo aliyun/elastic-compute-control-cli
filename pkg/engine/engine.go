@@ -286,6 +286,9 @@ func (e *Executor) wait(ctx context.Context, req Request, name string, execCtx E
 	if !ok {
 		return ProbeResult{}, ecerrors.Client("UnknownWaiter", fmt.Sprintf("waiter %q is not configured", name))
 	}
+	if waitSpec.Hook != "" {
+		return e.waitHook(ctx, req, waitSpec, execCtx, ids)
+	}
 	probeSpec, ok := e.spec.Probes[waitSpec.Probe]
 	if !ok {
 		return ProbeResult{}, ecerrors.Client("UnknownProbe", fmt.Sprintf("probe %q is not configured", waitSpec.Probe))
@@ -365,6 +368,56 @@ func (e *Executor) wait(ctx context.Context, req Request, name string, execCtx E
 			last.Total = len(matched)
 			last.HasTotal = true
 		}
+	}
+	last.Actions = actions
+	return last, nil
+}
+
+// waitHook waits until a declarative derived-read hook no longer finds the
+// target IDs. It reuses the workflow hook execution path so every API call is
+// recorded in actions, and applies absent semantics only: a NotFound error or
+// an empty hook result means the resource is gone.
+func (e *Executor) waitHook(ctx context.Context, req Request, waitSpec spec.Waiter, execCtx ExecutionContext, ids []string) (ProbeResult, error) {
+	interval, err := parseDuration(waitSpec.Interval)
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	timeout, err := parseDuration(waitSpec.Timeout)
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	scaledInterval := scaleDuration(interval)
+	scaledTimeout := scaleDuration(timeout)
+	if req.Timeout > 0 {
+		scaledTimeout = req.Timeout
+	}
+	step := spec.WorkflowStep{Hook: waitSpec.Hook, APICalls: waitSpec.APICalls}
+	var last ProbeResult
+	var actions []ecerrors.Action
+	_, err = waiter.Wait(ctx, waiter.Options{
+		Target:      waitSpec.Target,
+		Interval:    scaledInterval,
+		Timeout:     scaledTimeout,
+		MaxAttempts: maxAttempts(scaledTimeout, scaledInterval),
+		Probe: func(ctx context.Context) (waiter.Observation, error) {
+			hookResult, err := e.runWorkflowHook(ctx, step, execCtx, ids)
+			actions = append(actions, hookResult.Actions...)
+			if err != nil {
+				if isNotFoundError(err) {
+					last = ProbeResult{}
+					return waiter.Observation{State: "absent", Value: last}, nil
+				}
+				return waiter.Observation{State: "", Value: hookResult}, err
+			}
+			last = hookResult
+			if len(hookResult.Items) == 0 {
+				return waiter.Observation{State: "absent", Value: hookResult}, nil
+			}
+			return waiter.Observation{State: "", Value: hookResult}, nil
+		},
+	})
+	if err != nil {
+		return last, ecerrors.WithActions(err, actions)
 	}
 	last.Actions = actions
 	return last, nil
