@@ -681,33 +681,33 @@ resources:
         create:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:cf9d8d3b7cbc574bbe2cee9074db84b8ba00600c81098f7b475eeebc22f02837
-          time: "2026-12-15T20:39:31.287465331+08:00"
-          reason: not-run
+          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
+          time: "2026-12-15T21:54:44.02617716+08:00"
+          reason: case-changed
         delete:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:cf9d8d3b7cbc574bbe2cee9074db84b8ba00600c81098f7b475eeebc22f02837
-          time: "2026-12-15T20:39:31.287465331+08:00"
-          reason: not-run
+          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
+          time: "2026-12-15T21:54:44.02617716+08:00"
+          reason: case-changed
         get:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:cf9d8d3b7cbc574bbe2cee9074db84b8ba00600c81098f7b475eeebc22f02837
-          time: "2026-12-15T20:39:31.287465331+08:00"
-          reason: not-run
+          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
+          time: "2026-12-15T21:54:44.02617716+08:00"
+          reason: case-changed
         list:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:cf9d8d3b7cbc574bbe2cee9074db84b8ba00600c81098f7b475eeebc22f02837
-          time: "2026-12-15T20:39:31.287465331+08:00"
-          reason: not-run
+          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
+          time: "2026-12-15T21:54:44.02617716+08:00"
+          reason: case-changed
         update:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:cf9d8d3b7cbc574bbe2cee9074db84b8ba00600c81098f7b475eeebc22f02837
-          time: "2026-12-15T20:39:31.287465331+08:00"
-          reason: not-run
+          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
+          time: "2026-12-15T21:54:44.02617716+08:00"
+          reason: case-changed
   agentrun:
     sandbox:
       operations:
