@@ -327,3 +327,10 @@ non_sweepable:
   - resource: acr/repository
     reason: provider-limitation
     review_after: "2027-01-09"
+  # ACR chart namespaces/repositories cannot be tagged or selected by a run
+  # tag. The chart case keeps explicit --force teardown (repository before
+  # namespace) and a cleanup journal. Never scan or delete the shared
+  # Enterprise Edition instance.
+  - resource: acr/chart
+    reason: provider-limitation
+    review_after: "2027-01-14"

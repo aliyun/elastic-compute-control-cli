@@ -778,6 +778,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 	// requiring sweep tags here would reject valid, untaggable resources.
 	if resource == "rg/role" ||
 		resource == "acr/namespace" ||
+		resource == "acr/chart" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||

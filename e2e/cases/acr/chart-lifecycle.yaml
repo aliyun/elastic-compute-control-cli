@@ -1,0 +1,510 @@
+# ACR Helm Chart lifecycle inside the shared lookup-only Enterprise Edition
+# instance (acr.instance). Chart namespaces and repositories are free,
+# run-scoped objects created by this case itself; cleanup order is repository
+# then namespace and never touches the shared instance. Without --force,
+# delete pages through the child collection (ListChartRepository for a
+# namespace, ListChartRelease for a repository) and refuses to delete when it
+# is non-empty or cannot be confirmed empty; --force skips that check and lets
+# the delete API decide the cascade result. The repository non-empty scenario
+# needs a chart release created through the data plane (helm push); those steps
+# are gated on the pending acr.chart_release fixture and stay offline until it
+# is prepared under separate authorization.
+resource: acr/chart
+execution: dag
+requires_prerequisites: [acr.instance]
+serial: true
+timeout: 15m
+
+steps:
+  # Namespace lifecycle.
+  - name: create namespace
+    run: >
+      ecctl acr chart create --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --name {{.resource_prefix}}-cns
+      --auto-create-repo=false
+      --default-repo-type PRIVATE
+    at: $.chart
+    expect:
+      chart_type: { eq: namespace }
+      name: { eq: "{{.resource_prefix}}-cns" }
+      status: { eq: NORMAL }
+      auto_create_repo: { eq: false }
+      default_repo_type: { eq: PRIVATE }
+      instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateChartNamespace")]) == 1'
+    capture:
+      ns_name: name
+    teardown: >
+      ecctl acr chart delete {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - name: get namespace
+    depends_on: [create namespace]
+    run: >
+      ecctl acr chart get {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.chart
+    expect:
+      chart_type: { eq: namespace }
+      name: { eq: "{{.ns_name}}" }
+      namespace_id: { type: string, prefix: "crcn-" }
+      status: { eq: NORMAL }
+      auto_create_repo: { eq: false }
+      default_repo_type: { eq: PRIVATE }
+      instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
+
+  - name: list namespace by name
+    depends_on: [create namespace]
+    run: >
+      ecctl acr chart list --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --filter name={{.ns_name}}
+    expect:
+      $.chart_type: { eq: namespace }
+      $.total: { ge: 1 }
+      $.charts: { type: array, min_len: 1 }
+    assert:
+      - 'len($.charts[?(@.name == "{{.ns_name}}")]) == 1'
+
+  - name: get namespace rejects repository field
+    depends_on: [create namespace]
+    run: >
+      ecctl acr chart get {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.resource_prefix}}-cns
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ChartTypeIncompatibleField }
+      $.error.field: { eq: "--namespace" }
+      $.actions: { exists: false }
+
+  - name: list namespace rejects repository field
+    depends_on: [create namespace]
+    run: >
+      ecctl acr chart list --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.resource_prefix}}-cns
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ChartTypeIncompatibleField }
+      $.error.field: { eq: "--namespace" }
+      $.actions: { exists: false }
+
+  - name: list namespace first page
+    depends_on: [create namespace]
+    run: >
+      ecctl acr chart list --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --limit 1
+    expect:
+      $.pagination.limit: { eq: 1 }
+      $.pagination.returned: { eq: 1 }
+      $.charts: { type: array, len: 1 }
+    assert:
+      - '$.pagination.has_more == ($.total > 1)'
+      - '$.pagination.has_more == false || $.pagination.next_page =~ "^2$"'
+
+  - name: update namespace
+    depends_on: [get namespace, list namespace by name, list namespace first page]
+    run: >
+      ecctl acr chart update {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --auto-create-repo=true
+      --default-repo-type PUBLIC
+    at: $.chart
+    expect:
+      chart_type: { eq: namespace }
+      name: { eq: "{{.ns_name}}" }
+      auto_create_repo: { eq: true }
+      default_repo_type: { eq: PUBLIC }
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateChartNamespace")]) == 1'
+
+  - name: get namespace after update
+    depends_on: [update namespace]
+    run: >
+      ecctl acr chart get {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.chart
+    expect:
+      auto_create_repo: { eq: true }
+      default_repo_type: { eq: PUBLIC }
+      status: { eq: NORMAL }
+
+  - name: delete empty namespace
+    depends_on: [get namespace after update]
+    run: >
+      ecctl acr chart delete {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListChartRepository")]) >= 1'
+      - 'len($.actions[?(@.action_name == "DeleteChartNamespace")]) == 1'
+
+  - name: namespace absent after delete
+    depends_on: [delete empty namespace]
+    run: >
+      ecctl acr chart get {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: GetChartNamespace }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
+  - name: delete absent namespace not found
+    depends_on: [namespace absent after delete]
+    run: >
+      ecctl acr chart delete {{.ns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: ListChartRepository }
+      $.actions[0].code: { eq: CHART_NAMESPACE_NOT_EXIST }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
+  # Repository lifecycle inside its own run-scoped namespace.
+  - name: create repository namespace
+    run: >
+      ecctl acr chart create --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --name {{.resource_prefix}}-cns-r
+      --auto-create-repo=false
+    at: $.chart
+    expect:
+      chart_type: { eq: namespace }
+      name: { eq: "{{.resource_prefix}}-cns-r" }
+      status: { eq: NORMAL }
+    capture:
+      rns_name: name
+    teardown: >
+      ecctl acr chart delete {{.rns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - name: create repository
+    depends_on: [create repository namespace]
+    run: >
+      ecctl acr chart create --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+      --name {{.resource_prefix}}-crepo-a
+      --repo-type PRIVATE
+      --summary "ecctl E2E {{.run_id}}"
+    at: $.chart
+    expect:
+      chart_type: { eq: repository }
+      name: { eq: "{{.resource_prefix}}-crepo-a" }
+      repo_id: { type: string, prefix: "crcr-" }
+      namespace: { eq: "{{.rns_name}}" }
+      status: { eq: NORMAL }
+      repo_type: { eq: PRIVATE }
+      summary: { eq: "ecctl E2E {{.run_id}}" }
+      instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateChartRepository")]) == 1'
+    capture:
+      repo_name: name
+    teardown: >
+      ecctl acr chart delete {{.repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}} --force
+
+  - name: get repository
+    depends_on: [create repository]
+    run: >
+      ecctl acr chart get {{.repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+    at: $.chart
+    expect:
+      chart_type: { eq: repository }
+      name: { eq: "{{.repo_name}}" }
+      repo_id: { type: string, prefix: "crcr-" }
+      namespace: { eq: "{{.rns_name}}" }
+      status: { eq: NORMAL }
+      repo_type: { eq: PRIVATE }
+      summary: { eq: "ecctl E2E {{.run_id}}" }
+
+  - name: list repository by name
+    depends_on: [create repository]
+    run: >
+      ecctl acr chart list --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+      --filter name={{.repo_name}}
+    expect:
+      $.chart_type: { eq: repository }
+      $.total: { ge: 1 }
+      $.charts: { type: array, min_len: 1 }
+    assert:
+      - 'len($.charts[?(@.name == "{{.repo_name}}")]) == 1'
+
+  - name: list repository first page
+    depends_on: [create repository]
+    run: >
+      ecctl acr chart list --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+      --limit 1
+    expect:
+      $.pagination.limit: { eq: 1 }
+      $.pagination.returned: { eq: 1 }
+      $.charts: { type: array, len: 1 }
+
+  - name: update repository
+    depends_on: [get repository, list repository by name, list repository first page]
+    run: >
+      ecctl acr chart update {{.repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+      --repo-type PUBLIC
+      --summary "ecctl E2E updated {{.run_id}}"
+    at: $.chart
+    expect:
+      chart_type: { eq: repository }
+      name: { eq: "{{.repo_name}}" }
+      repo_type: { eq: PUBLIC }
+      summary: { eq: "ecctl E2E updated {{.run_id}}" }
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateChartRepository")]) == 1'
+
+  - name: get repository after update
+    depends_on: [update repository]
+    run: >
+      ecctl acr chart get {{.repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+    at: $.chart
+    expect:
+      repo_type: { eq: PUBLIC }
+      summary: { eq: "ecctl E2E updated {{.run_id}}" }
+      status: { eq: NORMAL }
+
+  - name: delete empty repository
+    depends_on: [get repository after update]
+    run: >
+      ecctl acr chart delete {{.repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - 'len($.actions[?(@.action_name == "GetChartRepository")]) >= 1'
+      - 'len($.actions[?(@.action_name == "ListChartRelease")]) >= 1'
+      - 'len($.actions[?(@.action_name == "DeleteChartRepository")]) == 1'
+
+  - name: repository absent after delete
+    depends_on: [delete empty repository]
+    run: >
+      ecctl acr chart get {{.repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: GetChartRepository }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
+  - name: delete absent repository not found
+    depends_on: [repository absent after delete]
+    run: >
+      ecctl acr chart delete {{.repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: GetChartRepository }
+      $.actions[0].code: { eq: CHART_REPO_NOT_EXIST }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
+  - name: list emptied repository namespace
+    depends_on: [repository absent after delete]
+    run: >
+      ecctl acr chart list --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+    expect:
+      $.chart_type: { eq: repository }
+      $.total: { eq: 0 }
+      $.charts: { type: array, len: 0 }
+
+  # --force skips the repository empty check entirely.
+  - name: create force target repository
+    depends_on: [create repository namespace]
+    run: >
+      ecctl acr chart create --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+      --name {{.resource_prefix}}-crepo-b
+      --repo-type PRIVATE
+      --summary "ecctl E2E force {{.run_id}}"
+    at: $.chart
+    expect:
+      chart_type: { eq: repository }
+      name: { eq: "{{.resource_prefix}}-crepo-b" }
+      repo_id: { type: string, prefix: "crcr-" }
+    capture:
+      repo_b_name: name
+    teardown: >
+      ecctl acr chart delete {{.repo_b_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}} --force
+
+  - name: delete repository with force
+    depends_on: [create force target repository]
+    run: >
+      ecctl acr chart delete {{.repo_b_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+      --force
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListChartRelease")]) == 0'
+      - 'len($.actions[?(@.action_name == "DeleteChartRepository")]) == 1'
+
+  - name: force-deleted repository absent
+    depends_on: [delete repository with force]
+    run: >
+      ecctl acr chart get {{.repo_b_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.rns_name}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # Namespace non-empty delete protection with a run-scoped child repository.
+  - name: create guarded namespace
+    run: >
+      ecctl acr chart create --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --name {{.resource_prefix}}-cns-g
+      --auto-create-repo=false
+    at: $.chart
+    expect:
+      chart_type: { eq: namespace }
+      name: { eq: "{{.resource_prefix}}-cns-g" }
+      status: { eq: NORMAL }
+    capture:
+      gns_name: name
+    teardown: >
+      ecctl acr chart delete {{.gns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - name: create child repository
+    depends_on: [create guarded namespace]
+    run: >
+      ecctl acr chart create --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.gns_name}}
+      --name {{.resource_prefix}}-cchild
+      --repo-type PRIVATE
+      --summary "ecctl E2E guard {{.run_id}}"
+    at: $.chart
+    expect:
+      chart_type: { eq: repository }
+      name: { eq: "{{.resource_prefix}}-cchild" }
+      namespace: { eq: "{{.gns_name}}" }
+      status: { eq: NORMAL }
+    capture:
+      child_repo_name: name
+    teardown: >
+      ecctl acr chart delete {{.child_repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.gns_name}} --force
+
+  - name: delete non-empty namespace blocked
+    depends_on: [create child repository]
+    run: >
+      ecctl acr chart delete {{.gns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 2
+    expect:
+      $.error.code: { eq: DependencyViolation }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListChartRepository")]) >= 1'
+      - 'len($.actions[?(@.action_name == "DeleteChartNamespace")]) == 0'
+
+  - name: guarded namespace still exists
+    depends_on: [delete non-empty namespace blocked]
+    run: >
+      ecctl acr chart get {{.gns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.chart
+    expect:
+      name: { eq: "{{.gns_name}}" }
+      status: { eq: NORMAL }
+
+  - name: delete guarded namespace with force
+    depends_on: [guarded namespace still exists]
+    run: >
+      ecctl acr chart delete {{.gns_name}} --chart-type namespace
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --force
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListChartRepository")]) == 0'
+      - 'len($.actions[?(@.action_name == "DeleteChartNamespace")]) == 1'
+
+  - name: child repository cascade absent
+    depends_on: [delete guarded namespace with force]
+    run: >
+      ecctl acr chart get {{.child_repo_name}} --chart-type repository
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.gns_name}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # Repository non-empty delete protection. Chart releases can only be created
+  # through the data plane (helm push); the dedicated acr.chart_release fixture
+  # is a pending prerequisite and these steps stay offline until it is
+  # configured under separate authorization.
+  - name: fixture has chart releases
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl call cr ListChartRelease
+      --request '{"InstanceId":"{{.prerequisites.acr.chart_release.instance_id}}","RepoNamespaceName":"{{.prerequisites.acr.chart_release.namespace}}","RepoName":"{{.prerequisites.acr.chart_release.repo_name}}","PageNo":1,"PageSize":100}'
+      --region cn-beijing --output=json
+    assert:
+      - '$.response.TotalCount =~ "^[1-9][0-9]*$"'
+
+  - name: delete non-empty repository blocked
+    depends_on: [fixture has chart releases]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr chart delete {{.prerequisites.acr.chart_release.repo_name}}
+      --chart-type repository
+      --instance {{.prerequisites.acr.chart_release.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+    exit: 2
+    expect:
+      $.error.code: { eq: DependencyViolation }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListChartRelease")]) >= 1'
+      - 'len($.actions[?(@.action_name == "DeleteChartRepository")]) == 0'
+
+  - name: non-empty repository fixture still exists
+    depends_on: [delete non-empty repository blocked]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr chart get {{.prerequisites.acr.chart_release.repo_name}}
+      --chart-type repository
+      --instance {{.prerequisites.acr.chart_release.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+    at: $.chart
+    expect:
+      name: { eq: "{{.prerequisites.acr.chart_release.repo_name}}" }
+      status: { eq: NORMAL }

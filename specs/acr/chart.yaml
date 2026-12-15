@@ -1,0 +1,611 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: chart
+kind: regional
+display_name:
+  en: chart
+  zh-CN: Chart
+description:
+  en: Manage Helm Chart namespaces and repositories in an ACR Enterprise Edition instance
+  zh-CN: 管理 ACR 企业版实例内的 Helm Chart 命名空间与仓库
+examples:
+  - ecctl acr chart list --chart-type namespace --instance <cri-id>
+  - ecctl acr chart get <name> --chart-type namespace --instance <cri-id>
+  - ecctl acr chart create --chart-type repository --instance <cri-id> --namespace <ns> --name <repo>
+  - ecctl acr chart delete <name> --chart-type namespace --instance <cri-id>
+
+identity:
+  field: name
+  output_root:
+    one: chart
+    many: charts
+
+schema:
+  fields:
+    name:
+      type: string
+      description:
+        en: chart namespace name or chart repository name
+        zh-CN: Chart 命名空间名称或 Chart 仓库名称
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    chart_type:
+      type: string
+      required: true
+      enum: [namespace, repository]
+      description:
+        en: chart object type to operate on
+        zh-CN: 要操作的 Chart 对象类型
+    namespace:
+      type: string
+      description:
+        en: chart namespace name that owns the repository (repository type only)
+        zh-CN: 仓库所属的 Chart 命名空间名称（仅 repository 类型）
+    status:
+      type: string
+      description:
+        en: chart object status
+        zh-CN: Chart 对象状态
+      enum: [NORMAL, DELETING]
+    auto_create_repo:
+      type: boolean
+      description:
+        en: automatically create a repository when a chart is pushed (namespace type only)
+        zh-CN: 推送 Chart 时自动创建仓库（仅 namespace 类型）
+    default_repo_type:
+      type: string
+      description:
+        en: default repository type for automatic creation (namespace type only)
+        zh-CN: 自动创建仓库的默认类型（仅 namespace 类型）
+      enum: [PUBLIC, PRIVATE]
+    repo_type:
+      type: string
+      description:
+        en: chart repository visibility (repository type only)
+        zh-CN: Chart 仓库可见性（仅 repository 类型）
+      enum: [PUBLIC, PRIVATE]
+    summary:
+      type: string
+      description:
+        en: chart repository summary (repository type only)
+        zh-CN: Chart 仓库摘要（仅 repository 类型）
+    namespace_id:
+      type: string
+      description:
+        en: chart namespace ID (NamespaceId)
+        zh-CN: Chart 命名空间 ID（NamespaceId）
+    repo_id:
+      type: string
+      description:
+        en: chart repository ID (RepoId)
+        zh-CN: Chart 仓库 ID（RepoId）
+    resource_group:
+      type: string
+      description:
+        en: resource group ID
+        zh-CN: 资源组 ID
+    create_time:
+      type: integer
+      description:
+        en: creation time (repository type)
+        zh-CN: 创建时间（repository 类型）
+    modified_time:
+      type: integer
+      description:
+        en: last modified time (repository type)
+        zh-CN: 最近修改时间（repository 类型）
+
+controls:
+  force:
+    type: boolean
+    default: false
+    description:
+      en: skip the empty-collection check and let the delete API decide the cascade result
+      zh-CN: 跳过空集合检查，级联结果由删除 API 决定
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    default: 300s
+    description:
+      en: wait timeout
+      zh-CN: 等待超时时间
+  filter:
+    type: key_value
+    repeatable: true
+    description:
+      en: filter expression key=value
+      zh-CN: 过滤表达式 key=value
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum chart objects to return
+      zh-CN: 最多返回 Chart 对象数量
+  page:
+    type: integer
+    default: 1
+    description:
+      en: results page to return
+      zh-CN: 返回结果页码
+
+probes:
+  attribute_namespace:
+    api: GetChartNamespace
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.NamespaceName
+      state: $.NamespaceStatus
+      fields:
+        name: $.NamespaceName
+        namespace_id: $.NamespaceId
+        status: $.NamespaceStatus
+        auto_create_repo: $.AutoCreateRepo
+        default_repo_type: $.DefaultRepoType
+        resource_group: $.ResourceGroupId
+        instance: $.InstanceId
+  attribute_repository:
+    api: GetChartRepository
+    request:
+      InstanceId: $.instance
+      RepoNamespaceName: $.namespace
+      RepoName: $.name
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.RepoName
+      state: $.RepoStatus
+      fields:
+        name: $.RepoName
+        repo_id: $.RepoId
+        namespace: $.RepoNamespaceName
+        status: $.RepoStatus
+        repo_type: $.RepoType
+        summary: $.Summary
+        resource_group: $.ResourceGroupId
+        instance: $.InstanceId
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+  list_namespace:
+    api: ListChartNamespace
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+      NamespaceStatus: $.status
+      NamespaceName: $.name
+    response:
+      items: $.Namespaces
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.NamespaceName
+      state: $.NamespaceStatus
+      fields:
+        name: $.NamespaceName
+        namespace_id: $.NamespaceId
+        status: $.NamespaceStatus
+        auto_create_repo: $.AutoCreateRepo
+        default_repo_type: $.DefaultRepoType
+        resource_group: $.ResourceGroupId
+        instance: $.InstanceId
+  list_repository:
+    api: ListChartRepository
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+      RepoStatus: $.status
+      RepoName: $.name
+      RepoNamespaceName: $.namespace
+    response:
+      items: $.Repositories
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.RepoName
+      state: $.RepoStatus
+      fields:
+        name: $.RepoName
+        repo_id: $.RepoId
+        namespace: $.RepoNamespaceName
+        status: $.RepoStatus
+        repo_type: $.RepoType
+        summary: $.Summary
+        resource_group: $.ResourceGroupId
+        instance: $.InstanceId
+        create_time: $.CreateTime
+        modified_time: $.ModifiedTime
+
+waiters:
+  absent_after_delete_namespace:
+    probe: attribute_namespace
+    target: absent
+    interval: 2s
+    timeout: 300s
+  absent_after_delete_repository:
+    probe: attribute_repository
+    target: absent
+    interval: 2s
+    timeout: 300s
+
+bindings:
+  create_chart_namespace:
+    api: CreateChartNamespace
+    hooks:
+      before: [validate_chart_type_params]
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+      AutoCreateRepo: $.auto_create_repo
+      DefaultRepoType: $.default_repo_type
+      ChartType: $.chart_type
+      RepoNamespaceName: $.namespace
+      RepoType: $.repo_type
+      Summary: $.summary
+    require_all:
+      - request: InstanceId
+      - request: NamespaceName
+    request_id_from: $.RequestId
+  create_chart_repository:
+    api: CreateChartRepository
+    hooks:
+      before: [validate_chart_type_params]
+    request:
+      InstanceId: $.instance
+      RepoName: $.name
+      RepoNamespaceName: $.namespace
+      RepoType: $.repo_type
+      Summary: $.summary
+      ChartType: $.chart_type
+      AutoCreateRepo: $.auto_create_repo
+      DefaultRepoType: $.default_repo_type
+    require_all:
+      - request: InstanceId
+      - request: RepoName
+      - request: RepoNamespaceName
+    request_id_from: $.RequestId
+  update_chart_namespace:
+    api: UpdateChartNamespace
+    hooks:
+      before: [validate_chart_type_params]
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+      AutoCreateRepo: $.auto_create_repo
+      DefaultRepoType: $.default_repo_type
+      ChartType: $.chart_type
+      RepoNamespaceName: $.namespace
+      RepoType: $.repo_type
+      Summary: $.summary
+    require_all:
+      - request: InstanceId
+      - request: NamespaceName
+    require_any:
+      - request: AutoCreateRepo
+      - request: DefaultRepoType
+    request_id_from: $.RequestId
+  update_chart_repository:
+    api: UpdateChartRepository
+    hooks:
+      before: [validate_chart_type_params]
+    request:
+      InstanceId: $.instance
+      RepoNamespaceName: $.namespace
+      RepoName: $.name
+      RepoType: $.repo_type
+      Summary: $.summary
+      ChartType: $.chart_type
+      AutoCreateRepo: $.auto_create_repo
+      DefaultRepoType: $.default_repo_type
+    require_all:
+      - request: InstanceId
+      - request: RepoNamespaceName
+      - request: RepoName
+    require_any:
+      - request: RepoType
+      - request: Summary
+    request_id_from: $.RequestId
+  delete_chart_namespace:
+    api: DeleteChartNamespace
+    hooks:
+      before: [validate_chart_type_params, ensure_chart_namespace_empty]
+      record_api_calls: true
+      api_calls:
+        - hook: ensure_chart_namespace_empty
+          api: ListChartRepository
+          phase: preflight
+          condition: input.force != true
+          purpose:
+            en: Confirm across all pages that the chart namespace holds no repositories before deleting it without --force.
+            zh-CN: 未加 --force 删除前，逐页确认 Chart 命名空间下没有仓库。
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+      ChartType: $.chart_type
+      RepoNamespaceName: $.namespace
+    require_all:
+      - request: InstanceId
+      - request: NamespaceName
+    request_id_from: $.RequestId
+  delete_chart_namespace_cascade:
+    api: DeleteChartNamespace
+    hooks:
+      before: [validate_chart_type_params]
+    request:
+      InstanceId: $.instance
+      NamespaceName: $.name
+      ChartType: $.chart_type
+      RepoNamespaceName: $.namespace
+    require_all:
+      - request: InstanceId
+      - request: NamespaceName
+    request_id_from: $.RequestId
+  delete_chart_repository:
+    api: DeleteChartRepository
+    hooks:
+      before: [validate_chart_type_params, ensure_chart_repository_empty]
+      record_api_calls: true
+      api_calls:
+        - hook: ensure_chart_repository_empty
+          api: GetChartRepository
+          phase: preflight
+          condition: input.force != true
+          purpose:
+            en: Resolve the repository RepoId so the release preflight can re-check scope client-side.
+            zh-CN: 解析仓库 RepoId，供 Chart 版本预检做客户端作用域复核。
+        - hook: ensure_chart_repository_empty
+          api: ListChartRelease
+          phase: preflight
+          condition: input.force != true
+          purpose:
+            en: Confirm across all pages that the chart repository holds no chart releases before deleting it without --force.
+            zh-CN: 未加 --force 删除前，逐页确认 Chart 仓库下没有 Chart 版本。
+    request:
+      InstanceId: $.instance
+      RepoNamespaceName: $.namespace
+      RepoName: $.name
+      ChartType: $.chart_type
+    require_all:
+      - request: InstanceId
+      - request: RepoNamespaceName
+      - request: RepoName
+    request_id_from: $.RequestId
+  delete_chart_repository_cascade:
+    api: DeleteChartRepository
+    hooks:
+      before: [validate_chart_type_params]
+    request:
+      InstanceId: $.instance
+      RepoNamespaceName: $.namespace
+      RepoName: $.name
+      ChartType: $.chart_type
+    require_all:
+      - request: InstanceId
+      - request: RepoNamespaceName
+      - request: RepoName
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    examples:
+      - ecctl acr chart create --chart-type namespace --instance <cri-id> --name <ns> --auto-create-repo=false --default-repo-type PRIVATE
+      - ecctl acr chart create --chart-type repository --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
+    description:
+      en: Create a chart namespace or repository
+      zh-CN: 创建 Chart 命名空间或仓库
+    input:
+      fields:
+        - instance:
+            required: true
+        - chart_type:
+            required: true
+        - name:
+            required: true
+        - namespace
+        - auto_create_repo
+        - default_repo_type
+        - repo_type
+        - summary
+    require_when:
+      - when_any: [chart_type=repository]
+        require_any: [namespace]
+    workflow:
+      - binding: create_chart_namespace
+        when: input.chart_type == namespace
+      - binding: create_chart_repository
+        when: input.chart_type == repository
+      - probe: attribute_namespace
+        when: input.chart_type == namespace
+        ids:
+          - $input.name
+        as: final
+      - probe: attribute_repository
+        when: input.chart_type == repository
+        ids:
+          - $input.name
+        as: final
+      - emit:
+          fields:
+            name: $input.name
+            instance: $input.instance
+            chart_type: $input.chart_type
+  update:
+    examples:
+      - ecctl acr chart update <ns> --chart-type namespace --instance <cri-id> --auto-create-repo=true --default-repo-type PUBLIC
+      - ecctl acr chart update <repo> --chart-type repository --instance <cri-id> --namespace <ns> --repo-type PUBLIC --summary <text>
+    description:
+      en: Update chart namespace or repository attributes
+      zh-CN: 更新 Chart 命名空间或仓库属性
+    input:
+      fields:
+        - name:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - chart_type:
+            required: true
+        - namespace
+        - auto_create_repo
+        - default_repo_type
+        - repo_type
+        - summary
+    require_when:
+      - when_any: [chart_type=repository]
+        require_any: [namespace]
+    workflow:
+      - binding: update_chart_namespace
+        when: input.chart_type == namespace
+      - binding: update_chart_repository
+        when: input.chart_type == repository
+      - probe: attribute_namespace
+        when: input.chart_type == namespace
+        ids:
+          - $input.name
+        as: final
+      - probe: attribute_repository
+        when: input.chart_type == repository
+        ids:
+          - $input.name
+        as: final
+      - emit:
+          fields:
+            name: $input.name
+            instance: $input.instance
+            chart_type: $input.chart_type
+  delete:
+    examples:
+      - ecctl acr chart delete <ns> --chart-type namespace --instance <cri-id>
+      - ecctl acr chart delete <ns> --chart-type namespace --instance <cri-id> --force
+      - ecctl acr chart delete <repo> --chart-type repository --instance <cri-id> --namespace <ns>
+    description:
+      en: "Delete a chart namespace or repository. Without --force the CLI pages through the child collection (repositories for a namespace, chart releases for a repository) and refuses to delete when it is non-empty or cannot be confirmed empty. The empty check and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-empty operation, and children created by other clients between the check and the deletion can still be cascade-deleted by the server. Pause writers that target this object before deleting it. --force skips the CLI empty check and lets the delete API decide the cascade result."
+      zh-CN: "删除 Chart 命名空间或仓库。未加 --force 时 CLI 逐页查询下层集合（命名空间查仓库、仓库查 Chart 版本），非空或无法确认为空时拒绝删除。空检查与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅空才删」操作，检查与删除之间其他客户端新建的子对象仍可能被服务端级联删除。删除前请暂停面向该对象的写入者。--force 跳过 CLI 空检查，级联结果由删除 API 决定。"
+    input:
+      fields:
+        - name:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - chart_type:
+            required: true
+        - namespace
+      controls:
+        - force
+        - no_wait
+        - timeout
+    require_when:
+      - when_any: [chart_type=repository]
+        require_any: [namespace]
+    workflow:
+      - binding: delete_chart_namespace
+        when: input.chart_type == namespace
+        unless: input.force
+      - binding: delete_chart_namespace_cascade
+        when: input.chart_type == namespace && input.force
+      - binding: delete_chart_repository
+        when: input.chart_type == repository
+        unless: input.force
+      - binding: delete_chart_repository_cascade
+        when: input.chart_type == repository && input.force
+      - wait: absent_after_delete_namespace
+        when: input.chart_type == namespace
+        unless: input.no_wait
+        ids:
+          - $input.name
+      - wait: absent_after_delete_repository
+        when: input.chart_type == repository
+        unless: input.no_wait
+        ids:
+          - $input.name
+      - emit:
+          fields:
+            name: $input.name
+            instance: $input.instance
+            chart_type: $input.chart_type
+          deleted: true
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr chart get <ns> --chart-type namespace --instance <cri-id>
+      - ecctl acr chart get <repo> --chart-type repository --instance <cri-id> --namespace <ns>
+    description:
+      en: Get a chart namespace or repository
+      zh-CN: 获取 Chart 命名空间或仓库
+    input:
+      fields:
+        - name:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - chart_type:
+            required: true
+        - namespace
+    require_when:
+      - when_any: [chart_type=repository]
+        require_any: [namespace]
+    workflow:
+      - probe: attribute_namespace
+        when: input.chart_type == namespace
+        ids:
+          - $input.name
+        not_found: error
+      - probe: attribute_repository
+        when: input.chart_type == repository
+        ids:
+          - $input.name
+        not_found: error
+      - emit:
+          fields:
+            chart_type: $input.chart_type
+  list:
+    examples:
+      - ecctl acr chart list --chart-type namespace --instance <cri-id>
+      - ecctl acr chart list --chart-type repository --instance <cri-id> --namespace <ns> --filter status=NORMAL --page 2 --limit 30
+    description:
+      en: List chart namespaces or repositories
+      zh-CN: 列出 Chart 命名空间或仓库
+    input:
+      fields:
+        - instance:
+            required: true
+        - chart_type:
+            required: true
+        - namespace
+      controls:
+        - filter
+        - limit
+        - page
+    filters:
+      status:
+        target: status
+      name:
+        target: name
+      namespace:
+        target: namespace
+    workflow:
+      - probe: list_namespace
+        when: input.chart_type == namespace
+        many: true
+      - probe: list_repository
+        when: input.chart_type == repository
+        many: true
+    output:
+      fields:
+        charts: $result.items
+        total: $result.total
+        pagination: $result.pagination
+        chart_type: $input.chart_type

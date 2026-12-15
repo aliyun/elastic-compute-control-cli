@@ -1235,6 +1235,9 @@ func runResourceAction(cmd *cobra.Command, options *globalOptions, stdout io.Wri
 	if err != nil {
 		return err
 	}
+	if err := acrChartTypePrecheck(cmd, resource); err != nil {
+		return err
+	}
 	region := config.ResolvedRegion{}
 	if resource.Kind == "regional" {
 		region, err = resolveRegion(options)
