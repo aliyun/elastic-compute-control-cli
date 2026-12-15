@@ -860,3 +860,42 @@ func TestOperationHookCallerProductRoutingAndPin(t *testing.T) {
 		t.Fatalf("err = %v, want UnsupportedProductRouting", err)
 	}
 }
+
+type failingRoutingFakeCaller struct {
+	fakeCaller
+}
+
+func (f *failingRoutingFakeCaller) CallerForProduct(string, string) (Caller, error) {
+	return nil, ecerrors.Client("RouteUnavailable", "oss routing unavailable")
+}
+
+func TestOperationHookCallerProductRoutingError(t *testing.T) {
+	hookCaller := operationHookCaller{caller: &failingRoutingFakeCaller{}}
+	if _, err := hookCaller.CallProduct(context.Background(), "oss", "GetBucketInfo", nil); err == nil || !strings.Contains(err.Error(), "RouteUnavailable") {
+		t.Fatalf("err = %v, want routing failure propagated", err)
+	}
+}
+
+func TestWorkflowHookStepSkippedOnDryRun(t *testing.T) {
+	spechooks.RegisterWorkflowOperation("engine-test", "hook-dry", "derive", func(_ context.Context, _ spechooks.OperationCaller, _ map[string]any) (map[string]any, error) {
+		t.Fatal("hook must not run for dry-run results")
+		return nil, nil
+	})
+	resource := spec.ResourceSpec{
+		Product:  "engine-test",
+		Resource: "hook-dry",
+		Bindings: map[string]spec.Binding{"dry_probe": {API: "Describe"}},
+	}
+	caller := &fakeCaller{responses: []map[string]any{{"DryRun": true}}}
+	operation := spec.Operation{Workflow: []spec.WorkflowStep{{Binding: "dry_probe"}, {Hook: "derive"}}}
+	result, err := NewExecutor(resource, caller).executeOperationWorkflow(context.Background(), Request{}, operation)
+	if err != nil {
+		t.Fatalf("workflow: %v", err)
+	}
+	if !result.DryRun {
+		t.Fatalf("result = %#v, want dry-run signal", result)
+	}
+	if len(caller.calls) != 1 || caller.calls[0].operation != "Describe" {
+		t.Fatalf("calls = %#v", caller.calls)
+	}
+}

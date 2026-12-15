@@ -2731,6 +2731,28 @@ func TestOpenAPICallerCallerForProductRoutesOSSToOSSUtilCaller(t *testing.T) {
 	}
 }
 
+func TestOpenAPICallerCallerForProductOSSEndpointRegionOverride(t *testing.T) {
+	caller := &OpenAPICaller{
+		Product: "cr",
+		Region:  "cn-beijing",
+		Profile: resolvedOpenAPIProfile{ExpectedAccountID: "1234567890", PinCredentialIdentity: true},
+	}
+	routed, err := caller.CallerForProduct("oss", "cn-hangzhou")
+	if err != nil {
+		t.Fatalf("CallerForProduct: %v", err)
+	}
+	ossCaller, ok := routed.(*OSSUtilCaller)
+	if !ok {
+		t.Fatalf("routed caller type %T, want *OSSUtilCaller", routed)
+	}
+	if ossCaller.Region != "cn-hangzhou" {
+		t.Fatalf("endpointRegion must override the routed OSS region: %#v", ossCaller)
+	}
+	if ossCaller.Profile.ExpectedAccountID != "1234567890" || !ossCaller.Profile.PinCredentialIdentity {
+		t.Fatalf("routed OSS caller must keep the credential pin: %#v", ossCaller)
+	}
+}
+
 func TestOpenAPICallerCallerForProductPreservesTemplateScrubbing(t *testing.T) {
 	const secret = "SyntheticRegistryPass99"
 	newTemplateCallerWithSecret := func(fake *fakeOpenAPIExecutor, rememberedSecret string) *OpenAPICaller {
