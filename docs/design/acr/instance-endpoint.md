@@ -6,7 +6,7 @@
 
 别名：无（`endpoint` 已是短名；完整命令路径 `ecctl acr instance endpoint`）。
 
-本文件描述 `ecctl acr instance endpoint` 的 interface 级命令设计：每个操作命令对应哪些 cr API、范围边界、兼容性、验证与清理。本轮为第 1 版设计卡，按 Issue #236 要求先经人工批准再开发。承接已关闭的 #147（PR #155 交付 acr.instance 只读 + create/delete）。
+本文件描述 `ecctl acr instance endpoint` 的 interface 级命令设计：每个操作命令对应哪些 cr API、范围边界、兼容性、验证与清理。本轮为第 2 版设计卡（R2 修订）：v1 已获批准并完成开发与离线验证，live E2E 实测发现 enable/disable 为异步过渡、只读用例断言与框架输出契约不符（见 enable/disable 章节与「待核实契约的结论」），v2 精化 waiter 等待目标为稳态并修正 E2E 断言约定，重新送人工批准。承接已关闭的 #147（PR #155 交付 acr.instance 只读 + create/delete）。
 
 ## 产品与资源身份
 
@@ -59,7 +59,7 @@
 - internet：[GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)（EndpointType=Internet）。返回 Status、Enable、AclEnable、AclEntries[{Entry,Comment}]、Domains[{Domain,Type}]。
 - vpc：[GetInstanceVpcEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancevpcendpoint)。返回 Enable、Domains[]、LinkedVpcs[{VpcId,VswitchId,Ip,Status,DefaultAccess,Issue}]、ModuleName。
 
-注意事项：get 默认即主详情 API，无附加 `--with-*`。`inner` 入口无详情 API，get 不接受 `inner`。禁用态入口仍可 get（只读探针确证：Chart internet Enable=false 时 GetInstanceEndpoint 正常返回 Enable=false，且无 Status 字段）。
+注意事项：get 默认即主详情 API，无附加 `--with-*`。`inner` 入口无详情 API，get 不接受 `inner`。禁用稳态入口仍可 get（只读探针确证：Chart internet Enable=false 时 GetInstanceEndpoint 正常返回 Enable=false，且无 Status 字段）；disable 后的短暂过渡态返回 Enable=false 且 Status=DELETING（live 实测，见 enable/disable 章节）。
 
 ## `ecctl acr instance endpoint list`
 
@@ -77,13 +77,15 @@
 
 公网入口能力开关（运行态访问能力的开通/关闭，属 Action 词表 enable/disable，参考 rg notification / agentrun template 先例）。
 
-调用 API：[UpdateInstanceEndpointStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updateinstanceendpointstatus)。`Enable=true`（enable）/ `Enable=false`（disable），`EndpointType=Internet`，`ModuleName` 透传 --module。变更后回读 GetInstanceEndpoint 确认 Enable 达到目标值。
+调用 API：[UpdateInstanceEndpointStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updateinstanceendpointstatus)。`Enable=true`（enable）/ `Enable=false`（disable），`EndpointType=Internet`，`ModuleName` 透传 --module。变更后回读 GetInstanceEndpoint 确认达到目标稳态（见下）。
 
 注意事项：
 
 - 仅公网入口支持状态开关（API EndpointType 只支持 Internet），故 enable/disable **不带 endpoint_type 位置参数**，隐含作用于 internet 入口；接受 `--instance`、`--module`。VPC 入口无状态开关 API。
-- 等待目标：以 GetInstanceEndpoint 的 `Enable` 字段为目标（enable→true、disable→false），而非 Status。只读探针确证禁用态入口无 Status 字段，故 waiter 必须匹配 enable 布尔值。enable 后 Status 可能经历 CREATING→RUNNING，回读以 Enable 为准。
-- 默认等待回读；提供 `--no-wait`/`--timeout` 控制（同 acr.instance 约定）。
+- 等待目标（v2 修订）：状态开关为异步过渡，waiter 等待**稳态**而非仅 Enable 布尔。官方 GetInstanceEndpoint 的 Status ∈ {CREATING, RUNNING, DELETING}（文档 + 固定元数据核验）；live 实测 enable 返回后 Enable=true 立即可见但 Status=CREATING 持续约 68s 才转 RUNNING，期间紧随的 disable 被服务拒绝 INSTANCE_ACCESS_OPERATE_NOT_ALLOWED（RequestId 01A279C6-5FD0-54B8-892D-62F026D69BCA；该拒绝码官方文档未列，属观测行为）。
+  - enable waiter：`enable=true` 且 `status=RUNNING`（match.fields 叠加；框架 waiterRequestedFieldsMatched 对缺失字段判不匹配，Status 未就绪时继续轮询，安全）。
+  - disable waiter：`enable=false` 且 Status 缺失（match.excludes `status ∈ {CREATING,RUNNING,DELETING}` 表达，纯 spec）。live 实测 disable 返回后 Enable=false 立即可见但 Status=DELETING 短暂存在，禁用稳态无 Status；等待过渡完成，避免紧随的 enable 落入过渡态被同类拒绝。
+- 等待超时：enable/disable 默认 timeout 300s、interval 2s（实测过渡约 68s，留余量；量级同 acr.instance delete 300s）。默认等待回读；提供 `--no-wait`/`--timeout` 控制（同 acr.instance 约定）。
 
 ## 兼容性
 
@@ -91,6 +93,7 @@
 - 不新增 Exception/API 转译：入口 API 原始 code/message/request_id 透传 actions[]；NotFound 归一沿用全局规则（get 明确请求 ID 且云 API 返回不存在时）。
 - 白名单批量参数用官方非弃用的 `Entries`，不依赖已 deprecated 的 `Entry`/`Comment` 单值，避免上游移除弃用参数时破坏。
 - module 默认 Registry 与省略 ModuleName 的服务端行为一致；显式 Chart 走 Chart 入口。
+- v2 waiter 精化仅改变 enable/disable 的默认等待目标与超时（120s→300s），命令面、参数与输出结构不变；本资源尚未发布，无对外兼容性影响。相对 v1 已批准设计的行为差异（enable/disable 返回时点从「Enable 达标」改为「稳态达标」）以本卡重新送审为准。
 
 ## 验证与清理
 
@@ -110,7 +113,8 @@ E2E 计划（live_e2e 阶段执行，按变更操作 + 必要依赖）：
 - 本资源是新增子资源，独立于被排除的 acr.instance（排除理由仅针对实例 create/delete 付费/退订不可恢复）；入口操作均免费配置变更，需为本资源新增 coverage 条目与用例，复用 acr.instance lookup 前置。
 - 白名单增删：用**运行专属条目**（如 TEST-NET `192.0.2.0/24`），add→回读 AclEntries 含该条目→remove→回读不含。**绝不删除共享实例既有的 127.0.0.1/32 基线条目**，保持 AclEnable 基线不变。
 - 关联 VPC 增删：运行专属依赖——在实例地域 cn-beijing 自建临时 VPC + vSwitch（vpc/vswitch 免费、已有授权可自建），link→回读 LinkedVpcs 含该 VPC→unlink→回读不含，随后删除 vSwitch/VPC 并确认清理。`--create-dns-record` 默认 false 以避免 PrivateZone 角色/记录副作用。
-- 状态开关：优先选 **Chart internet**（基线 Enable=false）做 enable→回读 Enable=true→disable→回读 Enable=false，恢复基线且不切断任何在用公网访问；避免对已启用的 Registry internet 做禁用窗口。该操作仍属对共享实例访问配置的重配，live_e2e 前需按任务实际授权确认（Issue 已要求「优先用授权的隔离实例或运行专属的访问条目验收」）；若授权不足则状态开关项交维护者确认或降级为只读验证。
+- 状态开关：优先选 **Chart internet**（基线 Enable=false）做 enable→回读 Enable=true 且 Status=RUNNING→disable→回读 Enable=false 且无 Status，恢复基线且不切断任何在用公网访问；waiter 内建过渡等待（实测 CREATING→RUNNING 约 68s），用例无需 sleep/poll 原语。避免对已启用的 Registry internet 做禁用窗口。该操作仍属对共享实例访问配置的重配，live_e2e 前需按任务实际授权确认（Issue 已要求「优先用授权的隔离实例或运行专属的访问条目验收」）；若授权不足则状态开关项交维护者确认或降级为只读验证。
+- 断言约定（v2 修正，R1 live 发现 B1）：只读 list/get 成功输出不含 actions（框架读路径 list 仅 pagination+items、get 仅 {endpoint:item}）；actions 断言仅用于 update/enable/disable 变更步骤与错误 envelope。用例只读成功步骤不得断言 actions。
 - 清理顺序：先 unlink/删除运行专属白名单条目与关联 VPC，再删除自建 vSwitch/VPC；状态开关恢复基线。所有运行专属资源归属本次运行，清理 journal 记录 region/surface/binary。
 - 离线：`make metadata-prepare`、`make generate`、`make test`、`make lint`、`make -C e2e lint`；整个匹配能力面离线校验，拒绝无效条目。
 
@@ -118,7 +122,8 @@ E2E 计划（live_e2e 阶段执行，按变更操作 + 必要依赖）：
 
 - 入口无独立 create/delete：cr/2018-12-01 无对应 API（本地元数据 + Explorer 双重核对），入口随实例存在。
 - EndpointType 取值：GetInstanceEndpoint/UpdateInstanceEndpointStatus/ACL API 官方「只支持 Internet」；list 返回 internet/vpc/inner（Registry）。inner 无详情/变更 API，仅 list 透传。
-- 禁用态 get 行为：只读探针确证 Chart internet Enable=false 时 GetInstanceEndpoint 正常返回且无 Status 字段，故 enable/disable waiter 匹配 Enable 布尔值而非 Status。
+- 禁用态 get 行为：只读探针确证 Chart internet 禁用稳态 Enable=false 时 GetInstanceEndpoint 正常返回且无 Status 字段；live 实测 disable 后短暂 Status=DELETING（过渡态）。故 v2 waiter 以「Enable 达标 + Status 稳态」为目标（enable 等 RUNNING，disable 等 Status 缺失）。
+- 状态开关异步性（live 观测，2026-12-15 run 236live1 + 诊断探针）：enable 后 Enable=true/Status=CREATING，约 68s 转 RUNNING；CREATING 期间 disable 被拒 INSTANCE_ACCESS_OPERATE_NOT_ALLOWED（RequestId 01A279C6-5FD0-54B8-892D-62F026D69BCA），RUNNING 后 disable 成功（RequestId 01A279CA-0A45-5CC1-BC20-9987E16B3184）；disable 后 Enable=false/Status=DELETING，稳态无 Status。UpdateInstanceEndpointStatus 官方文档未列过渡态拒绝码（仅 403 NoPrivilege / 500 SystemError），以上均为观测证据。
 - 白名单批量：官方 Entry/Comment 已 deprecated，改用 Entries 批量（array of {Entry,Comment}）；本设计用 Entries。
 - 白名单添加是否自动置 AclEnable=true、删除最后一条是否自动关闭 ACL：官方文档未明确。E2E 仅在已启用 ACL 的入口上增删运行专属条目、保留基线条目，不触发该边界；如后续需覆盖该行为另行核实。
 - EnableCreateDNSRecordInPvzt 副作用：true 自动创建 PrivateZone 服务关联角色与解析记录；unlink 是否自动清理已创建的解析记录官方未明确，默认 false 规避，如需开启须人工确认清理边界。
@@ -136,5 +141,6 @@ E2E 计划（live_e2e 阶段执行，按变更操作 + 必要依赖）：
 - [DeleteInstanceVpcEndpointLinkedVpc - 移除可访问实例的VPC实例](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteinstancevpcendpointlinkedvpc)
 - [API 概览（cr/2018-12-01，RPC，实例访问控制管理）](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-overview)
 - [OpenAPI Explorer cr/2018-12-01 api-docs.json](https://api.aliyun.com/meta/v1/products/cr/versions/2018-12-01/api-docs.json)
-- 固定元数据锁 aliyun/aliyun-openapi-meta@`674230d8a80b7797a10cf5cebce4a5f529796577`（cr/2018-12-01，8 个入口 API 参数/响应逐项离线核验；2026-12-14 本轮 make metadata-prepare/check 通过）。上述官方页面已于 2026-12-14 抓取核对。
+- 固定元数据锁 aliyun/aliyun-openapi-meta@`674230d8a80b7797a10cf5cebce4a5f529796577`（cr/2018-12-01，8 个入口 API 参数/响应逐项离线核验；2026-12-14 本轮 make metadata-prepare/check 通过）。上述官方页面已于 2026-12-14 抓取核对；GetInstanceEndpoint / UpdateInstanceEndpointStatus 于 2026-12-15 复核（Status 枚举与错误码表）。
 - 只读基线探针（2026-12-14，本机 ARUN，STS pin 确证）：证据目录 `~/.local/state/ecctl-236-endpoint-plan-r1/`（sts-identity.json、baseline-list-endpoint.json、baseline-get-internet.json、baseline-get-vpc.json、baseline-list-chart.json、baseline-get-chart-internet-disabled.json）。探针仅只读，零资源影响、零付费，共享实例未被变更。
+- live E2E R1 与诊断探针（2026-12-15，本机 ARUN，STS pin 同前）：证据目录 `~/.local/state/ecctl-236-endpoint-live-r1/`（run1/runner.log、run1/e2e-report.json、diag-enable.json、diag-transition-timing.txt、diag-disable-restore.json、run1-cleanup-disable-chart.json、sts-identity.json）。运行专属 VPC/vSwitch 已清理，Chart internet 已恢复禁用基线，共享实例无残留变更。

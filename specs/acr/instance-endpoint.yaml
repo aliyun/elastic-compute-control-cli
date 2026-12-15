@@ -144,16 +144,19 @@ waiters:
     match:
       fields:
         enable: "true"
+        status: RUNNING
     interval: 2s
-    timeout: 120s
+    timeout: 300s
   internet_disabled:
     probe: internet_detail
     target: "false"
     match:
       fields:
         enable: "false"
+      excludes:
+        status: '["CREATING","RUNNING","DELETING"]'
     interval: 2s
-    timeout: 120s
+    timeout: 300s
 
 bindings:
   add_acl_entries:

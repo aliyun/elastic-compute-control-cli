@@ -93,7 +93,7 @@ ecctl acr instance endpoint disable [flags]
 关闭公网入口
 
 - 类型：`mutation` · 风险：medium
-- 同步：等待 `false`（waiter `internet_disabled`，超时 `120s`）；用 `--no-wait` 跳过等待。
+- 同步：等待 `false`（waiter `internet_disabled`，超时 `300s`）；用 `--no-wait` 跳过等待。
 
 | API | 调用时机 | 用途 |
 |---|---|---|
@@ -116,7 +116,7 @@ ecctl acr instance endpoint enable [flags]
 开启公网入口
 
 - 类型：`mutation` · 风险：medium
-- 同步：等待 `true`（waiter `internet_enabled`，超时 `120s`）；用 `--no-wait` 跳过等待。
+- 同步：等待 `true`（waiter `internet_enabled`，超时 `300s`）；用 `--no-wait` 跳过等待。
 
 | API | 调用时机 | 用途 |
 |---|---|---|

@@ -93,7 +93,7 @@ ecctl acr instance endpoint disable [flags]
 Disable the internet endpoint
 
 - Kind: `mutation` · Risk: medium
-- Synchronous: waits for `false` (waiter `internet_disabled`, timeout `120s`); use `--no-wait` to skip.
+- Synchronous: waits for `false` (waiter `internet_disabled`, timeout `300s`); use `--no-wait` to skip.
 
 | API | When called | Purpose |
 |---|---|---|
@@ -116,7 +116,7 @@ ecctl acr instance endpoint enable [flags]
 Enable the internet endpoint
 
 - Kind: `mutation` · Risk: medium
-- Synchronous: waits for `true` (waiter `internet_enabled`, timeout `120s`); use `--no-wait` to skip.
+- Synchronous: waits for `true` (waiter `internet_enabled`, timeout `300s`); use `--no-wait` to skip.
 
 | API | When called | Purpose |
 |---|---|---|

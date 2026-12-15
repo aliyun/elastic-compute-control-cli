@@ -30,7 +30,6 @@ steps:
       - 'len($.endpoints[?(@.endpoint_type == "internet")]) == 1'
       - 'len($.endpoints[?(@.endpoint_type == "vpc")]) == 1'
       - 'len($.endpoints[?(@.endpoint_type == "inner")]) == 1'
-      - 'len($.actions[?(@.action_name == "ListInstanceEndpoint")]) == 1'
 
   - name: get internet baseline
     run: >
@@ -45,7 +44,6 @@ steps:
       acl_enable: { eq: true }
     assert:
       - 'len($.endpoint.acl_entries[?(@.entry == "127.0.0.1/32")]) == 1'
-      - 'len($.actions[?(@.action_name == "GetInstanceEndpoint")]) == 1'
 
   - name: get vpc baseline
     run: >
@@ -57,8 +55,6 @@ steps:
       instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
       module: { eq: Registry }
       enable: { eq: true }
-    assert:
-      - 'len($.actions[?(@.action_name == "GetInstanceVpcEndpoint")]) == 1'
 
   - name: list chart endpoints
     run: >
@@ -303,6 +299,7 @@ steps:
       endpoint_type: { eq: internet }
       module: { eq: Chart }
       enable: { eq: true }
+      status: { eq: RUNNING }
 
   - name: disable chart internet
     depends_on: [get chart internet enabled]
@@ -329,3 +326,4 @@ steps:
       endpoint_type: { eq: internet }
       module: { eq: Chart }
       enable: { eq: false }
+      status: { exists: false }

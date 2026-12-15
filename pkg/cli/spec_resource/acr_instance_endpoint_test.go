@@ -31,6 +31,16 @@ func fakeEndpointInternet(enable bool, aclEnable bool) map[string]any {
 	}
 }
 
+func fakeEndpointInternetWithStatus(enable bool, aclEnable bool, status string) map[string]any {
+	response := fakeEndpointInternet(enable, aclEnable)
+	if status == "" {
+		delete(response, "Status")
+	} else {
+		response["Status"] = status
+	}
+	return response
+}
+
 func fakeEndpointVpc(enable bool) map[string]any {
 	return map[string]any{
 		"RequestId":  "req-get-vpc",
@@ -289,9 +299,9 @@ func TestACRInstanceEndpointEnableDisableWaiter(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSpecCaller{responses: []map[string]any{
 			{"RequestId": "req-enable", "Code": "success", "IsSuccess": true},
-			fakeEndpointInternet(false, false),
-			fakeEndpointInternet(true, false),
-			fakeEndpointInternet(true, false),
+			fakeEndpointInternetWithStatus(true, false, "CREATING"),
+			fakeEndpointInternetWithStatus(true, false, "RUNNING"),
+			fakeEndpointInternetWithStatus(true, false, "RUNNING"),
 		}}
 		runCLI := acrEndpointCaller(t, fake)
 		stdout, stderr, code := runCLI("acr", "instance", "endpoint", "enable", "--instance", "cri-123", "--module", "Chart", "--region", "cn-beijing")
@@ -311,7 +321,7 @@ func TestACRInstanceEndpointEnableDisableWaiter(t *testing.T) {
 			}
 		}
 		endpoint, _ := decodeObject(t, stdout)["endpoint"].(map[string]any)
-		if endpoint == nil || endpoint["enable"] != true || endpoint["endpoint_type"] != "internet" {
+		if endpoint == nil || endpoint["enable"] != true || endpoint["endpoint_type"] != "internet" || endpoint["status"] != "RUNNING" {
 			t.Fatalf("endpoint = %#v; stdout=%s", endpoint, stdout)
 		}
 	})
@@ -319,8 +329,9 @@ func TestACRInstanceEndpointEnableDisableWaiter(t *testing.T) {
 		t.Parallel()
 		fake := &fakeSpecCaller{responses: []map[string]any{
 			{"RequestId": "req-disable", "Code": "success", "IsSuccess": true},
-			fakeEndpointInternet(false, false),
-			fakeEndpointInternet(false, false),
+			fakeEndpointInternetWithStatus(false, false, "DELETING"),
+			fakeEndpointInternetWithStatus(false, false, ""),
+			fakeEndpointInternetWithStatus(false, false, ""),
 		}}
 		runCLI := acrEndpointCaller(t, fake)
 		stdout, stderr, code := runCLI("acr", "instance", "endpoint", "disable", "--instance", "cri-123", "--region", "cn-beijing")
@@ -333,6 +344,9 @@ func TestACRInstanceEndpointEnableDisableWaiter(t *testing.T) {
 		endpoint, _ := decodeObject(t, stdout)["endpoint"].(map[string]any)
 		if endpoint == nil || endpoint["enable"] != false {
 			t.Fatalf("endpoint = %#v; stdout=%s", endpoint, stdout)
+		}
+		if _, ok := endpoint["status"]; ok {
+			t.Fatalf("disabled steady state must not carry status: %#v", endpoint)
 		}
 	})
 	t.Run("enable no-wait skips readback", func(t *testing.T) {
