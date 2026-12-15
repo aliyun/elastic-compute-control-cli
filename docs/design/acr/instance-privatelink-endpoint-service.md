@@ -5,7 +5,7 @@
 ## 资源身份与 CLI 作用域
 
 - 规范 ID：`acr.instance.privatelink-endpoint-service`；`parent: instance`；spec 文件 `specs/acr/privatelink-endpoint-service.yaml`（`schema_version: 2`，`product: acr`，`api_product: cr`，`kind: regional`）。命令、schema 自省与文档索引保留完整嵌套路径，不压平。
-- 命令形态：`ecctl acr instance privatelink-endpoint-service <action> [service-id] --instance <cri-id>`。长资源名设产品内别名 `creps`（ServiceId 稳定前缀 `creps-`，如 `creps-7da1ad476b7349****`）；别名只作输入捷径，canonical 名不变。兄弟资源 #240 终端节点连接 ID 前缀为 `crep-`，两者别名不冲突。
+- 命令形态：`ecctl acr instance privatelink-endpoint-service <action> [service-id] --instance <cri-id>`。长资源名在 spec 显式声明产品内别名 `aliases: [creps]`（沿 acr.namespace `ns`、acr.repository `repo` 先例；ServiceId 稳定前缀 `creps-`，如 `creps-7da1ad476b7349****`），如 `ecctl acr instance creps list --instance <cri-id>`；别名只作输入捷径，schema 自省与参考文档保留 canonical 名。get 动作沿兄弟资源保留 `show/describe` 别名。兄弟资源 #240 终端节点连接 ID 前缀为 `crep-`，两者别名不冲突。
 - identity：`field: id`，`prefix: creps-`，probe 映射 `id: $.ServiceId`；`output_root` one `privatelink_endpoint_service` / many `privatelink_endpoint_services`（沿 `ecs launch-template` 多词资源 snake_case 约定）。
 - 生命周期：create 开通（异步，PENDING/CREATING/VERIFYING → RUNNING，FAILED 为失败态）；delete 关闭（DELETING → 不存在）。状态枚举以固定元数据为准：`PENDING/CREATING/VERIFYING/RUNNING/DELETING/FAILED`。本 API 族无修改类接口，不实现 update。
 - 公开面资源，非隐藏面。地域随 profile 解析（`$context.region`），实例必须与调用地域一致。
@@ -64,16 +64,18 @@
 
 ## 验证与清理（E2E）
 
-- 执行端：本机 ARUN；身份为测试 profile（External credential_process，私有 `ECCTL_ALIYUN_CONFIG_PATH`，pin AccountId/RAMUser，真实值仅存本机私有配置与执行证据）；地域 cn-beijing；预算：零新增付费（开通免费、不创建终端节点）。
-- 前置：忽略的 `e2e.local.yaml` 声明 `prerequisites` `acr.instance`（mode=lookup，共享 Enterprise_Basic RUNNING 实例，沿 namespace/repository 用例先例）。**严禁删除或变配该共享实例**；本资源 create/delete 只开关该实例的终端节点访问控制，不改实例规格与计费。
-- 只读预检（live 前）：`ecctl acr instance privatelink-endpoint-service list --instance <shared>` 验证白名单与功能可用性；若白名单未开通、地域未发布或专有网络额度不足（create 报 `OperationDenied.InstanceAccess`），live 受阻交维护者，不擅自修改共享实例的既有访问配置腾挪额度。
-- 用例 `cases/acr/privatelink-endpoint-service-lifecycle.yaml`（注册表键 `acr/privatelink-endpoint-service`，沿 rg/version 嵌套资源先例；`requires_prerequisites: [acr.instance]`，serial）：
-  1. create：断言 `actions[]` 含 CreatePrivateLinkEndpointService、回读 `status=RUNNING`、`id` 前缀 `creps-`、`module_name=Registry`；capture `service_id`；teardown `delete <service-id> --instance <shared> --force`。
+- 执行端：本机 ARUN；身份为测试 profile（External credential_process，私有 `ECCTL_ALIYUN_CONFIG_PATH`，pin AccountId/RAMUser，真实值仅存本机私有配置与执行证据）；地域 cn-beijing。
+- 不复用任何已有资源（维护者 2026-12-15 指示）：实例与终端节点服务均为本 run 自建的一次性资源。`e2e/fixtures/stack.yaml` 新增 fixture 节点 `acr_instance_privatelink`（`resource: acr/instance`，`mode: create`，`lifetime: execution`，本用例专用、不跨执行单元租用）：run `ecctl acr instance create --name {{.resource_prefix}}-pls --spec basic --period 1 --site cn`（默认等待 RUNNING，create waiter 600s），`at: $.instance` capture 实例 id；teardown `ecctl acr instance delete <instance-id> --site cn`（RefundInstance 退订并立即释放，等待 absent）。实例不支持 tag，归属以 run 唯一名称与清理 journal 为准。用例以 suite 级 `needs: [acr_instance_privatelink]` 引用，不再声明 `requires_prerequisites: [acr.instance]`，不读取 `e2e.local.yaml` 共享实例。
+- 预算与计费：终端节点服务开通本身免费、不创建终端节点；实例前置为付费操作——每 run 生成一笔 Enterprise_Basic 包月预付费订单并自动支付，清理时经 RefundInstance 退还实付金额（已用代金券不退、退订不可恢复）。RefundInstance 仅支持直销客户：preflight 须确认测试账号可退订；若返回产品支持限制，停止 live 交维护者工单开通，不留不可清理的付费实例。
+- 与 `acr/instance` E2E 排除的边界：排除（维护者 2026-11-30）针对该资源自身的自动化 E2E 用例与注册表操作条目，继续有效；本设计仅将 instance create/delete 用作本资源 run 的 fixture 前置，依据维护者 2026-12-15 对本工作项的明确指示，不为 acr/instance 新增用例或注册表条目。
+- 只读预检（live 前）：fixture 实例 RUNNING 后，先在本 run 实例上 `ecctl acr instance creps list --instance <run-instance>` 验证白名单与功能可用性；若白名单未开通、地域未发布或专有网络额度不足（create 报 `OperationDenied.InstanceAccess`），live 受阻交维护者，fixture teardown 仍退订本 run 实例。
+- 用例 `cases/acr/privatelink-endpoint-service-lifecycle.yaml`（注册表键 `acr/privatelink-endpoint-service`，沿 rg/version 嵌套资源先例；suite 级 `needs: [acr_instance_privatelink]`，serial）：
+  1. create：断言 `actions[]` 含 CreatePrivateLinkEndpointService、回读 `status=RUNNING`、`id` 前缀 `creps-`、`module_name=Registry`；capture `service_id`；teardown `delete <service-id> --instance <run-instance> --force`。
   2. get：断言 id/status/instance/module_name 与 create 一致。
-  3. list：`--limit 1` token 分页，断言 `pagination.limit=1`、`next_token` 形态与本页包含/可达本服务；按 `--next-token` 翻页回读本服务。
+  3. list：`--limit 1` token 分页，断言 `pagination.limit=1`、`next_token` 形态与本页包含/可达本服务（新建实例无其他服务，列表仅含本 run 服务）；按 `--next-token` 翻页回读本服务。
   4. delete（默认 force=false）：预检无关联终端节点后删除，等待 absent。
   5. get 已删除服务：断言 exit 4 NotFound。
-- 清理顺序：先删本 run 创建的服务（teardown 兜底 `--force`）→ 回读 absent 确认；共享实例与其既有配置零改动；清理 journal 仅 replay 本 run 的 ecctl delete 命令。
+- 清理顺序：先删本 run 创建的服务（teardown 兜底 `--force`）→ 回读 absent 确认 → fixture teardown 退订释放本 run 实例 → 回读实例 absent 确认；任何已有资源零改动；清理 journal 仅 replay 本 run 的 ecctl delete 命令（服务与实例）。
 - 门禁：`make -C e2e lint`；公共面 runner `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线覆盖整个匹配能力面；live 只跑本资源四个操作及必要依赖，逐项 `live-pass`、无新增 offline/invalid；基线 offline 例外按原记录。
 - 离线验证：`make metadata-prepare`、`make test`、`make lint`（含 specgen -check 与 specdrift）、schema 自省断言嵌套 ID 与 parent、参考文档生成与 website 测试。
 
@@ -89,3 +91,4 @@
 - OpenAPI Explorer 官方元数据（已逐接口核对参数、必填项、枚举、错误码与 RAM 授权）：[Create](https://api.aliyun.com/meta/v1/products/cr/versions/2018-12-01/apis/CreatePrivateLinkEndpointService/api.json)、[Get](https://api.aliyun.com/meta/v1/products/cr/versions/2018-12-01/apis/GetPrivateLinkEndpointService/api.json)、[List](https://api.aliyun.com/meta/v1/products/cr/versions/2018-12-01/apis/ListPrivateLinkEndpointServices/api.json)、[Delete](https://api.aliyun.com/meta/v1/products/cr/versions/2018-12-01/apis/DeletePrivateLinkEndpointService/api.json)。
 - [终端节点访问控制用户文档（白名单、地域、SLR、配额与计费）](https://help.aliyun.com/zh/acr/user-guide/configuring-access-control-for-endpoint-nodes)。
 - 固定元数据：`aliyun/aliyun-openapi-meta` 候选 revision `ac4af8ef6f91fa5171a958d8ed5a9cee5c91644c`（ssh ls-remote 核实为 master HEAD；codeload 归档逐文件核对 8 个 PrivateLink 接口契约）；base revision `674230d8a80b7797a10cf5cebce4a5f529796577`（仓库当前锁）。
+- 维护者设计评审指示（Harness 工作项评论，2026-12-15，奇潭）：「需要有别名，e2e不复用已有资源。」本修订据此落实：spec 显式 `aliases: [creps]`；E2E 改为 run 自建一次性实例 fixture，不复用任何已有资源。
