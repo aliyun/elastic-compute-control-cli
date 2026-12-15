@@ -6,7 +6,7 @@ The English site is the default locale. Simplified Chinese content lives under `
 
 ## Requirements
 
-- Node.js 20 or later
+- Node.js 20.19.0 or later
 - npm
 
 ## Development
