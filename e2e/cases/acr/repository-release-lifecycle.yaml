@@ -1,0 +1,142 @@
+# ACR Helm Chart version (release) lifecycle inside a protected Enterprise
+# Edition instance. The instance (acr.instance) is a lookup prerequisite declared
+# in the cn-beijing region profile and is never created or deleted by the suite.
+# Chart versions can only be created through the data plane (helm push); the
+# dedicated acr.chart_release prerequisite provides a run-scoped chart namespace
+# and repository preloaded with chart-a 0.1.0 / 0.2.0 and chart-b 0.1.0. That
+# bundle is prepared under the maintainer's one-run authorization (temporary
+# Chart internet endpoint + run-specific IP allowlist, restored to baseline after
+# the run) and stays offline until it is prepared. The case lists and precisely
+# deletes versions; the bundle teardown removes the repository/namespace and
+# restores the endpoint/ACL baseline. Without --force, delete first confirms
+# across every ListChartRelease page that the target (chart, release) exists and
+# returns NotFound when it does not; --force skips that preflight.
+resource: acr/release
+execution: dag
+requires_prerequisites: [acr.instance]
+serial: true
+timeout: 15m
+
+steps:
+  - name: list releases first page
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr repository release list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+      --repository {{.prerequisites.acr.chart_release.repo_name}}
+      --limit 2 --page 1
+    expect:
+      $.total: { eq: 3 }
+      $.releases: { type: array, len: 2 }
+      $.pagination.page: { eq: 1 }
+      $.pagination.limit: { eq: 2 }
+      $.pagination.returned: { eq: 2 }
+      $.pagination.next_page: { eq: 2 }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListChartRelease")]) == 1'
+
+  - name: list releases second page
+    depends_on: [list releases first page]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr repository release list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+      --repository {{.prerequisites.acr.chart_release.repo_name}}
+      --limit 2 --page 2
+    expect:
+      $.total: { eq: 3 }
+      $.releases: { type: array, len: 1 }
+      $.pagination.page: { eq: 2 }
+      $.pagination.returned: { eq: 1 }
+
+  - name: list releases filtered by chart
+    depends_on: [list releases first page]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr repository release list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+      --repository {{.prerequisites.acr.chart_release.repo_name}}
+      --filter chart=chart-a
+    expect:
+      $.releases: { type: array, min_len: 1 }
+    assert:
+      - 'len($.releases[?(@.chart == "chart-a")]) == 2'
+      - 'len($.releases[?(@.chart == "chart-a" && @.release == "0.1.0")]) == 1'
+      - 'len($.releases[?(@.chart == "chart-a" && @.release == "0.2.0")]) == 1'
+
+  - name: delete chart-a 0.1.0
+    depends_on: [list releases second page, list releases filtered by chart]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr repository release delete 0.1.0
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+      --repository {{.prerequisites.acr.chart_release.repo_name}}
+      --chart chart-a
+    expect:
+      $.deleted: { eq: true }
+      $.release.release: { eq: "0.1.0" }
+      $.release.chart: { eq: chart-a }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteChartRelease")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListChartRelease")]) >= 1'
+
+  - name: adjacent versions retained
+    depends_on: [delete chart-a 0.1.0]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr repository release list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+      --repository {{.prerequisites.acr.chart_release.repo_name}}
+    expect:
+      $.total: { eq: 2 }
+    assert:
+      - 'len($.releases[?(@.chart == "chart-a" && @.release == "0.2.0")]) == 1'
+      - 'len($.releases[?(@.chart == "chart-b" && @.release == "0.1.0")]) == 1'
+      - 'len($.releases[?(@.chart == "chart-a" && @.release == "0.1.0")]) == 0'
+
+  - name: delete absent version not found
+    depends_on: [adjacent versions retained]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr repository release delete 9.9.9
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+      --repository {{.prerequisites.acr.chart_release.repo_name}}
+      --chart chart-a
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteChartRelease")]) == 0'
+
+  - name: cleanup chart-a 0.2.0
+    depends_on: [delete absent version not found]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr repository release delete 0.2.0
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+      --repository {{.prerequisites.acr.chart_release.repo_name}}
+      --chart chart-a
+    not_found_ok: true
+    expect:
+      $.deleted: { eq: true }
+
+  - name: cleanup chart-b 0.1.0
+    depends_on: [cleanup chart-a 0.2.0]
+    requires_prerequisites: [acr.chart_release]
+    run: >
+      ecctl acr repository release delete 0.1.0
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.prerequisites.acr.chart_release.namespace}}
+      --repository {{.prerequisites.acr.chart_release.repo_name}}
+      --chart chart-b
+    not_found_ok: true
+    expect:
+      $.deleted: { eq: true }

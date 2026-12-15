@@ -1,0 +1,242 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: release
+parent: repository
+kind: regional
+display_name:
+  en: repository release
+  zh-CN: Chart 版本
+description:
+  en: Manage Helm Chart releases (versions) in a Chart repository of an ACR Enterprise Edition instance
+  zh-CN: 管理 ACR 企业版实例内 Chart 仓库下的 Helm Chart 版本
+examples:
+  - ecctl acr repository release list --instance <cri-id> --namespace <ns> --repository <repo>
+  - ecctl acr repository release list --instance <cri-id> --namespace <ns> --repository <repo> --filter chart=<name> --page 2 --limit 30
+  - ecctl acr repository release delete <version> --instance <cri-id> --namespace <ns> --repository <repo> --chart <chart-name>
+  - ecctl acr repository release delete <version> --instance <cri-id> --namespace <ns> --repository <repo> --chart <chart-name> --force
+
+identity:
+  field: release
+  output_root:
+    one: release
+    many: releases
+
+schema:
+  fields:
+    release:
+      type: string
+      description:
+        en: chart version number (Release)
+        zh-CN: Chart 版本号（Release）
+    chart:
+      type: string
+      description:
+        en: chart name that owns the version (Chart)
+        zh-CN: 版本所属的 Chart 名称（Chart）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    namespace:
+      type: string
+      description:
+        en: chart namespace name that owns the repository (RepoNamespaceName)
+        zh-CN: 仓库所属的 Chart 命名空间名称（RepoNamespaceName）
+    repository:
+      type: string
+      description:
+        en: chart repository name (RepoName)
+        zh-CN: Chart 仓库名称（RepoName）
+    repo_id:
+      type: string
+      description:
+        en: chart repository ID (RepoId, read-only)
+        zh-CN: Chart 仓库 ID（RepoId，只读）
+    status:
+      type: string
+      description:
+        en: chart version status
+        zh-CN: Chart 版本状态
+    size:
+      type: integer
+      description:
+        en: chart version size in bytes
+        zh-CN: Chart 版本大小（字节）
+    modified_time:
+      type: integer
+      description:
+        en: last modified time (UNIX timestamp in milliseconds)
+        zh-CN: 最近修改时间（UNIX 毫秒时间戳）
+
+controls:
+  force:
+    type: boolean
+    default: false
+    description:
+      en: skip the existence preflight and let the delete API decide the result
+      zh-CN: 跳过存在性预检，删除结果由删除 API 决定
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    default: 300s
+    description:
+      en: wait timeout
+      zh-CN: 等待超时时间
+  filter:
+    type: key_value
+    repeatable: true
+    description:
+      en: filter expression key=value
+      zh-CN: 过滤表达式 key=value
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum chart versions to return
+      zh-CN: 最多返回 Chart 版本数量
+  page:
+    type: integer
+    default: 1
+    description:
+      en: results page to return
+      zh-CN: 返回结果页码
+
+probes:
+  list:
+    api: ListChartRelease
+    request:
+      InstanceId: $.instance
+      RepoNamespaceName: $.namespace
+      RepoName: $.repository
+      Chart: $.chart
+      PageNo: $.page
+      PageSize: $.limit
+    response:
+      items: $.ChartReleases
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.Release
+      state: $.Status
+      fields:
+        chart: $.Chart
+        release: $.Release
+        repo_id: $.RepoId
+        instance: $.InstanceId
+        status: $.Status
+        size: $.Size
+        modified_time: $.ModifiedTime
+      absent:
+        when_empty_for_requested_ids: true
+
+waiters:
+  absent_after_delete:
+    probe: list
+    target: absent
+    interval: 2s
+    timeout: 300s
+
+bindings:
+  delete_chart_release:
+    api: DeleteChartRelease
+    hooks:
+      before: [ensure_chart_release_present]
+      record_api_calls: true
+      api_calls:
+        - hook: ensure_chart_release_present
+          api: ListChartRelease
+          phase: preflight
+          condition: input.force != true
+          purpose:
+            en: Confirm across all pages that the target (chart, release) exists before deleting it without --force.
+            zh-CN: 未加 --force 删除前，逐页确认目标 (chart, release) 存在。
+    request:
+      InstanceId: $.instance
+      RepoNamespaceName: $.namespace
+      RepoName: $.repository
+      Chart: $.chart
+      Release: $.release
+      Force: $.force
+    require_all:
+      - request: InstanceId
+      - request: RepoNamespaceName
+      - request: RepoName
+      - request: Chart
+      - request: Release
+    request_id_from: $.RequestId
+
+operations:
+  delete:
+    examples:
+      - ecctl acr repository release delete <version> --instance <cri-id> --namespace <ns> --repository <repo> --chart <chart-name>
+      - ecctl acr repository release delete <version> --instance <cri-id> --namespace <ns> --repository <repo> --chart <chart-name> --force
+    description:
+      en: "Delete a single chart version. Without --force the CLI pages through ListChartRelease to confirm the target (chart, release) exists and returns NotFound when it does not. The preflight and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-present operation, and a version recreated by another client between the check and the deletion can still be deleted by the server. Pause writers that push to this repository before deleting it. --force skips the CLI existence preflight and lets the delete API decide the result; it does not change the precise single-version deletion semantics."
+      zh-CN: "删除单个 Chart 版本。未加 --force 时 CLI 逐页查询 ListChartRelease 确认目标 (chart, release) 存在，不存在时返回 NotFound。预检与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅存在才删」操作，检查与删除之间其他客户端重建的版本仍可能被服务端删除。删除前请暂停向该仓库推送的写入者。--force 跳过 CLI 存在性预检，结果由删除 API 决定；不改变精确删除单个版本的语义。"
+    input:
+      fields:
+        - release:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - namespace:
+            required: true
+        - repository:
+            required: true
+        - chart:
+            required: true
+      controls:
+        - force
+        - no_wait
+        - timeout
+    workflow:
+      - binding: delete_chart_release
+      - wait: absent_after_delete
+        unless: input.no_wait
+        ids:
+          - $input.release
+      - emit:
+          fields:
+            release: $input.release
+            chart: $input.chart
+            instance: $input.instance
+            namespace: $input.namespace
+            repository: $input.repository
+          deleted: true
+  list:
+    examples:
+      - ecctl acr repository release list --instance <cri-id> --namespace <ns> --repository <repo>
+      - ecctl acr repository release list --instance <cri-id> --namespace <ns> --repository <repo> --filter chart=<name> --page 2 --limit 30
+    description:
+      en: List chart versions in a chart repository
+      zh-CN: 列出 Chart 仓库下的 Chart 版本
+    input:
+      fields:
+        - instance:
+            required: true
+        - namespace:
+            required: true
+        - repository:
+            required: true
+      controls:
+        - filter
+        - limit
+        - page
+    filters:
+      chart:
+        target: chart
+    workflow:
+      - probe: list
+        many: true
+    output:
+      fields:
+        releases: $result.items
+        total: $result.total
+        pagination: $result.pagination

@@ -113,6 +113,23 @@ ListRepoTag 契约（官方文档与固定元数据逐项核对一致）：请�
 
 注意事项（分页方式）：ListRepository 同时支持 token 与 page 分页，官方文档将 `PageNo`/`PageSize` 标为 deprecated，并说明 `NextToken`/`MaxResults` 优先级高于 `PageNo`/`PageSize`。按设计规则优先暴露 `--next-token/--limit`，不暴露 `--page`；`--next-token` 在参数分类中紧跟 `--limit`。输出 `pagination.next_token`，不输出 `page`/`next_page`。响应含 `TotalCount`（文档释义「总数量」），在当前分页返回有意义总数时输出顶层 `total`。列表项字段与 get 视图一致（RepoId/RepoName/RepoNamespaceName/RepoType/RepoStatus/Summary/TagImmutability 等）。
 
+## `ecctl acr repository release delete`
+
+调用 API：
+
+- [DeleteChartRelease](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deletechartrelease)：精确删除单个 Chart 版本。
+- [ListChartRelease](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchartrelease)：`--force=false`（默认）时的存在性预检与删除后回读。
+
+Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` 的 `release` 子命令承载。资源建模、键归一、预检/回读流程与验收断言见独立批准的 [acr.repository.release 中文资源设计](./repository-release.md)。
+
+## `ecctl acr repository release list`
+
+调用 API：
+
+- [ListChartRelease](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listchartrelease)：查询 Chart 仓库下 Chart 版本列表。
+
+注意事项：Chart 版本是 Chart 仓库的附属对象，作为 `repository` 的 `release` 子命令承载；分页（`--page`/`--limit` 映射 PageNo/PageSize）、`--filter chart` 语义与输出字段见 [acr.repository.release 中文资源设计](./repository-release.md)。
+
 ## 权限与计费前提
 
 - RAM 权限：`cr:CreateRepository`、`cr:GetRepository`、`cr:ListRepository`、`cr:UpdateRepository`、`cr:DeleteRepository`、`cr:ListRepositoryTag`（delete 空检查；OpenAPI 操作名仍为 `ListRepoTag`，RAM 授权项以官方文档「授权信息」表为准是 `cr:ListRepositoryTag`，访问级别 get；资源类型 `Repository`，按实例/仓库资源级授权）。E2E 身份已实证持有 AdministratorAccess，覆盖上述权限。一次性非空 fixture 准备另需 `cr:GetAuthorizationToken`、`cr:CreateInstanceEndpointAclPolicy`、`cr:DeleteInstanceEndpointAclPolicy`（同样被 AdministratorAccess 覆盖）。

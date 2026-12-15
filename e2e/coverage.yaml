@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 72
-  operations: 341
+  resources: 73
+  operations: 343
   missing_cases: 0
   passed: 322
-  not_passed: 19
+  not_passed: 21
 resources:
   ack:
     ack:
@@ -640,6 +640,20 @@ resources:
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
           time: "2026-11-30T11:08:39+08:00"
           reason: live-verified
+    release:
+      operations:
+        delete:
+          status: offline
+          case: cases/acr/repository-release-lifecycle.yaml
+          fingerprint: sha256:a8248848fdbefcf8d846a322b63d5ef696ffc3c9f4538a787450c42ec1dc54a5
+          time: "2026-12-15T20:28:25.277108173+08:00"
+          reason: not-run
+        list:
+          status: offline
+          case: cases/acr/repository-release-lifecycle.yaml
+          fingerprint: sha256:a8248848fdbefcf8d846a322b63d5ef696ffc3c9f4538a787450c42ec1dc54a5
+          time: "2026-12-15T20:28:25.277108173+08:00"
+          reason: not-run
     repository:
       operations:
         create:
