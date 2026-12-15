@@ -2003,12 +2003,12 @@ func TestOpenAPICallerRejectsInvalidTagSyntax(t *testing.T) {
 }
 
 func TestCallerSanitizeCloudErrorRedactsDenyPrincipal(t *testing.T) {
-	err := errors.New("Message: Deny: LTAI5tPjvkyBdB91zBiPAW7b|source ip: 122.231.145.203")
+	err := errors.New("Message: Deny: LTAIExampleOnly123456789|source ip: 192.0.2.1")
 	got := callerSanitizeCloudError(err)
-	if strings.Contains(got, "LTAI5tPjvkyBdB91zBiPAW7b") {
+	if strings.Contains(got, "LTAIExampleOnly123456789") {
 		t.Fatalf("sanitized error leaked access key id: %q", got)
 	}
-	if !strings.Contains(got, "Deny: [REDACTED]|source ip: 122.231.145.203") {
+	if !strings.Contains(got, "Deny: [REDACTED]|source ip: 192.0.2.1") {
 		t.Fatalf("sanitized error = %q", got)
 	}
 }

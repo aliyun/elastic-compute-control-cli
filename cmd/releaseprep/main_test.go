@@ -724,7 +724,7 @@ func TestValidatePublicModule(t *testing.T) {
 	for _, module := range []string{
 		"",
 		"ecctl",
-		"gitlab.alibaba-inc.com/ai-storm/ecctl",
+		"gitlab.example.com/example/ecctl",
 		"github.com/example/ecctl/v2",
 		"github.com/bad_owner/ecctl",
 		"github.com/-bad/ecctl",
