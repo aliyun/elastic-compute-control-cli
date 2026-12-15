@@ -1,10 +1,10 @@
 # acr.instance.privatelink-endpoint-service 资源设计
 
-来源：[Issue #239](https://github.com/aliyun/elastic-compute-control-cli/issues/239)，承接 #147。在已有 `acr` 产品下新增嵌套资源，按实例与 ServiceId 管理 ACR 企业版实例的 PrivateLink 终端节点服务（开通、状态查询、token 分页列表、删除）。基线 `origin/main` `ea4b6b4052f2aae8a5de9d0b49156f9e3b46c143`；实现基于元数据候选 revision `ac4af8ef6f91fa5171a958d8ed5a9cee5c91644c`（上游 master，已含全部 8 个 ACR PrivateLink 接口）。
+来源：[Issue #239](https://github.com/aliyun/elastic-compute-control-cli/issues/239)，承接 #147。在已有 `acr` 产品下新增嵌套资源，按实例与 ServiceId 管理 ACR 企业版实例的 PrivateLink 终端节点服务（开通、状态查询、token 分页列表、删除）。基线 `origin/main` `2caace0bbe4bb079c35c648458a032066786de8d`；实现基于元数据候选 revision `ac4af8ef6f91fa5171a958d8ed5a9cee5c91644c`（上游 master，已含全部 8 个 ACR PrivateLink 接口）。
 
 ## 资源身份与 CLI 作用域
 
-- 规范 ID：`acr.instance.privatelink-endpoint-service`；`parent: instance`；spec 文件 `specs/acr/privatelink-endpoint-service.yaml`（`schema_version: 2`，`product: acr`，`api_product: cr`，`kind: regional`）。命令、schema 自省与文档索引保留完整嵌套路径，不压平。
+- 规范 ID：`acr.instance.privatelink-endpoint-service`；`parent: instance`；spec 文件 `specs/acr/instance-privatelink-endpoint-service.yaml`（`schema_version: 2`，`product: acr`，`api_product: cr`，`kind: regional`；嵌套资源文件名按仓库约定 `<parent>-<resource>.yaml`，沿 rg/policy-version、ack/inspect-config 先例，由 `pkg/spec/loader.go` LoadResourceWithParent 与 `specs/lint_test.go` TestSpecLintResourceMatchesFileName 强制）。命令、schema 自省与文档索引保留完整嵌套路径，不压平。
 - 命令形态：`ecctl acr instance privatelink-endpoint-service <action> [service-id] --instance <cri-id>`。长资源名在 spec 显式声明产品内别名 `aliases: [creps]`（沿 acr.namespace `ns`、acr.repository `repo` 先例；ServiceId 稳定前缀 `creps-`，如 `creps-7da1ad476b7349****`），如 `ecctl acr instance creps list --instance <cri-id>`；别名只作输入捷径，schema 自省与参考文档保留 canonical 名。get 动作沿兄弟资源保留 `show/describe` 别名。兄弟资源 #240 终端节点连接 ID 前缀为 `crep-`，两者别名不冲突。
 - identity：`field: id`，`prefix: creps-`，probe 映射 `id: $.ServiceId`；`output_root` one `privatelink_endpoint_service` / many `privatelink_endpoint_services`（沿 `ecs launch-template` 多词资源 snake_case 约定）。
 - 生命周期：create 开通（异步，PENDING/CREATING/VERIFYING → RUNNING，FAILED 为失败态）；delete 关闭（DELETING → 不存在）。状态枚举以固定元数据为准：`PENDING/CREATING/VERIFYING/RUNNING/DELETING/FAILED`。本 API 族无修改类接口，不实现 update。
@@ -92,3 +92,4 @@
 - [终端节点访问控制用户文档（白名单、地域、SLR、配额与计费）](https://help.aliyun.com/zh/acr/user-guide/configuring-access-control-for-endpoint-nodes)。
 - 固定元数据：`aliyun/aliyun-openapi-meta` 候选 revision `ac4af8ef6f91fa5171a958d8ed5a9cee5c91644c`（ssh ls-remote 核实为 master HEAD；codeload 归档逐文件核对 8 个 PrivateLink 接口契约）；base revision `674230d8a80b7797a10cf5cebce4a5f529796577`（仓库当前锁）。
 - 维护者设计评审指示（Harness 工作项评论，2026-12-15，奇潭）：「需要有别名，e2e不复用已有资源。」本修订据此落实：spec 显式 `aliases: [creps]`；E2E 改为 run 自建一次性实例 fixture，不复用任何已有资源。
+- 2026-12-15 实现前置检查修订：spec 文件名修正为 `instance-privatelink-endpoint-service.yaml`（仓库嵌套资源 `<parent>-<resource>.yaml` 强制约定），基线 SHA 同步为当前 `origin/main`；其余已批准内容不变。
