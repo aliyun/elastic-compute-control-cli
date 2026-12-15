@@ -37,9 +37,10 @@ var commandVerbs = map[string]bool{
 }
 
 var canonicalResourceAliases = map[string]string{
-	"ack/inspect-report":  "ack/report",
-	"ack/policy-instance": "ack/instance",
-	"rg/policy-version":   "rg/version",
+	"ack/inspect-report":         "ack/report",
+	"ack/policy-instance":        "ack/instance",
+	"acr/instance-custom-domain": "acr/custom-domain",
+	"rg/policy-version":          "rg/version",
 }
 
 type CheckOptions struct {

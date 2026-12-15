@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 70
-  operations: 332
+  resources: 71
+  operations: 336
   missing_cases: 4
   passed: 309
-  not_passed: 19
+  not_passed: 23
 exclusions:
   - resource: acr/instance
     reason: create/delete 均为付费/计费影响操作且退订不可恢复；维护者 2026-11-30 指示整个资源撤出自动化 E2E（delete 经 RefundInstance 实现后该指示未被撤销）
@@ -528,6 +528,32 @@ resources:
           fingerprint: sha256:1cd90388f1291e1c5787dfb1a103373661560f6f09e888eaf95fa7b4e198b71a
           time: "2026-12-14T15:54:15+08:00"
           reason: live-verified
+    custom-domain:
+      operations:
+        create:
+          status: offline
+          case: cases/acr/custom-domain-lifecycle.yaml
+          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
+          time: "2026-12-15T20:45:45+08:00"
+          reason: not-run
+        delete:
+          status: offline
+          case: cases/acr/custom-domain-lifecycle.yaml
+          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
+          time: "2026-12-15T20:45:45+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/custom-domain-lifecycle.yaml
+          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
+          time: "2026-12-15T20:45:45+08:00"
+          reason: not-run
+        update:
+          status: offline
+          case: cases/acr/custom-domain-lifecycle.yaml
+          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
+          time: "2026-12-15T20:45:45+08:00"
+          reason: not-run
     namespace:
       operations:
         create:

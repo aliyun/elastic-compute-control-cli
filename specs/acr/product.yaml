@@ -6,6 +6,7 @@ resources:
   - namespace
   - repository
   - chart
+  - instance-custom-domain
 description:
   en: Manage Container Registry enterprise edition resources
   zh-CN: 管理容器镜像服务企业版资源

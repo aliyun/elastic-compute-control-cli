@@ -64,6 +64,7 @@ ecctl schema --list acr
 | Resource | Actions |
 |---|---|
 | `chart` | `list`, `get`, `create`, `update`, `delete` |
+| `instance custom-domain` | `create`, `update`, `delete`, `get` |
 | `instance` | `list`, `get`, `create`, `delete` |
 | `namespace` | `list`, `get`, `create`, `update`, `delete` |
 | `repository` | `list`, `get`, `create`, `update`, `delete` |

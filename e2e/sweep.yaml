@@ -334,3 +334,10 @@ non_sweepable:
   - resource: acr/chart
     reason: provider-limitation
     review_after: "2027-01-14"
+  # ACR custom-domain bindings cannot be tagged or selected by a run tag. The
+  # custom-domain case keeps an explicit delete teardown and a cleanup journal.
+  # The run-scoped instance fixture is refunded by its own teardown; never scan
+  # or delete unrelated instances.
+  - resource: acr/custom-domain
+    reason: provider-limitation
+    review_after: "2027-01-15"

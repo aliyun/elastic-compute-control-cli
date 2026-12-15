@@ -1,0 +1,121 @@
+# ACR custom-domain lifecycle on a fresh run-scoped Enterprise Edition instance.
+# The instance (acr_custom_domain_instance) is a create fixture provisioned in
+# ap-southeast-1 (overseas, no ICP filing needed) and refunded after the case
+# joins; it is provisioning/cleanup only and does not register acr/instance
+# coverage. The domain zone and SSL certificates are existing account assets
+# declared as the acr.custom_domain lookup prerequisite (never created or
+# deleted here). The run-scoped subdomain is covered by the wildcard certificate.
+# create binds cert A, update rebinds to cert B (distinct fingerprint), delete
+# unbinds, and get confirms NotFound. No DNS is configured and no website is
+# served; this is API-level bind/read/unbind only.
+resource: acr/custom-domain
+execution: dag
+needs: [acr_custom_domain_instance]
+requires_prerequisites: [acr.custom_domain]
+serial: true
+timeout: 10m
+
+steps:
+  - name: create
+    run: >
+      ecctl acr instance custom-domain create
+      {{.resource_prefix}}.{{.prerequisites.acr.custom_domain.domain_zone}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry
+      --cert-id {{.prerequisites.acr.custom_domain.cert_id}}
+      --region ap-southeast-1
+    at: $.custom_domain
+    expect:
+      domain: { eq: "{{.resource_prefix}}.{{.prerequisites.acr.custom_domain.domain_zone}}" }
+      instance: { eq: "{{.stack.acr_custom_domain_instance}}" }
+      module: { eq: Registry }
+      cert_id: { eq: "{{.prerequisites.acr.custom_domain.cert_id}}" }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateInstanceCustomizedDomain")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetInstanceCustomizedDomain")]) >= 1'
+    capture:
+      cd_domain: domain
+    teardown: >
+      ecctl acr instance custom-domain delete {{.cd_domain}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry --region ap-southeast-1
+
+  - name: get
+    depends_on: [create]
+    run: >
+      ecctl acr instance custom-domain get {{.cd_domain}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry --region ap-southeast-1
+    at: $.custom_domain
+    expect:
+      domain: { eq: "{{.cd_domain}}" }
+      instance: { eq: "{{.stack.acr_custom_domain_instance}}" }
+      module: { eq: Registry }
+      cert_id: { eq: "{{.prerequisites.acr.custom_domain.cert_id}}" }
+      domain_type: { type: string, min_len: 1 }
+      endpoint_type: { type: string, min_len: 1 }
+
+  - name: update
+    depends_on: [get]
+    run: >
+      ecctl acr instance custom-domain update {{.cd_domain}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry
+      --cert-id {{.prerequisites.acr.custom_domain.cert_id_alt}}
+      --region ap-southeast-1
+    at: $.custom_domain
+    expect:
+      domain: { eq: "{{.cd_domain}}" }
+      cert_id: { eq: "{{.prerequisites.acr.custom_domain.cert_id_alt}}" }
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateInstanceCustomizedDomain")]) == 1'
+
+  - name: get after update
+    depends_on: [update]
+    run: >
+      ecctl acr instance custom-domain get {{.cd_domain}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry --region ap-southeast-1
+    at: $.custom_domain
+    expect:
+      domain: { eq: "{{.cd_domain}}" }
+      cert_id: { eq: "{{.prerequisites.acr.custom_domain.cert_id_alt}}" }
+
+  - name: delete
+    depends_on: [get after update]
+    run: >
+      ecctl acr instance custom-domain delete {{.cd_domain}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry --region ap-southeast-1
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteInstanceCustomizedDomain")]) == 1'
+
+  - name: custom domain absent after delete
+    depends_on: [delete]
+    run: >
+      ecctl acr instance custom-domain get {{.cd_domain}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry --region ap-southeast-1
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: GetInstanceCustomizedDomain }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
+  # Read-only absence probe: a domain that was never bound returns NotFound.
+  # This also empirically confirms the Get absence business code with no side
+  # effects.
+  - name: get absent domain not found
+    depends_on: [create]
+    run: >
+      ecctl acr instance custom-domain get
+      {{.resource_prefix}}-absent.{{.prerequisites.acr.custom_domain.domain_zone}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry --region ap-southeast-1
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
