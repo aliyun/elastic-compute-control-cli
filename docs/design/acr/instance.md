@@ -274,7 +274,7 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
   - **OSS 承载复用既有路由（第 7 版修正）**：caller 工厂 `defaultAPICallerFactoryResolved`（`pkg/cli/api.go`）已把产品 `oss` 路由到 `aliyun.NewOSSUtilCallerWithRegionSource`（`pkg/aliyun/ossutil_caller.go`，适配 aliyun CLI `ossutil api` 子命令、凭证经环境变量传递并强制身份 pin），无需新增 `CallerForProduct`/SDK caller。`ossUtilOperations`（`pkg/aliyun/ossutil_metadata.go`）已含 GetBucketInfo/ListObjects(→list-objects-v2，支持 MaxKeys)/DeleteBucket；本轮 additive 扩充 `ListObjectVersions`(→list-object-versions)、`ListMultipartUploads`(→list-multipart-uploads) 两项元数据（参数/响应映射按官方契约，offline 单测以 mock runner 核验）。运行时依赖 aliyun CLI（同既有 `ecctl call oss`）；运行时缺失 → 清理记 `failed` 并给原因，退订不受影响。拒绝的替代方案：hook 内自建 OSS 客户端（绕过统一凭证/配置安全面），或泛化 pinned fixture SDK 路径（更多新代码且偏离既有 oss call 模式）。
   - hook 经 `OperationCaller` 暴露产品路由（`pkg/engine` `operationHookCaller` 扩展），使清理 hook 能以同一凭证面调用 cr（退订/回读）与 oss（清理）；`specs/acr/instance.go` 注册清理 hook `delete_option_cleanup`（按请求选项分派）。
   - `pkg/cli/resource.go` `validateParamEnum` additive 扩展：值为 `[]string` 且声明 enum 时逐项校验（现有 specs 无 repeatable+enum 组合，行为零变化）；未知 `--delete-option` 值在输入解析阶段即 exit 1。
-  - 共享面：`pkg/spec/loader.go`（hook 步骤）、`pkg/engine/operation.go`（hook 产品路由）、`pkg/aliyun/ossutil_metadata.go`（两项 OSS 操作元数据）、`pkg/cli/resource.go`（逐项 enum 校验）、`pkg/spec/catalog_generated.go`（`make generate`）。第 7 版从当前 `origin/main`（`ea4b6b4`）实施，仅增量修改本资源相关文件与上述 additive 共享扩展；所有新字段/步骤/元数据缺省不触发，现有资源行为零变化。
+  - 共享面：`pkg/spec/loader.go`（hook 步骤）、`pkg/engine/operation.go`（hook 产品路由）、`pkg/aliyun/ossutil_metadata.go`（两项 OSS 操作元数据）、`pkg/cli/resource.go`（逐项 enum 校验）、`pkg/spec/catalog_generated.go`（`make generate`）。第 7 版从 `origin/main` 实施，仅增量修改本资源相关文件与上述 additive 共享扩展；所有新字段/步骤/元数据缺省不触发，现有资源行为零变化。
 - 共享面：`pkg/spec` loader、`pkg/engine` caller 解析、`pkg/spec/catalog_generated.go`、`e2e/coverage.yaml` 与 e2e 覆盖工具（exclusions 机制，见下节）。兄弟子项合并顺序 instance→namespace→repository；instance 只读部分已合入 main，本轮从最新 `origin/main`（`8454f24`）实施，仅增量修改本资源相关文件与上述 additive 共享扩展，避免重复修改已交付子项的共享文件。
 - E2E 纳入兼容性：移除 `e2e/coverage.yaml` 的 acr/instance exclusions 条目，`registry init` 恢复 create/delete/get/list 条目（初始 offline/not-run），live 通过后 live-pass；基线 offline 记录逐字不变，delta 门禁要求变更/新增操作 live-pass、分支完成无新增 offline/invalid；CI 与 `make review-e2e` 调用参数不变。exclusions 机制作为共享工具能力保留供其他资源使用。
 - schema 自省新增 `acr.instance create`/`acr.instance delete`；drift 检查需登记 bssopenapi CreateInstance/RefundInstance 新绑定。
@@ -284,7 +284,7 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 
 批准来源：维护者 2026-12-14 对第 6 版设计卡的回复（工作项 ecbfffda 评论 27dc0895）：「资源需要纳入自动化测试流程中，并且指定删除默认的OSS bucket」。该指示撤销 2026-11-30「实例设计复审补充」的整资源撤出决定；acr.instance 以运行专属付费生命周期重新纳入自动化 E2E，delete 显式清理默认空桶。纳入动作在设计批准后的实施轮执行，本轮仅修订设计。历史撤出（PR #149 只读用例移除、exclusions 登记）由本版纳入取代；exclusions 作为共享工具机制保留供其他资源使用。
 
-纳入清单（相对当前 main `ea4b6b4`）：
+纳入清单（相对 main）：
 
 1. 新增 `e2e/cases/acr/instance-lifecycle.yaml`（主用例，`resource: acr/instance`，surface public，serial）：覆盖 create/get/list/delete 全命令面（撤出期移除的只读用例由本生命周期用例取代）。
 2. `e2e/coverage.yaml`：移除 acr/instance 的 exclusions 条目；经 `registry init` 恢复 create/delete/get/list 条目（初始 offline/not-run），summary 由工具刷新。
