@@ -97,3 +97,14 @@ ecctl acr repository get <crr-id> --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ecctl acr repository update <crr-id> --instance <cri-id> --repo-type PUBLIC --summary <text>
 ```
+
+## acr rule
+
+Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, and image sync) selected by --rule-type
+
+```bash
+ecctl acr rule list --rule-type build --instance <cri-id> --repository <crr-id>
+ecctl acr rule get <crscnr-id> --rule-type scan --instance <cri-id>
+ecctl acr rule create --rule-type trigger --instance <cri-id> --repository <crr-id> --trigger-name <name> --trigger-url <webhook-url> --trigger-type ALL
+ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
+```
