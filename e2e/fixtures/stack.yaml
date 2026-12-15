@@ -439,3 +439,26 @@ provision:
     at: $.response
     capture:
       acr_namespace: NamespaceName
+
+  # ACR custom-domain bindings need an Enterprise Edition instance. Unlike the
+  # shared lookup instance used by namespace/repository/chart cases, the
+  # custom-domain case provisions a fresh run-scoped instance in ap-southeast-1
+  # (overseas, no ICP filing needed) and refunds it after the case joins. The
+  # maintainer authorized this paid create/delete for issue #237; the fixture is
+  # provisioning/cleanup only and does not register acr/instance coverage (its
+  # resource-level exclusion in coverage.yaml is unchanged).
+  - id: acr_custom_domain_instance
+    resource: acr/instance
+    mode: create
+    lifetime: execution
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-cd
+      --spec basic --period 1 --site cn
+      --region ap-southeast-1
+    at: $.instance
+    capture:
+      acr_custom_domain_instance: id
+    teardown: >
+      ecctl acr instance delete {{.acr_custom_domain_instance}}
+      --site cn --region ap-southeast-1

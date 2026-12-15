@@ -33,6 +33,17 @@ ecctl acr chart create --chart-type repository --instance <cri-id> --namespace <
 ecctl acr chart delete <name> --chart-type namespace --instance <cri-id>
 ```
 
+## acr instance custom-domain
+
+管理 ACR 企业版实例的自定义访问域名与 SSL 证书绑定
+
+```bash
+ecctl acr instance custom-domain create <domain> --instance <cri-id> --module Registry --cert-id <cert-id>
+ecctl acr instance custom-domain get <domain> --instance <cri-id> --module Registry
+ecctl acr instance custom-domain update <domain> --instance <cri-id> --module Registry --cert-id <cert-id>
+ecctl acr instance custom-domain delete <domain> --instance <cri-id> --module Registry
+```
+
 ## acr instance
 
 查询容器镜像服务企业版实例

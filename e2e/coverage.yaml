@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 70
-  operations: 332
+  resources: 71
+  operations: 336
   missing_cases: 4
-  passed: 309
+  passed: 313
   not_passed: 19
 exclusions:
   - resource: acr/instance
@@ -527,6 +527,32 @@ resources:
           case: cases/acr/chart-lifecycle.yaml
           fingerprint: sha256:1cd90388f1291e1c5787dfb1a103373661560f6f09e888eaf95fa7b4e198b71a
           time: "2026-12-14T15:54:15+08:00"
+          reason: live-verified
+    custom-domain:
+      operations:
+        create:
+          status: live-pass
+          case: cases/acr/custom-domain-lifecycle.yaml
+          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
+          time: "2026-12-15T21:15:46+08:00"
+          reason: live-verified
+        delete:
+          status: live-pass
+          case: cases/acr/custom-domain-lifecycle.yaml
+          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
+          time: "2026-12-15T21:15:46+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/custom-domain-lifecycle.yaml
+          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
+          time: "2026-12-15T21:15:46+08:00"
+          reason: live-verified
+        update:
+          status: live-pass
+          case: cases/acr/custom-domain-lifecycle.yaml
+          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
+          time: "2026-12-15T21:15:46+08:00"
           reason: live-verified
     namespace:
       operations:

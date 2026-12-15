@@ -162,13 +162,43 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 - 列表项字段：`id`/`name`/`status`/`spec`/`region`（`RegionId`）/`resource_group`/`tags`/`create_time`/`modified_time`/`instance_issue`。`CreateTime`/`ModifiedTime` 在本 API 为字符串型毫秒时间戳，原值透传。
 - 空列表是合法结果。
 
+## 嵌套资源 `instance custom-domain`
+
+自定义域名作为 `instance` 的嵌套子资源交付（#237，规范资源 ID `acr.instance.custom-domain`），完整设计见 [docs/design/acr/instance-custom-domain.md](./instance-custom-domain.md)。三元自然键 `(InstanceId, ModuleName, Domain)` 定位，无云生成 ID；命令面 `ecctl acr instance custom-domain create/get/update/delete`，无 list（固定元数据锁无枚举 API）。以下按操作登记其 API 契约，细节以该设计卡为准。
+
+## `ecctl acr instance custom-domain create`
+
+调用 API：
+
+- [CreateInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createinstancecustomizeddomain)：为实例模块绑定自定义域名与 SSL 证书。
+- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：创建成功后回读绑定视图。
+
+## `ecctl acr instance custom-domain update`
+
+调用 API：
+
+- [UpdateInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/UpdateInstanceCustomizedDomain)：重绑证书（仅 CertId/CertRegionId 可变，Domain/ModuleName 为身份键）。
+- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：回读更新后的绑定视图。
+
+## `ecctl acr instance custom-domain delete`
+
+调用 API：
+
+- [DeleteInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/DeleteInstanceCustomizedDomain)：解除域名绑定，不级联删除证书/DNS/实例。
+
+## `ecctl acr instance custom-domain get`
+
+调用 API：
+
+- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：按三元键查询绑定；不存在归一 NotFound（exit 4）。
+
 ## 暂不进入主命令面的 API
 
 - `GetInstanceUsage`、`GetInstanceEndpoint`/`ListInstanceEndpoint`/`GetInstanceVpcEndpoint`：后续 `get --with-usage`/`--with-endpoint` 扩展。
 - `GetInstanceCount`、`ListInstanceRegion`：统计/元数据查询。
 - `ChangeResourceGroup`：资源组归属变更，后续可评估为 `update --resource-group`。
 - BSS `InquiryPriceRefundInstance`（退订询价）：后续 delete 前置询价扩展，本期不建模；`ReleaseInstance`（虚商伙伴专用）、`ReleaseExpiredPrepaidInstance`（仅限已到期停机实例）不适用本资源主动清理，不建模；`QueryAvailableInstances`/`GetSubscriptionPrice`（售卖查询/询价）本期不纳入。
-- 实例接入点 ACL、自定义域名、VPC 联动等写 API：不在本期范围。
+- 实例接入点 ACL、VPC 联动等写 API：不在本期范围。自定义域名写 API 已作为嵌套资源 `instance custom-domain` 交付（#237，见上文与 docs/design/acr/instance-custom-domain.md）。
 - 废弃参数：`ListInstance.InstanceName`（不建模过滤）。
 
 ## 兼容性
