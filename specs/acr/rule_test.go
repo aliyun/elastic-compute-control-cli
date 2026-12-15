@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
+	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
 	spechooks "github.com/aliyun/elastic-compute-control-cli/specs"
 )
