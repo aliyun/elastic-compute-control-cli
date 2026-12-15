@@ -254,14 +254,59 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 调用 API：
 
 - [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：按三元键查询绑定；不存在归一 NotFound（exit 4）。
+## `ecctl acr instance endpoint update`
+
+调用 API：
+
+- [CreateInstanceEndpointAclPolicy](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createinstanceendpointaclpolicy) / [DeleteInstanceEndpointAclPolicy](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteinstanceendpointaclpolicy)：公网入口（EndpointType=Internet）CIDR 白名单增删，`--acl-entry +/-` 按方向合并为批量 `Entries`。
+- [CreateInstanceVpcEndpointLinkedVpc](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createinstancevpcendpointlinkedvpc) / [DeleteInstanceVpcEndpointLinkedVpc](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteinstancevpcendpointlinkedvpc)：VPC/交换机关联增删，`--linked-vpc +/-` 逐项调用。
+- [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint) / [GetInstanceVpcEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancevpcendpoint)：变更后回读入口属性。
+
+注意事项：位置参数 `endpoint_type`（internet|vpc）分流；公网/VPC 参数隔离用纯 spec `require_when`+`conflicts`。完整契约见子资源设计 [instance-endpoint.md](instance-endpoint.md)。
+
+## `ecctl acr instance endpoint get`
+
+调用 API：
+
+- [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：internet 入口详情（EndpointType=Internet）。
+- [GetInstanceVpcEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancevpcendpoint)：vpc 入口详情。
+
+注意事项：位置参数 `endpoint_type`（internet|vpc）分流主详情 API；`inner` 入口无详情 API，get 不接受。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
+
+## `ecctl acr instance endpoint list`
+
+调用 API：
+
+- [ListInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listinstanceendpoint)：列出实例某模块（`--module`，默认 Registry）的网络访问入口。
+
+注意事项：该 API 无分页参数，list 不暴露 `--limit/--page/--next-token`；`inner` 入口仅列表透传。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
+
+## `ecctl acr instance endpoint enable`
+
+调用 API：
+
+- [UpdateInstanceEndpointStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updateinstanceendpointstatus)：开启公网入口（Enable=true，EndpointType=Internet）。
+- [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：回读确认 Enable 达标。
+
+注意事项：仅公网入口支持状态开关，隐含作用于 internet，不带 `endpoint_type` 位置参数；waiter 匹配 Enable 布尔值。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
+
+## `ecctl acr instance endpoint disable`
+
+调用 API：
+
+- [UpdateInstanceEndpointStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updateinstanceendpointstatus)：关闭公网入口（Enable=false，EndpointType=Internet）。
+- [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：回读确认 Enable 达标。
+
+注意事项：仅公网入口支持状态开关；`--no-wait`/`--timeout` 控制等待。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
 
 ## 暂不进入主命令面的 API
 
-- `GetInstanceUsage`、`GetInstanceEndpoint`/`ListInstanceEndpoint`/`GetInstanceVpcEndpoint`：后续 `get --with-usage`/`--with-endpoint` 扩展。
+- `GetInstanceUsage`：后续 `get --with-usage` 扩展。`GetInstanceEndpoint`/`ListInstanceEndpoint`/`GetInstanceVpcEndpoint` 已由子资源 `acr.instance.endpoint` 承载（见 [instance-endpoint.md](instance-endpoint.md)）。
 - `GetInstanceCount`、`ListInstanceRegion`：统计/元数据查询。
 - `ChangeResourceGroup`：资源组归属变更，后续可评估为 `update --resource-group`。
 - BSS `InquiryPriceRefundInstance`（退订询价）：后续 delete 前置询价扩展，本期不建模；`ReleaseInstance`（虚商伙伴专用）、`ReleaseExpiredPrepaidInstance`（仅限已到期停机实例）不适用本资源主动清理，不建模；`QueryAvailableInstances`/`GetSubscriptionPrice`（售卖查询/询价）本期不纳入。
 - 实例接入点 ACL、VPC 联动等写 API：不在本期范围。自定义域名写 API 已作为嵌套资源 `instance custom-domain` 交付（#237，见上文与 docs/design/acr/instance-custom-domain.md）。
+- 实例接入点 ACL、VPC 联动写 API 已由子资源 `acr.instance.endpoint` 承载；自定义域名等其余写 API 不在本期范围。
 - 废弃参数：`ListInstance.InstanceName`（不建模过滤）。
 
 ## 兼容性

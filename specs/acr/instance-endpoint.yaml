@@ -1,0 +1,381 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: endpoint
+parent: instance
+kind: regional
+display_name:
+  en: instance endpoint
+  zh-CN: 实例访问入口
+description:
+  en: Manage network access endpoints (internet / VPC) of an ACR Enterprise Edition instance
+  zh-CN: 管理 ACR 企业版实例的网络访问入口（公网 / VPC）
+examples:
+  - ecctl acr instance endpoint list --instance <cri-id>
+  - ecctl acr instance endpoint get internet --instance <cri-id>
+  - ecctl acr instance endpoint update internet --instance <cri-id> --acl-entry +192.0.2.0/24
+  - ecctl acr instance endpoint enable --instance <cri-id> --module Chart
+
+identity:
+  field: endpoint_type
+  output_root:
+    one: endpoint
+    many: endpoints
+
+schema:
+  fields:
+    endpoint_type:
+      type: string
+      enum: [internet, vpc]
+      description:
+        en: endpoint type (internet or vpc)
+        zh-CN: 入口类型（internet 公网或 vpc 专有网络）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    module:
+      type: string
+      default: Registry
+      enum: [Registry, Chart]
+      description:
+        en: access module the endpoint belongs to
+        zh-CN: 入口所属的访问模块
+    status:
+      type: string
+      description:
+        en: endpoint running status
+        zh-CN: 入口运行状态
+      enum: [CREATING, RUNNING, DELETING]
+    enable:
+      type: boolean
+      description:
+        en: whether the endpoint is enabled
+        zh-CN: 入口是否开启
+    acl_enable:
+      type: boolean
+      description:
+        en: whether the internet endpoint access control list is enabled
+        zh-CN: 公网入口是否启用访问控制白名单
+    acl_entry_changes:
+      type: string
+      repeatable: true
+      description:
+        en: internet whitelist change; prefix with + to add or - to remove a CIDR, inline object +entry=<cidr>,comment=<text> for a comment
+        zh-CN: 公网白名单变更，+ 前缀添加或 - 前缀删除 CIDR；带说明用内联对象 +entry=<cidr>,comment=<text>
+    linked_vpc_changes:
+      type: string
+      repeatable: true
+      description:
+        en: linked VPC change; prefix with + to link or - to unlink, as +vpc=<vpc-id>,vswitch=<vsw-id>
+        zh-CN: 关联 VPC 变更，+ 前缀关联或 - 前缀解除关联，格式 +vpc=<vpc-id>,vswitch=<vsw-id>
+    create_dns_record:
+      type: boolean
+      description:
+        en: automatically create PrivateZone records when linking a VPC; defaults to false and only applies to vpc link additions
+        zh-CN: 关联 VPC 时自动创建 PrivateZone 解析记录；默认 false，仅对 vpc 添加关联生效
+
+controls:
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    description:
+      en: wait timeout; defaults to the operation's waiter timeout
+      zh-CN: 等待超时时间；默认取操作 waiter 的超时
+
+probes:
+  list:
+    api: ListInstanceEndpoint
+    request:
+      InstanceId: $.instance
+      ModuleName: $.module
+    response:
+      items: $.Endpoints
+      request_id: $.RequestId
+      id: $.EndpointType
+      state: $.Status
+      fields:
+        endpoint_type: $.EndpointType
+        enable: $.Enable
+        status: $.Status
+        acl_enable: $.AclEnable
+        acl_entries: $.AclEntries
+        domains: $.Domains
+        linked_vpcs: $.LinkedVpcs
+  internet_detail:
+    api: GetInstanceEndpoint
+    request:
+      InstanceId: $.instance
+      EndpointType: Internet
+      ModuleName: $.module
+    response:
+      item: $
+      request_id: $.RequestId
+      state: $.Status
+      fields:
+        status: $.Status
+        enable: $.Enable
+        acl_enable: $.AclEnable
+        acl_entries: $.AclEntries
+        domains: $.Domains
+  vpc_detail:
+    api: GetInstanceVpcEndpoint
+    request:
+      InstanceId: $.instance
+      ModuleName: $.module
+    response:
+      item: $
+      request_id: $.RequestId
+      fields:
+        enable: $.Enable
+        domains: $.Domains
+        linked_vpcs: $.LinkedVpcs
+        module_name: $.ModuleName
+
+waiters:
+  internet_enabled:
+    probe: internet_detail
+    target: "true"
+    match:
+      fields:
+        enable: "true"
+    interval: 2s
+    timeout: 120s
+  internet_disabled:
+    probe: internet_detail
+    target: "false"
+    match:
+      fields:
+        enable: "false"
+    interval: 2s
+    timeout: 120s
+
+bindings:
+  add_acl_entries:
+    api: CreateInstanceEndpointAclPolicy
+    request:
+      InstanceId: $.instance
+      EndpointType: Internet
+      ModuleName: $.module
+      Entries:
+        each: $prefixed_kv_objects($.acl_entry_changes,"+","entry")
+        fields:
+          Entry: $.entry
+          Comment: $.comment
+    require_all:
+      - request: InstanceId
+    request_id_from: $.RequestId
+  remove_acl_entries:
+    api: DeleteInstanceEndpointAclPolicy
+    request:
+      InstanceId: $.instance
+      EndpointType: Internet
+      ModuleName: $.module
+      Entries:
+        each: $prefixed_kv_objects($.acl_entry_changes,"-","entry")
+        fields:
+          Entry: $.entry
+          Comment: $.comment
+    require_all:
+      - request: InstanceId
+    request_id_from: $.RequestId
+  link_vpc:
+    api: CreateInstanceVpcEndpointLinkedVpc
+    each: $prefixed_kv_objects($.linked_vpc_changes,"+","vpc")
+    request:
+      InstanceId: $input.instance
+      VpcId: $.vpc
+      VswitchId: $.vswitch
+      ModuleName: $input.module
+      EnableCreateDNSRecordInPvzt: $input.create_dns_record
+    require_all:
+      - request: VpcId
+      - request: VswitchId
+    request_id_from: $.RequestId
+  unlink_vpc:
+    api: DeleteInstanceVpcEndpointLinkedVpc
+    each: $prefixed_kv_objects($.linked_vpc_changes,"-","vpc")
+    request:
+      InstanceId: $input.instance
+      VpcId: $.vpc
+      VswitchId: $.vswitch
+      ModuleName: $input.module
+    require_all:
+      - request: VpcId
+      - request: VswitchId
+    request_id_from: $.RequestId
+  enable_internet:
+    api: UpdateInstanceEndpointStatus
+    request:
+      InstanceId: $.instance
+      EndpointType: Internet
+      Enable: true
+      ModuleName: $.module
+    require_all:
+      - request: InstanceId
+    request_id_from: $.RequestId
+    wait: internet_enabled
+  disable_internet:
+    api: UpdateInstanceEndpointStatus
+    request:
+      InstanceId: $.instance
+      EndpointType: Internet
+      Enable: false
+      ModuleName: $.module
+    require_all:
+      - request: InstanceId
+    request_id_from: $.RequestId
+    wait: internet_disabled
+
+operations:
+  update:
+    examples:
+      - ecctl acr instance endpoint update internet --instance <cri-id> --acl-entry +192.0.2.0/24
+      - ecctl acr instance endpoint update internet --instance <cri-id> --acl-entry -192.0.2.0/24
+      - ecctl acr instance endpoint update vpc --instance <cri-id> --linked-vpc +vpc=<vpc-id>,vswitch=<vsw-id>
+    description:
+      en: Update endpoint attributes (internet whitelist or linked VPCs)
+      zh-CN: 更新入口属性（公网白名单或关联 VPC）
+    input:
+      fields:
+        - endpoint_type:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - module
+        - acl_entry_changes:
+            flag_name: acl-entry
+        - linked_vpc_changes:
+            flag_name: linked-vpc
+        - create_dns_record
+    require_when:
+      - when_any: [endpoint_type=internet]
+        require_any: [acl_entry_changes]
+      - when_any: [endpoint_type=vpc]
+        require_any: [linked_vpc_changes]
+    conflicts:
+      - any: [acl_entry_changes]
+        with_any: [linked_vpc_changes]
+      - any: [create_dns_record]
+        with_any: [acl_entry_changes]
+    workflow:
+      - binding: add_acl_entries
+        when: input.endpoint_type == internet && has($prefixed_kv_objects($.acl_entry_changes,"+","entry"))
+      - binding: remove_acl_entries
+        when: input.endpoint_type == internet && has($prefixed_kv_objects($.acl_entry_changes,"-","entry"))
+      - binding: link_vpc
+        when: input.endpoint_type == vpc && has($prefixed_kv_objects($.linked_vpc_changes,"+","vpc"))
+      - binding: unlink_vpc
+        when: input.endpoint_type == vpc && has($prefixed_kv_objects($.linked_vpc_changes,"-","vpc"))
+      - probe: internet_detail
+        when: input.endpoint_type == internet
+        as: final
+      - probe: vpc_detail
+        when: input.endpoint_type == vpc
+        as: final
+      - emit:
+          fields:
+            endpoint_type: $input.endpoint_type
+            instance: $input.instance
+            module: $input.module
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr instance endpoint get internet --instance <cri-id>
+      - ecctl acr instance endpoint get vpc --instance <cri-id> --module Chart
+    description:
+      en: Get an instance endpoint
+      zh-CN: 获取实例访问入口
+    input:
+      fields:
+        - endpoint_type:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - module
+    workflow:
+      - probe: internet_detail
+        when: input.endpoint_type == internet
+        not_found: error
+      - probe: vpc_detail
+        when: input.endpoint_type == vpc
+        not_found: error
+      - emit:
+          fields:
+            endpoint_type: $input.endpoint_type
+            instance: $input.instance
+            module: $input.module
+  list:
+    examples:
+      - ecctl acr instance endpoint list --instance <cri-id>
+      - ecctl acr instance endpoint list --instance <cri-id> --module Chart
+    description:
+      en: List network access endpoints of an instance module
+      zh-CN: 列出实例某模块的网络访问入口
+    input:
+      fields:
+        - instance:
+            required: true
+        - module
+    workflow:
+      - probe: list
+        many: true
+  enable:
+    examples:
+      - ecctl acr instance endpoint enable --instance <cri-id>
+      - ecctl acr instance endpoint enable --instance <cri-id> --module Chart
+    description:
+      en: Enable the internet endpoint
+      zh-CN: 开启公网入口
+    input:
+      fields:
+        - instance:
+            required: true
+        - module
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: enable_internet
+        wait_unless: input.no_wait
+      - probe: internet_detail
+        as: final
+        unless: input.no_wait
+      - emit:
+          fields:
+            endpoint_type: internet
+            instance: $input.instance
+            module: $input.module
+  disable:
+    examples:
+      - ecctl acr instance endpoint disable --instance <cri-id>
+      - ecctl acr instance endpoint disable --instance <cri-id> --module Chart
+    description:
+      en: Disable the internet endpoint
+      zh-CN: 关闭公网入口
+    input:
+      fields:
+        - instance:
+            required: true
+        - module
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: disable_internet
+        wait_unless: input.no_wait
+      - probe: internet_detail
+        as: final
+        unless: input.no_wait
+      - emit:
+          fields:
+            endpoint_type: internet
+            instance: $input.instance
+            module: $input.module

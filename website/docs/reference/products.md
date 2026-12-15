@@ -51,6 +51,7 @@ Manage Container Registry enterprise edition resources
 |---|---|
 | [chart](./resources/acr/chart.md) | Manage Helm Chart namespaces and repositories in an ACR Enterprise Edition instance |
 | [instance custom-domain](./resources/acr/instance-custom-domain.md) | Manage custom access domains and SSL certificate bindings for an ACR Enterprise Edition instance |
+| [instance endpoint](./resources/acr/instance-endpoint.md) | Manage network access endpoints (internet / VPC) of an ACR Enterprise Edition instance |
 | [instance](./resources/acr/instance.md) | Query Container Registry enterprise edition instances |
 | [namespace](./resources/acr/namespace.md) | Manage Container Registry enterprise edition namespaces |
 | [repository](./resources/acr/repository.md) | Manage image repositories in an ACR Enterprise Edition instance |

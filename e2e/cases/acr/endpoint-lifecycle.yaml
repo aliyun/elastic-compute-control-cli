@@ -1,0 +1,331 @@
+# ACR instance network access endpoints inside the shared lookup-only
+# Enterprise Edition instance (acr.instance). Endpoints exist with the
+# instance: there is no create/delete, so the lifecycle covers list/get,
+# internet whitelist changes, VPC link changes and the internet enable
+# switch. Every mutation is run-scoped and restores the documented baseline:
+# the run adds/removes its own documentation-range ACL entry while preserving
+# the baseline 127.0.0.1/32 entry and AclEnable, links/unlinks the shared
+# run-lifetime fixture VPC/vSwitch (provisioned in the instance region), and
+# toggles the Chart internet endpoint (baseline Enable=false) back to false.
+# The shared instance itself is never created, deleted or reconfigured beyond
+# these reversible endpoint attributes.
+resource: acr/endpoint
+execution: dag
+requires_prerequisites: [acr.instance]
+serial: true
+timeout: 15m
+
+steps:
+  # Registry read surface.
+  - name: list registry endpoints
+    run: >
+      ecctl acr instance endpoint list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    expect:
+      $.endpoints: { type: array, min_len: 3 }
+      $.pagination.returned: { ge: 3 }
+      $.pagination.has_more: { eq: false }
+      $.total: { exists: false }
+    assert:
+      - 'len($.endpoints[?(@.endpoint_type == "internet")]) == 1'
+      - 'len($.endpoints[?(@.endpoint_type == "vpc")]) == 1'
+      - 'len($.endpoints[?(@.endpoint_type == "inner")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListInstanceEndpoint")]) == 1'
+
+  - name: get internet baseline
+    run: >
+      ecctl acr instance endpoint get internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: internet }
+      instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
+      module: { eq: Registry }
+      enable: { eq: true }
+      acl_enable: { eq: true }
+    assert:
+      - 'len($.endpoint.acl_entries[?(@.entry == "127.0.0.1/32")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetInstanceEndpoint")]) == 1'
+
+  - name: get vpc baseline
+    run: >
+      ecctl acr instance endpoint get vpc
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: vpc }
+      instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
+      module: { eq: Registry }
+      enable: { eq: true }
+    assert:
+      - 'len($.actions[?(@.action_name == "GetInstanceVpcEndpoint")]) == 1'
+
+  - name: list chart endpoints
+    run: >
+      ecctl acr instance endpoint list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --module Chart
+    expect:
+      $.endpoints: { type: array, len: 2 }
+      $.pagination.returned: { eq: 2 }
+      $.pagination.has_more: { eq: false }
+      $.total: { exists: false }
+    assert:
+      - 'len($.endpoints[?(@.endpoint_type == "internet")]) == 1'
+      - 'len($.endpoints[?(@.endpoint_type == "vpc")]) == 1'
+      - 'len($.endpoints[?(@.endpoint_type == "inner")]) == 0'
+
+  - name: get chart internet baseline
+    run: >
+      ecctl acr instance endpoint get internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --module Chart
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: internet }
+      module: { eq: Chart }
+      enable: { eq: false }
+
+  # Parameter isolation and positional type guard: client-side rejections
+  # must not reach the cloud.
+  - name: get rejects inner endpoint type
+    run: >
+      ecctl acr instance endpoint get inner
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: InvalidParameter }
+      $.error.field: { eq: endpoint_type }
+      $.actions: { exists: false }
+
+  - name: update internet rejects linked-vpc
+    run: >
+      ecctl acr instance endpoint update internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --linked-vpc +vpc=vpc-example,vswitch=vsw-example
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
+  - name: update vpc rejects acl-entry
+    run: >
+      ecctl acr instance endpoint update vpc
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --acl-entry +192.0.2.1/32
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
+  - name: update internet requires acl-entry
+    run: >
+      ecctl acr instance endpoint update internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
+  - name: update rejects mixed acl and vpc changes
+    run: >
+      ecctl acr instance endpoint update internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --acl-entry +192.0.2.1/32
+      --linked-vpc +vpc=vpc-example,vswitch=vsw-example
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ConflictingParameters }
+      $.actions: { exists: false }
+
+  - name: update internet rejects create-dns-record
+    run: >
+      ecctl acr instance endpoint update internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --acl-entry +192.0.2.1/32
+      --create-dns-record
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ConflictingParameters }
+      $.actions: { exists: false }
+
+  # Internet whitelist: add then remove one run-scoped documentation-range
+  # entry; the baseline entry and AclEnable stay untouched.
+  - name: add run acl entry
+    depends_on: [get internet baseline]
+    run: >
+      ecctl acr instance endpoint update internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --acl-entry +entry=192.0.2.1/32,comment=ecctl-e2e
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: internet }
+      instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
+      module: { eq: Registry }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateInstanceEndpointAclPolicy")]) == 1'
+      - 'len($.actions[?(@.action_name == "DeleteInstanceEndpointAclPolicy")]) == 0'
+    teardown: >
+      ecctl acr instance endpoint update internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --acl-entry -192.0.2.1/32
+
+  - name: get internet after acl add
+    depends_on: [add run acl entry]
+    run: >
+      ecctl acr instance endpoint get internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.endpoint
+    expect:
+      acl_enable: { eq: true }
+    assert:
+      - 'len($.endpoint.acl_entries[?(@.entry == "192.0.2.1/32")]) == 1'
+      - 'len($.endpoint.acl_entries[?(@.entry == "127.0.0.1/32")]) == 1'
+
+  - name: remove run acl entry
+    depends_on: [get internet after acl add]
+    run: >
+      ecctl acr instance endpoint update internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --acl-entry -192.0.2.1/32
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: internet }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteInstanceEndpointAclPolicy")]) == 1'
+      - 'len($.actions[?(@.action_name == "CreateInstanceEndpointAclPolicy")]) == 0'
+
+  - name: get internet after acl remove
+    depends_on: [remove run acl entry]
+    run: >
+      ecctl acr instance endpoint get internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.endpoint
+    expect:
+      enable: { eq: true }
+      acl_enable: { eq: true }
+    assert:
+      - 'len($.endpoint.acl_entries[?(@.entry == "192.0.2.1/32")]) == 0'
+      - 'len($.endpoint.acl_entries[?(@.entry == "127.0.0.1/32")]) == 1'
+
+  # Linked VPC: link then unlink the shared run-lifetime fixture VPC/vSwitch
+  # provisioned in the instance region; --create-dns-record stays at its
+  # false default to avoid PrivateZone side effects.
+  - name: link run vpc
+    depends_on: [get vpc baseline]
+    needs: [vpc, vswitch]
+    run: >
+      ecctl acr instance endpoint update vpc
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --linked-vpc +vpc={{.stack.vpc}},vswitch={{.stack.vswitch}}
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: vpc }
+      instance: { eq: "{{.prerequisites.acr.instance.instance_id}}" }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateInstanceVpcEndpointLinkedVpc")]) == 1'
+      - 'len($.actions[?(@.action_name == "DeleteInstanceVpcEndpointLinkedVpc")]) == 0'
+    teardown: >
+      ecctl acr instance endpoint update vpc
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --linked-vpc -vpc={{.stack.vpc}},vswitch={{.stack.vswitch}}
+
+  - name: get vpc after link
+    depends_on: [link run vpc]
+    needs: [vpc, vswitch]
+    run: >
+      ecctl acr instance endpoint get vpc
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: vpc }
+    assert:
+      - 'len($.endpoint.linked_vpcs[?(@.vpc_id == "{{.stack.vpc}}")]) == 1'
+
+  - name: unlink run vpc
+    depends_on: [get vpc after link]
+    needs: [vpc, vswitch]
+    run: >
+      ecctl acr instance endpoint update vpc
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --linked-vpc -vpc={{.stack.vpc}},vswitch={{.stack.vswitch}}
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: vpc }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteInstanceVpcEndpointLinkedVpc")]) == 1'
+      - 'len($.actions[?(@.action_name == "CreateInstanceVpcEndpointLinkedVpc")]) == 0'
+
+  - name: get vpc after unlink
+    depends_on: [unlink run vpc]
+    run: >
+      ecctl acr instance endpoint get vpc
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: vpc }
+      linked_vpcs: { exists: false }
+
+  # Internet enable switch on the Chart module (baseline Enable=false):
+  # enable, read back, then disable to restore the baseline.
+  - name: enable chart internet
+    depends_on: [get chart internet baseline]
+    run: >
+      ecctl acr instance endpoint enable
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --module Chart
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: internet }
+      module: { eq: Chart }
+      enable: { eq: true }
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateInstanceEndpointStatus")]) == 1'
+    teardown: >
+      ecctl acr instance endpoint disable
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --module Chart
+
+  - name: get chart internet enabled
+    depends_on: [enable chart internet]
+    run: >
+      ecctl acr instance endpoint get internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --module Chart
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: internet }
+      module: { eq: Chart }
+      enable: { eq: true }
+
+  - name: disable chart internet
+    depends_on: [get chart internet enabled]
+    run: >
+      ecctl acr instance endpoint disable
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --module Chart
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: internet }
+      module: { eq: Chart }
+      enable: { eq: false }
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateInstanceEndpointStatus")]) == 1'
+
+  - name: get chart internet baseline restored
+    depends_on: [disable chart internet]
+    run: >
+      ecctl acr instance endpoint get internet
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --module Chart
+    at: $.endpoint
+    expect:
+      endpoint_type: { eq: internet }
+      module: { eq: Chart }
+      enable: { eq: false }

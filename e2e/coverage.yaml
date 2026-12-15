@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 71
-  operations: 336
+  resources: 72
+  operations: 341
   missing_cases: 0
   passed: 317
-  not_passed: 19
+  not_passed: 24
 resources:
   ack:
     ack:
@@ -550,6 +550,38 @@ resources:
           fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
           time: "2026-12-15T21:15:46+08:00"
           reason: live-verified
+    endpoint:
+      operations:
+        disable:
+          status: offline
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:e9264776f7132f9ff522b8c4900be947e6bc710716b3fb595a6fd3ad1b3ada5a
+          time: "2026-12-15T20:33:38.684935188+08:00"
+          reason: not-run
+        enable:
+          status: offline
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:e9264776f7132f9ff522b8c4900be947e6bc710716b3fb595a6fd3ad1b3ada5a
+          time: "2026-12-15T20:33:38.684935188+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:e9264776f7132f9ff522b8c4900be947e6bc710716b3fb595a6fd3ad1b3ada5a
+          time: "2026-12-15T20:33:38.684935188+08:00"
+          reason: not-run
+        list:
+          status: offline
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:e9264776f7132f9ff522b8c4900be947e6bc710716b3fb595a6fd3ad1b3ada5a
+          time: "2026-12-15T20:33:38.684935188+08:00"
+          reason: not-run
+        update:
+          status: offline
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:e9264776f7132f9ff522b8c4900be947e6bc710716b3fb595a6fd3ad1b3ada5a
+          time: "2026-12-15T20:33:38.684935188+08:00"
+          reason: not-run
     instance:
       operations:
         create:
