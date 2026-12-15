@@ -286,18 +286,18 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 调用 API：
 
 - [UpdateInstanceEndpointStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updateinstanceendpointstatus)：开启公网入口（Enable=true，EndpointType=Internet）。
-- [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：回读确认 Enable 达标。
+- [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：回读确认 Enable=true 且 Status=RUNNING。
 
-注意事项：仅公网入口支持状态开关，隐含作用于 internet，不带 `endpoint_type` 位置参数；waiter 匹配 Enable 布尔值。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
+注意事项：仅公网入口支持状态开关，隐含作用于 internet，不带 `endpoint_type` 位置参数；waiter 稳态等待 Enable=true 且 Status=RUNNING（默认 300s 超时 / 2s 间隔）。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
 
 ## `ecctl acr instance endpoint disable`
 
 调用 API：
 
 - [UpdateInstanceEndpointStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updateinstanceendpointstatus)：关闭公网入口（Enable=false，EndpointType=Internet）。
-- [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：回读确认 Enable 达标。
+- [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：回读确认 Enable=false 且 Status 缺失。
 
-注意事项：仅公网入口支持状态开关；`--no-wait`/`--timeout` 控制等待。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
+注意事项：仅公网入口支持状态开关；waiter 稳态等待 Enable=false 且 Status 缺失（默认 300s 超时 / 2s 间隔），`--no-wait`/`--timeout` 控制等待。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
 
 ## 暂不进入主命令面的 API
 
@@ -305,8 +305,7 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 - `GetInstanceCount`、`ListInstanceRegion`：统计/元数据查询。
 - `ChangeResourceGroup`：资源组归属变更，后续可评估为 `update --resource-group`。
 - BSS `InquiryPriceRefundInstance`（退订询价）：后续 delete 前置询价扩展，本期不建模；`ReleaseInstance`（虚商伙伴专用）、`ReleaseExpiredPrepaidInstance`（仅限已到期停机实例）不适用本资源主动清理，不建模；`QueryAvailableInstances`/`GetSubscriptionPrice`（售卖查询/询价）本期不纳入。
-- 实例接入点 ACL、VPC 联动等写 API：不在本期范围。自定义域名写 API 已作为嵌套资源 `instance custom-domain` 交付（#237，见上文与 docs/design/acr/instance-custom-domain.md）。
-- 实例接入点 ACL、VPC 联动写 API 已由子资源 `acr.instance.endpoint` 承载；自定义域名等其余写 API 不在本期范围。
+- 实例接入点 ACL、VPC 联动写 API 已由子资源 `acr.instance.endpoint` 承载（见 [instance-endpoint.md](instance-endpoint.md)）；自定义域名写 API 已作为嵌套资源 `instance custom-domain` 交付（#237，见上文与 docs/design/acr/instance-custom-domain.md）；其余写 API 不在本期范围。
 - 废弃参数：`ListInstance.InstanceName`（不建模过滤）。
 
 ## 兼容性

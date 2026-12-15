@@ -29,7 +29,7 @@ func acrEndpointTypePrecheck(resource spec.ResourceSpec, operation spec.Operatio
 	if positionalIndex < 0 || positionalIndex >= len(args) {
 		return nil
 	}
-	value := strings.TrimSpace(args[positionalIndex])
+	value := args[positionalIndex]
 	for _, allowed := range field.Enum {
 		if strings.EqualFold(value, allowed) {
 			return nil

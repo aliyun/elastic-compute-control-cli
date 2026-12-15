@@ -71,8 +71,10 @@ func TestACRInstanceEndpointPositionalTypeGuard(t *testing.T) {
 	}{
 		{"get bogus", []string{"get", "bogus", "--instance", "cri-123"}},
 		{"get inner", []string{"get", "inner", "--instance", "cri-123"}},
+		{"get padded internet", []string{"get", " internet ", "--instance", "cri-123"}},
 		{"update bogus", []string{"update", "bogus", "--instance", "cri-123", "--acl-entry", "+192.0.2.0/24"}},
 		{"update inner", []string{"update", "inner", "--instance", "cri-123", "--linked-vpc", "+vpc=vpc-1,vswitch=vsw-1"}},
+		{"update padded internet", []string{"update", " internet ", "--instance", "cri-123", "--acl-entry", "+192.0.2.0/24"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -87,6 +89,10 @@ func TestACRInstanceEndpointPositionalTypeGuard(t *testing.T) {
 			}
 			if got := errorCode(t, stdout); got != "InvalidParameter" {
 				t.Fatalf("error.code = %q, want InvalidParameter; stdout=%s", got, stdout)
+			}
+			errObj, _ := decodeObject(t, stdout)["error"].(map[string]any)
+			if errObj["field"] != "endpoint_type" {
+				t.Fatalf("error.field = %#v, want endpoint_type; stdout=%s", errObj["field"], stdout)
 			}
 			if len(fake.calls) != 0 {
 				t.Fatalf("invalid endpoint_type must not call cloud: %#v", fake.calls)
@@ -177,6 +183,26 @@ func TestACRInstanceEndpointGetDispatch(t *testing.T) {
 		linked, _ := endpoint["linked_vpcs"].([]any)
 		if len(linked) != 1 {
 			t.Fatalf("linked_vpcs = %#v; stdout=%s", endpoint["linked_vpcs"], stdout)
+		}
+	})
+	t.Run("internet uppercase", func(t *testing.T) {
+		t.Parallel()
+		fake := &fakeSpecCaller{responses: []map[string]any{fakeEndpointInternet(true, true)}}
+		runCLI := acrEndpointCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "instance", "endpoint", "get", "INTERNET", "--instance", "cri-123", "--region", "cn-beijing")
+		if code != 0 {
+			t.Fatalf("get exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "GetInstanceEndpoint" {
+			t.Fatalf("calls = %#v", fake.calls)
+		}
+		request := fake.calls[0].request
+		if request["InstanceId"] != "cri-123" || request["EndpointType"] != "Internet" || request["ModuleName"] != "Registry" {
+			t.Fatalf("get request = %#v", request)
+		}
+		endpoint, _ := decodeObject(t, stdout)["endpoint"].(map[string]any)
+		if endpoint == nil || endpoint["enable"] != true || endpoint["instance"] != "cri-123" {
+			t.Fatalf("endpoint = %#v; stdout=%s", endpoint, stdout)
 		}
 	})
 }
