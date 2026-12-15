@@ -188,3 +188,35 @@ func TestValidateACRRuleInputUnknownType(t *testing.T) {
 		t.Fatalf("err = %v, want InvalidRuleType", err)
 	}
 }
+
+func TestValidateACRRuleInputSkipsAbsentForeignValues(t *testing.T) {
+	for _, value := range []any{nil, "", []string{}, []any{}} {
+		input := map[string]any{"rule_type": "build", "instance": "cri-1", "trigger_name": value}
+		if err := validateACRRuleInput("create", input); err != nil {
+			t.Fatalf("absent value %#v must be skipped, got %v", value, err)
+		}
+	}
+	for _, value := range []any{[]string{"t1"}, []any{"t1"}, 42} {
+		input := map[string]any{"rule_type": "build", "instance": "cri-1", "trigger_name": value}
+		err := validateACRRuleInput("create", input)
+		var appErr *ecerrors.AppError
+		if !errors.As(err, &appErr) || appErr.Payload().Code != "RuleTypeFieldMismatch" {
+			t.Fatalf("present value %#v must be rejected, got %v", value, err)
+		}
+	}
+}
+
+func TestValidateACRRuleInputTriggerRegExpTag(t *testing.T) {
+	err := validateACRRuleInput("create", map[string]any{
+		"rule_type": "trigger", "instance": "cri-1", "trigger_type": "TAG_REG_EXP",
+	})
+	var appErr *ecerrors.AppError
+	if !errors.As(err, &appErr) || appErr.Payload().Code != "InvalidTriggerTag" {
+		t.Fatalf("err = %v, want InvalidTriggerTag", err)
+	}
+	if err := validateACRRuleInput("create", map[string]any{
+		"rule_type": "trigger", "instance": "cri-1", "trigger_type": "TAG_REG_EXP", "trigger_tag": "v.*",
+	}); err != nil {
+		t.Fatalf("TAG_REG_EXP with tag must be allowed: %v", err)
+	}
+}

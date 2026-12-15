@@ -441,3 +441,475 @@ func TestSyncTriggerOmission(t *testing.T) {
 		}
 	})
 }
+
+func fullRulePage(key, idField, total string) map[string]any {
+	items := make([]any, 0, acrRuleScanPageSize)
+	for index := 0; index < acrRuleScanPageSize; index++ {
+		items = append(items, map[string]any{idField: "filler"})
+	}
+	return map[string]any{"RequestId": "req-full", "Code": "success", key: items, "TotalCount": total}
+}
+
+func TestFindRuleRejectsUnknownType(t *testing.T) {
+	caller := &ruleSequenceCaller{}
+	_, err := ruleHook(t)(context.Background(), caller,
+		map[string]any{"rule_type": "bogus", "instance": "cri-1"}, []string{"x-1"})
+	var appErr *ecerrors.AppError
+	if !asAppError(err, &appErr) || appErr.Payload().Code != "InvalidRuleType" {
+		t.Fatalf("err = %v, want InvalidRuleType", err)
+	}
+	if len(caller.calls) != 0 {
+		t.Fatalf("unknown type must not call the cloud: %#v", caller.calls)
+	}
+}
+
+func TestFindRuleEmptyTargetSkipsScan(t *testing.T) {
+	for _, ruleType := range []string{"build", "trigger", "sync"} {
+		t.Run(ruleType, func(t *testing.T) {
+			caller := &ruleSequenceCaller{}
+			result, err := ruleHook(t)(context.Background(), caller,
+				map[string]any{"rule_type": ruleType, "instance": "cri-1", "repository": "crr-1"}, nil)
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if len(result.Items) != 0 || len(caller.calls) != 0 {
+				t.Fatalf("empty target must skip scanning: items=%#v calls=%#v", result.Items, caller.calls)
+			}
+		})
+	}
+}
+
+func TestFindRuleBuildListFailurePaths(t *testing.T) {
+	t.Run("transport error", func(t *testing.T) {
+		caller := &ruleSequenceCaller{errs: []error{errors.New("network down")}}
+		_, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "build", "instance": "cri-1", "repository": "crr-1"}, []string{"crbr-1"})
+		if err == nil {
+			t.Fatal("transport error must surface")
+		}
+	})
+	t.Run("business error", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-err", "Code": "INSATNCE_UNSUPPORT_CAPABILITY", "Message": "unsupported"},
+		}}
+		_, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "build", "instance": "cri-1", "repository": "crr-1"}, []string{"crbr-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
+			t.Fatalf("err = %v, want CloudAPIError", err)
+		}
+	})
+	t.Run("invalid items", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-bad", "Code": "success"},
+		}}
+		_, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "build", "instance": "cri-1", "repository": "crr-1"}, []string{"crbr-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "InvalidRuleResponse" {
+			t.Fatalf("err = %v, want InvalidRuleResponse", err)
+		}
+	})
+}
+
+func TestFindRuleBuildStopsAtTotalCount(t *testing.T) {
+	caller := &ruleSequenceCaller{responses: []map[string]any{fullRulePage("BuildRules", "BuildRuleId", "100")}}
+	result, err := ruleHook(t)(context.Background(), caller,
+		map[string]any{"rule_type": "build", "instance": "cri-1", "repository": "crr-1"}, []string{"crbr-missing"})
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(result.Items) != 0 || len(caller.calls) != 1 {
+		t.Fatalf("total count must stop pagination: items=%#v calls=%#v", result.Items, caller.calls)
+	}
+}
+
+func TestFindRuleBuildIncompletePagination(t *testing.T) {
+	responses := make([]map[string]any, 0, maxACRRulePages)
+	for page := 0; page < maxACRRulePages; page++ {
+		responses = append(responses, fullRulePage("BuildRules", "BuildRuleId", "1000000"))
+	}
+	caller := &ruleSequenceCaller{responses: responses}
+	_, err := ruleHook(t)(context.Background(), caller,
+		map[string]any{"rule_type": "build", "instance": "cri-1", "repository": "crr-1"}, []string{"crbr-missing"})
+	var appErr *ecerrors.AppError
+	if !asAppError(err, &appErr) || appErr.Payload().Code != "IncompletePagination" {
+		t.Fatalf("err = %v, want IncompletePagination", err)
+	}
+	if len(caller.calls) != maxACRRulePages {
+		t.Fatalf("calls = %d, want %d", len(caller.calls), maxACRRulePages)
+	}
+}
+
+func TestFindRuleTriggerFailurePaths(t *testing.T) {
+	t.Run("transport error", func(t *testing.T) {
+		caller := &ruleSequenceCaller{errs: []error{errors.New("network down")}}
+		_, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "trigger", "instance": "cri-1", "repository": "crr-1"}, []string{"crw-1"})
+		if err == nil {
+			t.Fatal("transport error must surface")
+		}
+	})
+	t.Run("business error", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-err", "Code": "REPO_NOT_EXIST", "Message": "missing"},
+		}}
+		_, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "trigger", "instance": "cri-1", "repository": "crr-1"}, []string{"crw-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
+			t.Fatalf("err = %v, want CloudAPIError", err)
+		}
+	})
+	t.Run("invalid items", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-bad", "Code": "success", "Triggers": "not-an-array"},
+		}}
+		_, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "trigger", "instance": "cri-1", "repository": "crr-1"}, []string{"crw-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "InvalidRuleResponse" {
+			t.Fatalf("err = %v, want InvalidRuleResponse", err)
+		}
+	})
+	t.Run("absent", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-list", "Code": "success", "Triggers": []any{
+				map[string]any{"TriggerId": "crw-other"},
+			}},
+		}}
+		result, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "trigger", "instance": "cri-1", "repository": "crr-1"}, []string{"crw-missing"})
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if len(result.Items) != 0 {
+			t.Fatalf("absent trigger must yield no items: %#v", result.Items)
+		}
+	})
+}
+
+func TestFindRuleSyncFailurePaths(t *testing.T) {
+	t.Run("transport error", func(t *testing.T) {
+		caller := &ruleSequenceCaller{errs: []error{errors.New("network down")}}
+		_, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "sync", "instance": "cri-1"}, []string{"crsr-1"})
+		if err == nil {
+			t.Fatal("transport error must surface")
+		}
+	})
+	t.Run("invalid items", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-bad", "Code": "success", "SyncRules": []any{"not-an-object"}},
+		}}
+		_, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "sync", "instance": "cri-1"}, []string{"crsr-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "InvalidRuleResponse" {
+			t.Fatalf("err = %v, want InvalidRuleResponse", err)
+		}
+	})
+	t.Run("absent short page", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-list", "Code": "success", "SyncRules": []any{
+				map[string]any{"SyncRuleId": "crsr-other"},
+			}, "TotalCount": "1"},
+		}}
+		result, err := ruleHook(t)(context.Background(), caller,
+			map[string]any{"rule_type": "sync", "instance": "cri-1"}, []string{"crsr-missing"})
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if len(result.Items) != 0 || len(caller.calls) != 1 {
+			t.Fatalf("short page must stop scanning: items=%#v calls=%#v", result.Items, caller.calls)
+		}
+	})
+}
+
+func TestFindRuleSyncStopsAtTotalCount(t *testing.T) {
+	caller := &ruleSequenceCaller{responses: []map[string]any{fullRulePage("SyncRules", "SyncRuleId", "100")}}
+	result, err := ruleHook(t)(context.Background(), caller,
+		map[string]any{"rule_type": "sync", "instance": "cri-1"}, []string{"crsr-missing"})
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(result.Items) != 0 || len(caller.calls) != 1 {
+		t.Fatalf("total count must stop pagination: items=%#v calls=%#v", result.Items, caller.calls)
+	}
+}
+
+func TestFindRuleSyncIncompletePagination(t *testing.T) {
+	responses := make([]map[string]any, 0, maxACRRulePages)
+	for page := 0; page < maxACRRulePages; page++ {
+		responses = append(responses, fullRulePage("SyncRules", "SyncRuleId", "1000000"))
+	}
+	caller := &ruleSequenceCaller{responses: responses}
+	_, err := ruleHook(t)(context.Background(), caller,
+		map[string]any{"rule_type": "sync", "instance": "cri-1"}, []string{"crsr-missing"})
+	var appErr *ecerrors.AppError
+	if !asAppError(err, &appErr) || appErr.Payload().Code != "IncompletePagination" {
+		t.Fatalf("err = %v, want IncompletePagination", err)
+	}
+}
+
+func TestACRRuleItemsRejectsMalformedShapes(t *testing.T) {
+	for _, response := range []map[string]any{
+		{"RequestId": "req-1"},
+		{"RequestId": "req-1", "BuildRules": nil},
+		{"RequestId": "req-1", "BuildRules": "not-an-array"},
+		{"RequestId": "req-1", "BuildRules": []any{"not-an-object"}},
+	} {
+		if _, err := acrRuleItems(response, "BuildRules"); err == nil {
+			t.Fatalf("malformed response must be rejected: %#v", response)
+		}
+	}
+	items, err := acrRuleItems(map[string]any{"BuildRules": []any{map[string]any{"BuildRuleId": "crbr-1"}}}, "BuildRules")
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items = %#v, err = %v", items, err)
+	}
+}
+
+func TestSetACRRuleViewValueShapes(t *testing.T) {
+	view := map[string]any{}
+	setACRRuleViewValue(view, "list_any", []any{"A=B"})
+	setACRRuleViewValue(view, "list_string", []string{"linux/amd64"})
+	setACRRuleViewValue(view, "empty_any", []any{})
+	setACRRuleViewValue(view, "empty_string", []string{})
+	setACRRuleViewValue(view, "missing", nil)
+	setACRRuleViewValue(view, "scalar", 3)
+	if len(view) != 3 || view["scalar"] != 3 {
+		t.Fatalf("view = %#v", view)
+	}
+	if _, ok := view["list_any"].([]any); !ok {
+		t.Fatalf("list_any = %#v", view["list_any"])
+	}
+	if _, ok := view["list_string"].([]string); !ok {
+		t.Fatalf("list_string = %#v", view["list_string"])
+	}
+}
+
+func TestACRRuleQueryErrorShapes(t *testing.T) {
+	for _, response := range []map[string]any{
+		{"RequestId": "req-1", "Code": "Denied"},
+		{"RequestId": "req-1", "Code": "Denied", "Message": "<nil>"},
+	} {
+		err := acrRuleQueryError(response)
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
+			t.Fatalf("err = %v, want CloudAPIError", err)
+		}
+		if appErr.Payload().Message != "Alibaba Cloud API returned an unsuccessful business response" {
+			t.Fatalf("message = %q, want default", appErr.Payload().Message)
+		}
+	}
+	err := acrRuleQueryError(map[string]any{"RequestId": "req-1", "Code": "success", "IsSuccess": false})
+	var appErr *ecerrors.AppError
+	if !asAppError(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
+		t.Fatalf("IsSuccess=false must fail, got %v", err)
+	}
+	if err := acrRuleQueryError(map[string]any{"Code": "success", "IsSuccess": true}); err != nil {
+		t.Fatalf("success must pass: %v", err)
+	}
+}
+
+func TestValidateRuleRejectsUnknownType(t *testing.T) {
+	hook := beforeHook(t, "validate_rule_create")
+	_, err := hook(context.Background(), nil, map[string]any{"RuleType": "bogus"})
+	var appErr *ecerrors.AppError
+	if !asAppError(err, &appErr) || appErr.Payload().Code != "InvalidRuleType" {
+		t.Fatalf("err = %v, want InvalidRuleType", err)
+	}
+}
+
+func TestValidateRuleCreateSubscriptionTagListTooMany(t *testing.T) {
+	hook := beforeHook(t, "validate_rule_create")
+	tags := make([]any, 0, 11)
+	for index := 0; index < 11; index++ {
+		tags = append(tags, "v")
+	}
+	_, err := hook(context.Background(), nil, map[string]any{
+		"RuleType": "subscription", "SourceProvider": "DOCKER_HUB", "TagList": tags,
+	})
+	var appErr *ecerrors.AppError
+	if !asAppError(err, &appErr) || appErr.Payload().Code != "SubscriptionTagListTooMany" {
+		t.Fatalf("err = %v, want SubscriptionTagListTooMany", err)
+	}
+}
+
+func TestValidateRuleUpdateSubscriptionConditions(t *testing.T) {
+	hook := beforeHook(t, "validate_rule_update")
+	tags := make([]any, 0, 11)
+	for index := 0; index < 11; index++ {
+		tags = append(tags, "v")
+	}
+	for _, tc := range []struct {
+		name    string
+		request map[string]any
+		wantErr string
+	}{
+		{"partial regexp ok", map[string]any{"RuleType": "subscription", "TagRegexp": ".*"}, ""},
+		{"tag list ok", map[string]any{"RuleType": "subscription", "TagList": []any{"v1"}}, ""},
+		{"tag list conflict", map[string]any{"RuleType": "subscription", "TagList": []any{"v1"}, "TagCount": 1}, "SubscriptionTagMatchConflict"},
+		{"tag list too many", map[string]any{"RuleType": "subscription", "TagList": tags}, "SubscriptionTagListTooMany"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := hook(context.Background(), nil, tc.request)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected err = %v", err)
+				}
+				return
+			}
+			var appErr *ecerrors.AppError
+			if !asAppError(err, &appErr) || appErr.Payload().Code != tc.wantErr {
+				t.Fatalf("err = %v, want %s", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestACRRuleListLenShapes(t *testing.T) {
+	if acrRuleListLen([]string{"a", "b"}) != 2 {
+		t.Fatal("[]string length mismatch")
+	}
+	if acrRuleListLen([]any{"a"}) != 1 {
+		t.Fatal("[]any length mismatch")
+	}
+	if acrRuleListLen("not-a-list") != 0 {
+		t.Fatal("non-list must report zero length")
+	}
+}
+
+func TestValidateRuleCreateLifecycleScopeConditions(t *testing.T) {
+	hook := beforeHook(t, "validate_rule_create")
+	for _, tc := range []struct {
+		name    string
+		request map[string]any
+		wantErr string
+	}{
+		{"namespace ok", map[string]any{"RuleType": "lifecycle", "Scope": "NAMESPACE", "NamespaceName": "ns"}, ""},
+		{"namespace missing", map[string]any{"RuleType": "lifecycle", "Scope": "NAMESPACE"}, "LifecycleScopeNamespaceRequired"},
+		{"instance ok", map[string]any{"RuleType": "lifecycle", "Scope": "INSTANCE"}, ""},
+		{"instance conflict", map[string]any{"RuleType": "lifecycle", "Scope": "INSTANCE", "NamespaceName": "ns"}, "LifecycleScopeInstanceConflict"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := hook(context.Background(), nil, tc.request)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected err = %v", err)
+				}
+				return
+			}
+			var appErr *ecerrors.AppError
+			if !asAppError(err, &appErr) || appErr.Payload().Code != tc.wantErr {
+				t.Fatalf("err = %v, want %s", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestValidateRuleCreateSyncNamespaceScopeConditions(t *testing.T) {
+	hook := beforeHook(t, "validate_rule_create")
+	for _, tc := range []struct {
+		name    string
+		request map[string]any
+		wantErr string
+	}{
+		{"namespace ok", map[string]any{"RuleType": "sync", "SyncScope": "NAMESPACE", "NamespaceName": "ns", "TargetNamespaceName": "tns"}, ""},
+		{"namespace missing target", map[string]any{"RuleType": "sync", "SyncScope": "NAMESPACE", "NamespaceName": "ns"}, "SyncScopeNamespaceRequired"},
+		{"repo filter scope", map[string]any{"RuleType": "sync", "SyncScope": "REPO", "NamespaceName": "ns", "RepoName": "r", "TargetNamespaceName": "tns", "TargetRepoName": "tr", "RepoNameFilter": "x"}, "SyncRepoFilterScope"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := hook(context.Background(), nil, tc.request)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected err = %v", err)
+				}
+				return
+			}
+			var appErr *ecerrors.AppError
+			if !asAppError(err, &appErr) || appErr.Payload().Code != tc.wantErr {
+				t.Fatalf("err = %v, want %s", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestPreserveChainUpdateFieldsEdgePaths(t *testing.T) {
+	hook := beforeHook(t, "preserve_chain_update_fields")
+	t.Run("missing chain id passes through", func(t *testing.T) {
+		caller := &ruleSequenceCaller{}
+		request := map[string]any{"InstanceId": "cri-1", "Name": "n"}
+		resolved, err := hook(context.Background(), caller, request)
+		if err != nil || resolved["Name"] != "n" || len(caller.calls) != 0 {
+			t.Fatalf("resolved = %#v err = %v calls = %#v", resolved, err, caller.calls)
+		}
+	})
+	t.Run("complete request skips lookup", func(t *testing.T) {
+		caller := &ruleSequenceCaller{}
+		resolved, err := hook(context.Background(), caller, map[string]any{
+			"InstanceId": "cri-1", "ChainId": "chi-1", "Name": "n", "Description": "d",
+			"ChainConfig": "{}", "ScopeExclude": []any{},
+		})
+		if err != nil || len(caller.calls) != 0 || resolved["Name"] != "n" {
+			t.Fatalf("resolved = %#v err = %v calls = %#v", resolved, err, caller.calls)
+		}
+	})
+	t.Run("lookup error surfaces", func(t *testing.T) {
+		caller := &ruleSequenceCaller{errs: []error{errors.New("network down")}}
+		_, err := hook(context.Background(), caller, map[string]any{"InstanceId": "cri-1", "ChainId": "chi-1"})
+		if err == nil {
+			t.Fatal("lookup error must surface")
+		}
+	})
+	t.Run("empty response values are not copied", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-get", "Name": "", "Description": "", "ChainConfig": nil, "ScopeExclude": nil},
+		}}
+		resolved, err := hook(context.Background(), caller, map[string]any{"InstanceId": "cri-1", "ChainId": "chi-1"})
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		for _, key := range []string{"Name", "Description", "ChainConfig", "ScopeExclude"} {
+			if _, ok := resolved[key]; ok {
+				t.Fatalf("%s must stay unset: %#v", key, resolved)
+			}
+		}
+	})
+	t.Run("missing name is restored", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-get", "Name": "existing"},
+		}}
+		resolved, err := hook(context.Background(), caller, map[string]any{"InstanceId": "cri-1", "ChainId": "chi-1", "Description": "d"})
+		if err != nil || resolved["Name"] != "existing" {
+			t.Fatalf("resolved = %#v err = %v", resolved, err)
+		}
+	})
+	t.Run("unserializable chain config is rejected", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-get", "ChainConfig": make(chan int)},
+		}}
+		_, err := hook(context.Background(), caller, map[string]any{"InstanceId": "cri-1", "ChainId": "chi-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "InvalidRuleResponse" {
+			t.Fatalf("err = %v, want InvalidRuleResponse", err)
+		}
+	})
+}
+
+func TestRejectInvalidListFilterOwnerFallsThrough(t *testing.T) {
+	hook := beforeHook(t, "reject_invalid_list_filter")
+	for _, request := range []map[string]any{
+		{"RuleType": "chain", "NamespaceName": "ns"},
+		{"RuleType": "scan", "ScanType": "VUL"},
+	} {
+		_, err := hook(context.Background(), nil, request)
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "RuleTypeFilterMismatch" {
+			t.Fatalf("err = %v, want RuleTypeFilterMismatch", err)
+		}
+		if appErr.Payload().Field != "--filter" {
+			t.Fatalf("field = %q, want generic --filter", appErr.Payload().Field)
+		}
+	}
+}
