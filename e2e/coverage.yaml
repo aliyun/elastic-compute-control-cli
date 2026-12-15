@@ -645,15 +645,15 @@ resources:
         delete:
           status: offline
           case: cases/acr/repository-release-lifecycle.yaml
-          fingerprint: sha256:a8248848fdbefcf8d846a322b63d5ef696ffc3c9f4538a787450c42ec1dc54a5
-          time: "2026-12-15T20:28:25.277108173+08:00"
-          reason: not-run
+          fingerprint: sha256:6f4ec81e5c01bfd9e7bb8d2f12453522b55f33f0ca5a93ba3ca38d017946f3a2
+          time: "2026-12-15T21:37:01.625965402+08:00"
+          reason: case-changed
         list:
           status: offline
           case: cases/acr/repository-release-lifecycle.yaml
-          fingerprint: sha256:a8248848fdbefcf8d846a322b63d5ef696ffc3c9f4538a787450c42ec1dc54a5
-          time: "2026-12-15T20:28:25.277108173+08:00"
-          reason: not-run
+          fingerprint: sha256:6f4ec81e5c01bfd9e7bb8d2f12453522b55f33f0ca5a93ba3ca38d017946f3a2
+          time: "2026-12-15T21:37:01.625965402+08:00"
+          reason: case-changed
     repository:
       operations:
         create:

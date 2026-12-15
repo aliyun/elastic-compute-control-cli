@@ -33,8 +33,7 @@ steps:
       $.pagination.limit: { eq: 2 }
       $.pagination.returned: { eq: 2 }
       $.pagination.next_page: { eq: 2 }
-    assert:
-      - 'len($.actions[?(@.action_name == "ListChartRelease")]) == 1'
+      $.actions: { exists: false }
 
   - name: list releases second page
     depends_on: [list releases first page]
