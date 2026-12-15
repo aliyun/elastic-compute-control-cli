@@ -71,6 +71,7 @@ ecctl schema --list acr
 | `instance endpoint` | `update`, `get`, `list`, `disable`, `enable` |
 | `namespace` | `list`, `get`, `create`, `update`, `delete` |
 | `repository` | `list`, `get`, `create`, `update`, `delete` |
+| `repository release` | `list`, `delete` |
 
 Instance `create` subscribes to a paid enterprise edition instance and `delete`
 refunds and releases it; `delete --delete-option default-oss-bucket` optionally

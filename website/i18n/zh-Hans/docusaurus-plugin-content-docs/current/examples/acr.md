@@ -76,6 +76,17 @@ ecctl acr namespace create --instance <cri-id> --name <namespace-name>
 ecctl acr namespace delete <namespace-name> --instance <cri-id>
 ```
 
+## acr repository release
+
+管理 ACR 企业版实例内 Chart 仓库下的 Helm Chart 版本
+
+```bash
+ecctl acr repository release list --instance <cri-id> --namespace <ns> --repository <repo>
+ecctl acr repository release list --instance <cri-id> --namespace <ns> --repository <repo> --filter chart=<name> --page 2 --limit 30
+ecctl acr repository release delete <version> --instance <cri-id> --namespace <ns> --repository <repo> --chart <chart-name>
+ecctl acr repository release delete <version> --instance <cri-id> --namespace <ns> --repository <repo> --chart <chart-name> --force
+```
+
 ## acr repository
 
 管理 ACR 企业版实例内的镜像仓库
