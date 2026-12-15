@@ -76,6 +76,17 @@ ecctl acr namespace create --instance <cri-id> --name <namespace-name>
 ecctl acr namespace delete <namespace-name> --instance <cri-id>
 ```
 
+## acr instance privatelink-endpoint-service
+
+管理容器镜像服务企业版实例的 PrivateLink 终端节点服务
+
+```bash
+ecctl acr instance privatelink-endpoint-service list --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service get <service-id> --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service create --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service delete <service-id> --instance <cri-id>
+```
+
 ## acr repository release
 
 管理 ACR 企业版实例内 Chart 仓库下的 Helm Chart 版本

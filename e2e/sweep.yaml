@@ -354,3 +354,10 @@ non_sweepable:
   - resource: acr/rule
     reason: provider-limitation
     review_after: "2027-01-15"
+  # ACR PrivateLink endpoint services cannot be tagged or selected by a run
+  # tag. The endpoint-service case keeps explicit --force teardown and a cleanup
+  # journal; the run-owned instance fixture is refunded separately. Never scan
+  # or delete unrelated instances or services.
+  - resource: acr/privatelink-endpoint-service
+    reason: provider-limitation
+    review_after: "2027-01-15"

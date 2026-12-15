@@ -298,6 +298,36 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 - [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：回读确认 Enable=false 且 Status 缺失。
 
 注意事项：仅公网入口支持状态开关；waiter 稳态等待 Enable=false 且 Status 缺失（默认 300s 超时 / 2s 间隔），`--no-wait`/`--timeout` 控制等待。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
+## `ecctl acr instance privatelink-endpoint-service create`
+
+调用 API：
+
+- [CreatePrivateLinkEndpointService](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createprivatelinkendpointservice)：开通实例的终端节点访问控制，创建 PrivateLink 终端节点服务。
+- [GetPrivateLinkEndpointService](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getprivatelinkendpointservice)：默认等待 RUNNING 并回读服务视图。
+
+注意事项：嵌套资源 `privatelink-endpoint-service`（别名 `creps`）作为 `instance` 的子命令承载，完整契约见 [instance-privatelink-endpoint-service.md](instance-privatelink-endpoint-service.md)。`--module-name` 默认 `Registry`；`--no-wait` 返回创建时状态。开通免费但占用实例 1 个专有网络访问额度，功能按白名单开放。
+
+## `ecctl acr instance privatelink-endpoint-service delete`
+
+调用 API：
+
+- [ListPrivateLinkEndpoints](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listprivatelinkendpoints)：`--force=false` 时预检无关联终端节点，`TotalCount>0` 以客户端 `DependencyViolation`（exit 2）拒绝。
+- [DeletePrivateLinkEndpointService](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteprivatelinkendpointservice)：删除终端节点服务。
+- [GetPrivateLinkEndpointService](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getprivatelinkendpointservice)：默认等待 absent。
+
+注意事项：`--force` 跳过预检，显式接受服务端删除行为；预检与删除是两次独立调用，存在竞态窗口。该转译登记于 cli-design-rules 第 7 节。
+
+## `ecctl acr instance privatelink-endpoint-service get`
+
+调用 API：
+
+- [GetPrivateLinkEndpointService](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getprivatelinkendpointservice)：获取终端节点服务。
+
+## `ecctl acr instance privatelink-endpoint-service list`
+
+调用 API：
+
+- [ListPrivateLinkEndpointServices](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listprivatelinkendpointservices)：列出实例的终端节点服务（token 分页）。
 
 ## 暂不进入主命令面的 API
 
