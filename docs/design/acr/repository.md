@@ -8,7 +8,7 @@
 
 规范资源 ID：`acr.repository`（顶层资源，实例以父引用 flag `--instance` 表达，参考 `ack nodepool --cluster`，不压平为 `acr.instance.repository`）
 
-API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，GET|POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@77bb12a9a78a6620000924a9af5c5a5235f28c19` 已含 `cr/2018-12-01`（119 操作），与 OpenAPI Explorer 一致。
+API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，GET|POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@674230d8a80b7797a10cf5cebce4a5f529796577` 已含 `cr/2018-12-01`，与 OpenAPI Explorer 一致；本轮（2026-12-15）已对该 pin 离线核对 ListRepoTag/ListRepository/GetRepository 契约，并逐页读取官方文档交叉核对（见文末来源）。
 
 kind：`regional`；identity.field：`id`（RepoId，前缀 `crr-`），同时支持 `namespace+name` 自然键；output_root：one=`repository`、many=`repositories`。
 
@@ -18,11 +18,18 @@ kind：`regional`；identity.field：`id`（RepoId，前缀 `crr-`），同时�
 
 覆盖企业版实例内镜像仓库的全生命周期 CRUD：`create / update / delete / get / list`。镜像仓库是实例内的免费资源，创建/删除不产生新计费；付费前置是企业版实例本身（`acr.instance`，只读 list/get，已合入 main，不在本子项范围）。
 
+本轮增量（resource_update，维护者 2026-12-15 指令「acr repo 增加镜像版本展示/过滤」「acr repo 需支持 tag 属性」，Issue #232 rescope）：为已合入的 `acr.repository` 新增镜像版本（OCI Tag）**展示**与**过滤**，全部只读，经 `cr/2018-12-01 ListRepoTag`：
+
+- 展示：`get --with-tags` 在仓库详情中附带镜像版本列表（附加详情，默认不触发）。
+- 过滤：`list --filter tag=<name>` 按镜像版本名精确匹配过滤仓库（派生过滤，ListRepository 无 tag 参数）。
+
+additive 约束：不改既有 create/update/delete/get/list 的默认行为与输出；不改 delete 空检查（`ensure_repository_empty`）对 ListRepoTag 的内部消费。镜像版本的完整生命周期与逐页列表属于兄弟子项 `tag.image-version`（tag 产品下新增资源，仍调 cr RepoTag API），不在本资源重复建设；本资源只做仓库视角的附带展示与存在性过滤。
+
 命令形态：
 
 ```bash
-ecctl acr repository list --instance <cri-id> [--filter repo-namespace=<ns>]
-ecctl acr repository get <crr-id> --instance <cri-id>
+ecctl acr repository list --instance <cri-id> [--filter repo-namespace=<ns>] [--filter tag=<name>]
+ecctl acr repository get <crr-id> --instance <cri-id> [--with-tags]
 ecctl acr repository get --instance <cri-id> --namespace <ns> --name <repo>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ecctl acr repository update <crr-id> --instance <cri-id> --repo-type PUBLIC --summary <text>
@@ -32,7 +39,7 @@ ecctl acr repository delete <crr-id> --instance <cri-id> --force  # 跳过空检
 
 `--instance` 是所有操作的必填父引用（InstanceId，`cri-` 前缀）。`--namespace`（RepoNamespaceName）与 `--name`（RepoName）成对出现，作为 RepoId 之外的自然键。
 
-不在本期范围：个人版实例（`cr/2016-06-07` ROA，不在固定元数据锁内）；镜像 tag/层主命令、Chart 仓库（`*ChartRepository`）、仓库构建（`RepoBuildType`/构建规则）、触发器、同步规则、VPC 访问控制等长尾能力（见文末「暂不进入主命令面的 API」）。`ListRepoTag` 本期仅作为 delete 的内部前置查询，不暴露独立主命令。
+不在本期范围：个人版实例（`cr/2016-06-07` ROA，不在固定元数据锁内）；镜像 tag/层主命令、Chart 仓库（`*ChartRepository`）、仓库构建（`RepoBuildType`/构建规则）、触发器、同步规则、VPC 访问控制等长尾能力（见文末「暂不进入主命令面的 API」）。`ListRepoTag` 在本资源内仅作为 delete 的内部前置查询、`get --with-tags` 的附加详情查询与 `list --filter tag=` 的派生过滤查询，不暴露独立主命令；tag 主命令面由 `tag.image-version` 承载。
 
 ## 资源身份与条件必填归一
 
@@ -98,20 +105,66 @@ ListRepoTag 契约（官方文档与固定元数据逐项核对一致）：请�
 调用 API：
 
 - [GetRepository](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepository)：查询仓库详情。
+- [ListRepoTag](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepotag)：查询镜像版本（Tag）列表。**仅当显式传入 `--with-tags` 时调用**；默认 get 路径不变。
 
 必填：`--instance`（InstanceId）；定位键为位置参数 `<crr-id>` 或 `--namespace+--name` 二选一（API 原生支持两种键，直接透传）。
 
 注意事项：返回 RepoId/RepoName/RepoNamespaceName/RepoType/RepoStatus/Summary/Detail/TagImmutability/RepoBuildType/ResourceGroupId/CreateTime/ModifiedTime/InstanceId。明确请求的仓库不存在时归一为 `NotFound`（exit 4），原始 code/message/request_id 保留在 `actions[]`。CreateTime/ModifiedTime 为毫秒 UNIX 时间戳。
+
+### `--with-tags` 附加详情（本轮新增）
+
+触发 flag：`--with-tags`（boolean，默认 false）。get workflow 在 detail probe 之后追加一个 `when: input.with_tags` 的 tags probe（`merge: true`），与 `specs/ecs/instance.yaml` 的 `with_tags` 先例同构。
+
+ListRepoTag 契约（官方文档与固定元数据 674230d8a80b 逐项核对一致）：请求 `InstanceId`（必填）、`RepoId`（必填）、`NextToken`/`MaxResults`（可选，优先级高于已 deprecated 的 `PageNo`/`PageSize`，PageSize ≤ 100）；响应 `Images[]`（Tag/Digest/ImageId/ImageSize/Status/ImageCreate/ImageUpdate）、`NextToken`、`TotalCount`（string）、`Code`、`IsSuccess`、`RequestId`。RAM 授权项 `cr:ListRepositoryTag`（操作名≠授权项）。
+
+RepoId 解析：tags probe 只接受 RepoId。get 的 detail probe 以 `as: repo` 捕获仓库视图，tags probe 用 `ids: [$context.repo.id]` 取回读到的 RepoId——位置参数与 name 对两条路径统一覆盖，**不新增 GetRepository 调用**（name 对解析已由 detail probe 完成）。
+
+请求与输出语义：
+
+- tags probe 固定 `MaxResults: 100`（API 上限），单次调用取第一页；不暴露 get 级分页 flag。
+- 输出并入仓库视图（snake_case）：`tags[]`（每项 `tag`/`digest`/`image_id`/`image_size`/`status`/`image_create`/`image_update`，`image_create`/`image_update` 为毫秒 UNIX 时间戳字符串，`image_size` 单位 Byte）；`tag_count`（TotalCount 转 int，>0 时输出）；`tags_next_token`（仅当存在下一页时输出）。
+- `tags` 声明 `default_empty_array: true`：`--with-tags` 下空仓库也显式输出 `tags: []`，与「未请求附加详情」可区分；`tag_count=0` 按空白字段省略规则省略。
+- tags probe 不映射 response 级 `next_token`，get 输出不产生 `pagination`；截断时调用方凭 `tags_next_token` 知情。
+- 超过 100 个 tag 的完整逐页列表不在 get 内展开：使用 `ecctl tag image-version list --repo <crr-id> --instance <cri-id> [--next-token ...]`（兄弟子项交付）。设计取舍：get 是详情视图，全量拉取（可能 >10k tag）会把只读详情变成重查询并引入 fail-closed 失败面，故拒绝。
+- 错误形态：ListRepoTag 的 HTTP200+业务码由既有 caller 层归一（`REPO_NOT_EXIST` → `NotFound` exit 4，其余失败 → `CloudAPIError`，见 `pkg/aliyun/acr_repository.go`）；`--with-tags` 查询失败时整个 get 失败（fail-closed，不返回半截详情），原始 code/message/request_id 保留 `actions[]`。
 
 ## `ecctl acr repository list`
 
 调用 API：
 
 - [ListRepository](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepository)：查询实例下仓库列表。
+- [ListRepoTag](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepotag)：派生过滤查询。**仅当 `--filter tag=<非空值>` 时**，对当前页每个仓库逐一调用（存在性匹配，命中即停）；无 tag 过滤时 list 路径与 API 调用完全不变。
 
-必填：`--instance`（InstanceId）。分页：`--limit`（MaxResults，默认 100，API 上限 100）、`--next-token`（NextToken）。筛选全部走 `--filter`：`repo-status`（RepoStatus，枚举 `NORMAL`/`DELETING`/`DELETED`/`ALL`）、`repo-name`（RepoName）、`repo-namespace`（RepoNamespaceName）。
+必填：`--instance`（InstanceId）。分页：`--limit`（MaxResults，默认 100，API 上限 100）、`--next-token`（NextToken）。筛选全部走 `--filter`：`repo-status`（RepoStatus，枚举 `NORMAL`/`DELETING`/`DELETED`/`ALL`）、`repo-name`（RepoName）、`repo-namespace`（RepoNamespaceName）、`tag`（本轮新增，镜像版本名精确匹配，派生过滤，见下节）。
 
 注意事项（分页方式）：ListRepository 同时支持 token 与 page 分页，官方文档将 `PageNo`/`PageSize` 标为 deprecated，并说明 `NextToken`/`MaxResults` 优先级高于 `PageNo`/`PageSize`。按设计规则优先暴露 `--next-token/--limit`，不暴露 `--page`；`--next-token` 在参数分类中紧跟 `--limit`。输出 `pagination.next_token`，不输出 `page`/`next_page`。响应含 `TotalCount`（文档释义「总数量」），在当前分页返回有意义总数时输出顶层 `total`。列表项字段与 get 视图一致（RepoId/RepoName/RepoNamespaceName/RepoType/RepoStatus/Summary/TagImmutability 等）。
+
+### `--filter tag=` 派生过滤（本轮新增）
+
+ListRepository 无 tag 过滤参数（官方文档与元数据均只有 InstanceId/RepoStatus/RepoName/RepoNamespaceName/分页参数），镜像版本过滤只能经 ListRepoTag 派生。语义决定如下：
+
+- **匹配语义**：`--filter tag=<name>` 保留「含有名为 `<name>` 的镜像版本」的仓库；精确匹配、区分大小写（OCI tag 语义）；不做前缀/模糊匹配。重复传 `--filter tag=a --filter tag=b` 按既有 filter 冲突规则报 `ConflictingParameters`（exit 1，客户端错误，零 API 调用）；空值等同未过滤（与既有 filter 行为一致）。
+- **作用域与分页**：过滤作用于 ListRepository **当前页**返回的仓库；`pagination.next_token` 仍是 ListRepository 的页 token，`pagination.returned` 为过滤后数量。要穷尽所有含某 tag 的仓库，调用方按 `--next-token` 逐页推进直到 token 为空。可与原生 filter（repo-status/repo-name/repo-namespace）叠加：原生过滤在服务端生效，tag 过滤在客户端对已返回页生效。
+- **total 省略**：tag 过滤生效时，ListRepository 的 TotalCount 是未过滤总数，对过滤结果无意义，**必须省略顶层 `total`**（输出规则：不得用未过滤总数伪造过滤后总数）。无 tag 过滤时 total 行为不变。
+- **成本与上限**：每仓库逐页 ListRepoTag（MaxResults=100）直到命中或穷尽，命中即停；单仓库页数上限复用 delete 空检查的 `maxRepositoryTagPages=100`（即 10k tag），token 重复或超限报 `IncompletePagination`（fail-closed，与空检查一致）。最坏情况一页 100 仓库 × 100 页，文档如实告知成本；建议与 `--filter repo-namespace=` 联用缩小候选集。
+- **失败语义**：任一 ListRepoTag 调用失败（含 HTTP200 业务码失败、仓库在查询间隙被删除的 `REPO_NOT_EXIST`）整个 list 失败（fail-closed，与空检查一致），不静默丢仓库；原始 code/message/request_id 保留 `actions[]`。
+- **留痕**：派生查询经 `record_api_calls` 记入 `actions[]`（与 delete 空检查同模式），过滤后 `actions[]` 含 ListRepository 与各 ListRepoTag 调用。
+- **不做 list 级 `--with-tags`**：那会让每次 list 无条件 N+1 拉取全部仓库的 tag，成本与收益不成比例；展示走 `get --with-tags`，拒绝该备选。
+
+### 引擎扩展点：probe `hooks.after`（本轮新增，最小通用扩展）
+
+派生过滤是「对 probe 结果逐项跨 API 派生后筛选」，现有 spec schema 与 hook 面（binding before/after_error、FieldMapper、BindingItemNormalizer）均无法表达：probe 无 hook 挂点，FieldMapper 无 caller 访问。按「Go hook 只处理 spec 难以表达的跨 API 派生」的规则，新增**最小** probe 级 after hook 扩展，镜像 binding hooks 的既有模式：
+
+- spec schema：`probes.<name>.hooks`，字段 `after: [hook 名]`、`api_calls`、`record_api_calls`（复用 `HookAPICall` 声明模式做 drift 覆盖与留痕）；loader 校验 after 名非空、api_calls 引用的 hook 必须已声明（镜像 binding 校验）。
+- hook 签名（`specs/hooks.go`）：`AfterProbe(ctx, caller OperationCaller, input map[string]any, items []map[string]any) (AfterProbeResult, error)`，`AfterProbeResult{Items []map[string]any; Filtered bool}`。`Filtered=true` 时引擎以过滤后 items 为准并置 `Total=len(Items)`、`HasTotal=false`（total 省略的引擎落点）；`Filtered=false` 时结果原样保留。
+- 引擎挂点：`runProbe` 在响应映射后执行声明的 after hook；hook 错误按 probe 失败处理（WithActions）。未声明 hooks 的 probe 行为逐字节不变（向后兼容）。
+- 资源实现：`specs/acr/repository.go` 注册 `filter_repositories_by_tag`——读 `input["tag"]`（filter target 字段，不进 ListRepository 请求），空值直接返回 `Filtered=false`；非空时对每个 item 以 `input["instance"]`+`item["id"]` 逐页 ListRepoTag（CallRaw + 复用 `repositoryTagQueryError` 业务码守卫），精确匹配 `Images[].Tag`，命中保留、穷尽丢弃。
+- spec 落点：`schema.fields.tag`（string，仅作 filter target，不进任何 API 请求）、`operations.list.filters.tag: {target: tag}`、list probe `hooks.after: [filter_repositories_by_tag]` + `api_calls` 声明 ListRepoTag（phase: derive，condition: `input.tag != ""`）。
+- 该扩展属 API 转译，须在 `docs/design/cli-design-rules.md` §7 登记（条目文本见下），经本设计审批人工 review。
+
+cli-design-rules §7 登记条目（实施时追加）：
+
+> acr repository tag 派生过滤: `list --filter tag=<name>` 在 ListRepository 当前页上逐仓库经 ListRepoTag 精确匹配镜像版本名（命中即停，单仓库 100 页上限，超限/业务码失败 fail-closed），过滤后省略顶层 total，pagination.next_token 仍为 ListRepository 页 token。派生经 probe `hooks.after` 扩展点（`filter_repositories_by_tag`）实现，ListRepository 请求不携带 tag 参数。该转译经 acr.repository 设计审批（docs/design/acr/repository.md）人工 review。
 
 ## `ecctl acr repository release delete`
 
@@ -132,7 +185,7 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 
 ## 权限与计费前提
 
-- RAM 权限：`cr:CreateRepository`、`cr:GetRepository`、`cr:ListRepository`、`cr:UpdateRepository`、`cr:DeleteRepository`、`cr:ListRepositoryTag`（delete 空检查；OpenAPI 操作名仍为 `ListRepoTag`，RAM 授权项以官方文档「授权信息」表为准是 `cr:ListRepositoryTag`，访问级别 get；资源类型 `Repository`，按实例/仓库资源级授权）。E2E 身份已实证持有 AdministratorAccess，覆盖上述权限。一次性非空 fixture 准备另需 `cr:GetAuthorizationToken`、`cr:CreateInstanceEndpointAclPolicy`、`cr:DeleteInstanceEndpointAclPolicy`（同样被 AdministratorAccess 覆盖）。
+- RAM 权限：`cr:CreateRepository`、`cr:GetRepository`、`cr:ListRepository`、`cr:UpdateRepository`、`cr:DeleteRepository`、`cr:ListRepositoryTag`（delete 空检查、`get --with-tags`、`list --filter tag=` 派生过滤；OpenAPI 操作名仍为 `ListRepoTag`，RAM 授权项以官方文档「授权信息」表为准是 `cr:ListRepositoryTag`，访问级别 get；资源类型 `Repository`，按实例/仓库资源级授权）。本轮不新增任何权限点。E2E 身份已实证持有 AdministratorAccess，覆盖上述权限。一次性非空 fixture 准备另需 `cr:GetAuthorizationToken`、`cr:CreateInstanceEndpointAclPolicy`、`cr:DeleteInstanceEndpointAclPolicy`（同样被 AdministratorAccess 覆盖）。
 - 计费：镜像仓库本身免费；付费前置是企业版实例（Subscription 预付费，经 BSS 售卖创建，不在 `cr/2018-12-01`）。本子项不创建/变配实例，零新增预算。
 - 配额（官方文档实证，企业版基础版）：命名空间限额 15、公开仓库限额 1000（私有仓库共享同额度）。E2E run-scoped 创建 1 命名空间 + 2 仓库；长-lived 非空 fixture 占 1 命名空间 + 1 仓库（2 个 tag），远低于配额。来源：[个人版与企业版差异](https://help.aliyun.com/zh/acr/product-overview/differences-between-personal-edition-instances-and-enterprise-edition-instances)。
 
@@ -142,15 +195,43 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 
 ## 兼容性
 
-相对 `origin/main` 为纯新增产品 `acr` 下的新增资源，additive，不改动既有产品命令面。相对 2026-11-28 批准的旧版设计，delete 语义按维护者 2026-11-30 指令由「无 `--force` 一律拒绝」改为「空检查 + `--force` 跳过」；资源尚未合入/发布，无公开兼容性破坏。共享文件合并顺序 `instance → namespace → repository`（`acr.instance` #149 已合入 main）：`specs/acr/product.yaml` 的 resources 列表、`pkg/spec/catalog_generated.go`（`make generate`）、`e2e/coverage.yaml` 注册表为共享面。本子项从最新 `origin/main` 实施（rebase），仅追加 repository 相关条目，避免重复修改已交付子项的共享文件；改 specs 后必须 `make generate` 并提交生成物。website en/zh 参考页随 delete 新语义同步更新。本子项 E2E 依赖 `acr.namespace` 子项先合入（用 `ecctl acr namespace create` 建依赖命名空间）。
+资源已合入 main（create/update/delete/get/list 均 live-pass，2026-11-30）。本轮为 **additive 更新**，无公开兼容性破坏：
+
+- 新增 `with_tags` control（仅 get）、`tag` schema 字段与 list filter key、tags probe、get workflow 的 `as: repo` 捕获与条件 tags step、list probe after hook。未传 `--with-tags`/`--filter tag=` 时，get/list 的 API 调用、输出字段、分页与 total 行为逐字节不变；create/update/delete 完全不动，delete 空检查 hook 不改。
+- probe `hooks.after` 引擎扩展向后兼容：未声明 hooks 的 probe 走原路径；loader 对无 hooks 的 spec 校验不变。
+- 共享面：`specs/acr/repository.yaml`、`pkg/spec/catalog_generated.go`（`make generate`）、`pkg/spec/loader.go`+`specs/hooks.go`+`pkg/engine/probe.go`（新增扩展点，additive）、`e2e/coverage.yaml`、`drift-baseline.json` 增量、`docs/design/cli-design-rules.md` §7 登记、website repository en/zh 参考页（gen:reference 再生成）。与兄弟子项 `tag.image-version`（tag 产品，specs/tag/）无强依赖、可并行；共享 catalog/coverage/drift-baseline 以先合入者为基、后者 rebase 追加，仅追加本资源条目，避免重复修改已交付共享文件。本子项从最新 `origin/main`（当前 a1db29f）实施。
+- ListRepoTag 已被 delete binding 的 `api_calls` 声明消费，本轮 probe hook 复用同一 API，drift 覆盖不新增未声明 API；probe `api_calls` 声明为留痕增量。
 
 ## 验证与清理
 
 授权执行端：本机 ARUN。身份 `<e2e-profile>`（External credential_process，`ECCTL_ALIYUN_CONFIG_PATH=<private-aliyun-config-path>`，pin AccountId `<account-id>` / RAMUser `<ram-user-id>`）。地域固定 `cn-beijing`。真实身份、实例与配置路径值仅存在于 run-local `e2e.local.yaml` 与私有配置，不写入仓库。
 
-地域绑定前置：测试账号在 cn-beijing 持有 RUNNING 的 Enterprise_Basic 实例 `<cri-instance-id>`（ResourceGroupId `<resource-group-id>`），经只读 ListInstance 实证；默认候选地域均 TotalCount=0。在 `e2e.local.yaml` 的 cn-beijing profile 声明 `acr.instance` 前置（mode=lookup，不 teardown），用例 `requires_prerequisites: [acr.instance]`。严禁删除共享实例，不对共享实例做任何变配；下述一次性 fixture 准备涉及的公网 ACL 变更不在本设计批准的授权范围内，须在现有 E2E 授权框架下另行获得明确授权后才可执行。
+地域绑定前置：测试账号在 cn-beijing 持有 RUNNING 的 Enterprise_Basic 实例 `<cri-instance-id>`（ResourceGroupId `<resource-group-id>`），经只读 ListInstance 实证；默认候选地域均 TotalCount=0。在 `e2e.local.yaml` 的 cn-beijing profile 声明 `acr.instance` 前置（mode=lookup，不 teardown），用例 `requires_prerequisites: [acr.instance]`。严禁删除共享实例，不对共享实例做任何变配。一次性 fixture 准备涉及的公网 ACL 临时增删在下文「共享实例公网 ACL 临时授权请求」中**显式请求本设计批准授权**；未获批准则 fixture 步骤不执行，按真实阻塞走人工 Gate，不自动降级为离线例外。
 
-### delete 安全语义的 E2E 覆盖（本轮新增/变更）
+### 镜像版本展示/过滤的 E2E 覆盖（本轮新增/变更）
+
+变更操作面：`get`（新增 `--with-tags` 路径）、`list`（新增 `--filter tag=` 路径）。create/update/delete 行为不变，但用例文件新增步骤会改变 case fingerprint，故 live 轮整案重跑 repository-lifecycle（5 操作一并复核）。断言（public 面，run-id 前缀命名）：
+
+1. 空仓库展示：对 run-scoped 仓库 `<run-repo-a>` 执行 `ecctl acr repository get <repo_id> --instance ... --with-tags` → `tags: []` 显式输出、无 `tag_count`（0 省略）、`actions[]` 含 ListRepoTag；默认 get（不带 --with-tags）输出与基线一致、`actions[]` 无 ListRepoTag。
+2. name 对展示：`get --namespace <run-ns> --name <run-repo-a> --instance ... --with-tags` → 与步骤 1 视图一致，`actions[]` 仅 GetRepository+ListRepoTag（无额外 GetRepository 解析调用）。
+3. 无匹配过滤：`list --instance ... --filter tag=ecctl-absent-<run-id>` → 无仓库命中（repositories 空/省略）、**无顶层 total**、pagination 正常。
+4. 客户端冲突：`list --filter tag=a --filter tag=b` → exit 1 `ConflictingParameters`，零 API 调用。
+5. 非空展示（fixture 步骤，`requires_prerequisites: [acr.repository_image]`）：`get <fixture-repo-id> --instance ... --with-tags` → `tags` 含 v1/v2（每项 tag/digest/image_size/status/image_create/image_update 非空断言）、`tag_count=2`、无 `tags_next_token`。
+6. 命中过滤（fixture）：`list --instance ... --filter repo-namespace=<fixture-ns> --filter tag=v1` → 含 fixture 仓库、无顶层 total；`--filter tag=ecctl-absent-<run-id>`（同 namespace 约束）→ 不含 fixture 仓库。
+7. 既有 delete 安全语义步骤（空检查、非空拒删、--force、name 对删除）原样保留；非空拒删步骤继续以 ListRepoTag `TotalCount>=1` 守卫。
+
+fixture 就绪前步骤 5/6 不进入 live 执行（与既有非空拒删步骤同一 gate）；展示/过滤的 live-pass 断言以 fixture 就绪为前提，不预设离线例外。
+
+### 共享实例公网 ACL 临时授权请求（需本设计批准明确授权）
+
+本轮显式请求：批准本设计即授权执行 Agent 在 live 阶段为准备非空 fixture 对共享实例公网 endpoint ACL 做**一次临时精确 /32 增删**，边界如下，超出即属未授权：
+
+- 仅新增一条 `Entry=<runner 出口 IP>/32`（准备时实时解析）、`EndpointType=internet`、`ModuleName=Registry`、Comment 带 run 标记；不修改/删除任何既有条目。
+- 镜像推送完成后立即 DeleteInstanceEndpointAclPolicy 移除该条，并 ListInstanceEndpoint 回读确认与基线一致；失败路径也必须移除（teardown 兜底）。
+- 除该条 ACL 外不对共享实例做任何变配；不删除/重建实例。
+- 若批准时未授权该 ACL 增删（打回或附条件批准），fixture 准备不执行，live 阶段就具体缺项走人工 Gate。
+
+### delete 安全语义的 E2E 覆盖（2026-11-30 轮已交付，原样保留）
 
 最小依赖与断言（run-id 前缀命名，public 面）：
 
@@ -166,9 +247,9 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 
 ### 专用非空 fixture（一次性准备，待完成前提）
 
-事实（本轮只读实证）：共享实例内现有 2 个仓库均为空（ListRepoTag TotalCount=0）；`CreateRepoTag`/`CreateRepoSyncTask` 均要求已有源镜像，无法从零构造非空；执行端无 docker daemon；实例公网 endpoint 已启用但 ACL 仅放行 `127.0.0.1/32`，执行端出口 IP 被阻（连接超时）。因此当前唯一已识别的非空构造路径是一次性最小镜像推送，需对共享实例公网 ACL 临时增加一条精确 `/32` 白名单（准备完成后立即移除并回读核对）。测试镜像须在现有 E2E 授权和已获准的前置下准备；批准本设计不构成对该 ACL 增删的授权。上述暂不可行事实记录为待完成前提，在设计获批后的验证阶段另行处理（获得对共享实例 ACL 变更的明确授权，或经其他获准途径准备测试镜像），不预设自动降级为离线例外。
+事实（2026-11-30 轮只读实证，live 预检时复核现状）：共享实例内现有 2 个仓库均为空（ListRepoTag TotalCount=0）；`CreateRepoTag`/`CreateRepoSyncTask` 均要求已有源镜像，无法从零构造非空；执行端无 docker daemon；实例公网 endpoint 已启用但 ACL 仅放行 `127.0.0.1/32`，执行端出口 IP 被阻（连接超时）。因此当前唯一已识别的非空构造路径是一次性最小镜像推送，需对共享实例公网 ACL 临时增加一条精确 `/32` 白名单（准备完成后立即移除并回读核对）。该 ACL 增删已在上文「共享实例公网 ACL 临时授权请求」中显式请求本设计批准授权；获准后按下列步骤执行，未获准则不执行并走人工 Gate，不预设自动降级为离线例外。live 预检先只读复核 fixture 是否已存在（含兄弟子项已获准准备的可复用非空仓库）；已有获准非空 fixture 时直接复用并登记，跳过推送与 ACL 触点。
 
-准备步骤（候选方案，仅在获得对共享实例 ACL 变更的明确授权后执行；执行 Agent 操作，全程日志留痕；真实值不入仓库）：
+准备步骤（仅在本设计批准含 ACL 授权、或复用已获准 fixture 时执行；执行 Agent 操作，全程日志留痕；真实值不入仓库）：
 
 1. 只读 ListInstanceEndpoint 记录 ACL 基线。
 2. CreateInstanceEndpointAclPolicy（`InstanceId`、`EndpointType=internet`、`Entries=[{Entry: <runner-egress-ip>/32}]`、`ModuleName=Registry`、Comment 带 run 标记）——仅新增该条，不触碰既有条目；出口 IP 在准备时实时解析。
@@ -176,7 +257,7 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 4. GetAuthorizationToken（`InstanceId`、`ExpiresInHours=1`）获取临时 Registry 凭证（凭证不落日志）。
 5. 以标准 Docker Registry HTTP API V2 流程（token 鉴权）经 HTTPS 向 `<instance-name>-registry.cn-beijing.cr.aliyuncs.com` 推送最小 scratch 镜像（空 config + 最小 layer，KB 级），同一 manifest 打 2 个 tag（v1/v2）；用标准库 HTTP 客户端脚本实现，无 docker 依赖。
 6. DeleteInstanceEndpointAclPolicy 移除第 2 步新增条目；ListInstanceEndpoint 回读确认 ACL 与基线一致。
-7. ListRepoTag 回读 `TotalCount=2`；将 fixture 写入 `e2e.local.yaml` 前置 `acr.repository_image`（字段 `instance_id`、`repo_id`；mode=lookup，不 teardown），并在 `e2e/internal/prereqcheck` 按既有 declarative field contract 模式登记字段校验。
+7. ListRepoTag 回读 `TotalCount=2`；将 fixture 写入 `e2e.local.yaml` 前置 `acr.repository_image`（字段 `instance_id`、`repo_id`；mode=lookup，不 teardown）。`e2e/internal/prereqcheck` 的字段校验已登记（`ACRRepositoryImage`，instance_id/repo_id），无需新增。
 
 fixture 归属与安全：专用命名空间/仓库仅含最小测试镜像，可再创建；用例永不删除 fixture（阻止断言本身 fail-closed，且步骤 7 有非空守卫）；若回归导致误删，用例失败且 fixture 可按上述步骤重建。fixture 长-lived、零计费。ACL 临时增删是对共享实例的唯一触点，移除后实例配置与基线一致。
 
@@ -188,11 +269,11 @@ UpdateRepository 服务端 InternalError 跨 R1/R2 持续（cn-beijing 企业版
 
 清理顺序：先 run-scoped 仓库（teardown 兜底用 `--force`）后 run-scoped 命名空间（命名空间级联兜底）；teardown 钩子保证失败路径也清理 run-scoped 资源。fixture 与共享实例不清理。无新增付费资源、零预算消耗。
 
-门禁：先跑 `make -C e2e lint`；public 用例 runner 参数 `--ecctl-bin e2e/bin/ecctl-public --surface public`。离线检查整个匹配能力面，拒绝无效条目；live 仅跑变更操作（create/update/delete/get/list）及必要依赖（namespace create/delete、instance lookup、repository_image lookup），逐项 `live-pass`、无新增 `offline`/invalid（经批准的例外除外）、清理已确认。
+门禁：先跑 `make -C e2e lint`；public 用例 runner 参数 `--ecctl-bin e2e/bin/ecctl-public --surface public`。离线检查整个匹配能力面，拒绝无效条目；live 整案重跑 repository-lifecycle（变更操作 get/list 必须 `live-pass`，create/update/delete 随案复核）及必要依赖（namespace create/delete、instance lookup、repository_image lookup），逐项 `live-pass`、无新增 `offline`/invalid（经批准的例外除外）、清理已确认。UpdateRepository 既有服务端 InternalError 阻塞若复现，按上文「已知服务端阻塞」走人工 Gate，不盲目重试。
 
 ## 暂不进入主命令面的 API
 
-- 镜像 tag/层主命令：`DeleteRepoTag`、`GetRepoTag`、`ListRepoTagScanResult` 等（tag 生命周期与扫描，长尾）。`ListRepoTag` 本期仅作 delete 内部前置查询，不暴露独立命令。
+- 镜像 tag/层主命令：`DeleteRepoTag`、`GetRepoTag`、`CreateRepoTag`、`ListRepoTagScanResult` 等（tag 生命周期与扫描）由兄弟子项 `tag.image-version` 承载，不在 acr 下重复建设。`ListRepoTag` 在本资源内仅作 delete 内部前置查询、`get --with-tags` 附加详情与 `list --filter tag=` 派生过滤，不暴露独立命令。
 - Chart 仓库：`CreateChartRepository`/`GetChartRepository`/`ListChartRepository`/`UpdateChartRepository`/`DeleteChartRepository`（Helm Chart，独立资源类别）。
 - 仓库构建：`CreateRepoBuildRule`/`ListRepoBuildRule`/`StartRepoBuildByRule` 等（构建规则与触发）。
 - 同步/触发器/访问控制：`CreateRepoSyncRule`、`CreateRepoTrigger`、`CreateInstanceVpcEndpointLinkedVpc` 等。
@@ -214,4 +295,5 @@ UpdateRepository 服务端 InternalError 跨 R1/R2 持续（cn-beijing 企业版
 - [DeleteInstanceEndpointAclPolicy](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteinstanceendpointaclpolicy)
 - [个人版与企业版差异（配额）](https://help.aliyun.com/zh/acr/product-overview/differences-between-personal-edition-instances-and-enterprise-edition-instances)
 - [保持容器镜像版本的不可变（TagImmutability）](https://help.aliyun.com/zh/acr/user-guide/turn-on-immutable-image-version)
-- 固定元数据锁 `aliyun/aliyun-openapi-meta@77bb12a9a78a6620000924a9af5c5a5235f28c19`（`cr/2018-12-01`，119 操作）
+- 固定元数据锁 `aliyun/aliyun-openapi-meta@674230d8a80b7797a10cf5cebce4a5f529796577`（`cr/2018-12-01`；2026-12-15 经 `make metadata-prepare` 离线核对 ListRepoTag/ListRepository/GetRepository 请求必填项、分页优先级与响应字段）
+- 官方文档页 2026-12-15 经 waza:read 本地抓取逐页核对：ListRepoTag（InstanceId/RepoId 必填、NextToken/MaxResults 优先、RAM `cr:ListRepositoryTag`、Images 字段）、ListRepository（InstanceId 必填、无 tag 参数、RepoStatus 枚举）、GetRepository（RepoId 或 name 对二选一）

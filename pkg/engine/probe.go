@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -62,6 +63,47 @@ func (e *Executor) runProbe(ctx context.Context, name string, execCtx ExecutionC
 	}
 	result := mapProbeResponse(e.spec, probe, response)
 	result.Actions = []ecerrors.Action{{RequestID: result.RequestID, ActionName: probe.API}}
+	result, err = e.applyAfterProbeHooks(ctx, probe, caller, input, result)
+	if err != nil {
+		return ProbeResult{}, err
+	}
+	return result, nil
+}
+
+func (e *Executor) applyAfterProbeHooks(ctx context.Context, probe spec.Probe, caller Caller, input map[string]any, result ProbeResult) (ProbeResult, error) {
+	if len(probe.Hooks.After) == 0 {
+		return result, nil
+	}
+	var hookActions []ecerrors.Action
+	var collector *[]ecerrors.Action
+	if probe.Hooks.RecordAPICalls {
+		collector = &hookActions
+	}
+	hookCaller := operationHookCaller{caller: caller, actions: collector}
+	for _, name := range probe.Hooks.After {
+		hook, ok := spechooks.AfterProbeHook(e.spec.Product, e.spec.Resource, name)
+		if !ok {
+			return ProbeResult{}, ecerrors.Client("UnknownHook", fmt.Sprintf("after hook %q is not registered", name))
+		}
+		hookResult, err := hook(ctx, hookCaller, input, result.Items)
+		if err != nil {
+			actions := append(append([]ecerrors.Action(nil), result.Actions...), hookActions...)
+			var appErr *ecerrors.AppError
+			if stderrors.As(err, &appErr) {
+				actions = append(actions, appErr.Actions()...)
+			}
+			if len(actions) == 0 {
+				actions = actionsFromError(err, probe.API)
+			}
+			return ProbeResult{}, ecerrors.WithActions(err, actions)
+		}
+		if hookResult.Filtered {
+			result.Items = hookResult.Items
+			result.Total = len(hookResult.Items)
+			result.HasTotal = false
+		}
+	}
+	result.Actions = append(result.Actions, hookActions...)
 	return result, nil
 }
 
@@ -313,6 +355,9 @@ func probeFieldValue(field spec.ProbeField, source map[string]any) (any, bool) {
 	case field.From != "":
 		raw, ok := ExtractPath(source, field.From)
 		if !ok {
+			if field.DefaultEmptyArray {
+				return []map[string]any{}, true
+			}
 			return nil, false
 		}
 		items := make([]map[string]any, 0)

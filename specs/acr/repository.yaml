@@ -72,6 +72,11 @@ schema:
         en: repository status filter
         zh-CN: 仓库状态过滤
       enum: [NORMAL, DELETING, DELETED, ALL]
+    tag:
+      type: string
+      description:
+        en: image tag (version) name filter
+        zh-CN: 镜像版本（Tag）名称过滤
 
 controls:
   filter:
@@ -98,6 +103,11 @@ controls:
     description:
       en: skip the empty-repository check and confirm that deleting the repository also deletes all its images
       zh-CN: 跳过空仓库检查，并确认删除仓库会一并删除其下所有镜像
+  with_tags:
+    type: boolean
+    description:
+      en: include the repository image tags (versions)
+      zh-CN: 附带仓库的镜像版本（Tag）列表
   api_param:
     type: key_value
     repeatable: true
@@ -132,6 +142,30 @@ probes:
         resource_group: $.ResourceGroupId
         create_time: $.CreateTime
         modified_time: $.ModifiedTime
+  tags:
+    api: ListRepoTag
+    request:
+      InstanceId: $.instance
+      RepoId: $.id
+      MaxResults: 100
+    response:
+      item: $
+      request_id: $.RequestId
+      fields:
+        tags:
+          from: $.Images
+          each:
+            tag: $.Tag
+            digest: $.Digest
+            image_id: $.ImageId
+            image_size: $.ImageSize
+            status: $.Status
+            image_create: $.ImageCreate
+            image_update: $.ImageUpdate
+          default_empty_array: true
+        tag_count:
+          int: $.TotalCount
+        tags_next_token: $.NextToken
   list:
     api: ListRepository
     request:
@@ -141,6 +175,17 @@ probes:
       RepoNamespaceName: $.namespace
       MaxResults: $.limit
       NextToken: $.next_token
+    hooks:
+      after: [filter_repositories_by_tag]
+      record_api_calls: true
+      api_calls:
+        - hook: filter_repositories_by_tag
+          api: ListRepoTag
+          phase: derive
+          condition: input.tag != ""
+          purpose:
+            en: Keep only repositories that hold an image tag with the requested name by paging ListRepoTag for each repository on the current page.
+            zh-CN: 对当前页每个仓库逐页调用 ListRepoTag，仅保留含有指定名称镜像版本的仓库。
     response:
       items: $.Repositories
       total: $.TotalCount
@@ -357,6 +402,7 @@ operations:
     examples:
       - ecctl acr repository get <crr-id> --instance <cri-id>
       - ecctl acr repository get --instance <cri-id> --namespace <ns> --name <repo>
+      - ecctl acr repository get <crr-id> --instance <cri-id> --with-tags
     require_any:
       - raw: $.id
       - raw: $.namespace
@@ -376,11 +422,23 @@ operations:
             required: true
         - namespace
         - name
+      controls:
+        - with_tags
     workflow:
       - probe: detail
         ids:
           - $input.id
         not_found: error
+        as: repo
+      - probe: tags
+        ids:
+          - $context.repo.id
+        when: input.with_tags
+        merge: true
+    output:
+      fields:
+        repository: $result.item
+        actions: {value: $result.actions, when: $input.with_tags}
   list:
     description:
       en: List repositories
@@ -388,6 +446,7 @@ operations:
     examples:
       - ecctl acr repository list --instance <cri-id>
       - ecctl acr repository list --instance <cri-id> --filter repo-namespace=<ns>
+      - ecctl acr repository list --instance <cri-id> --filter tag=<name>
     input:
       fields:
         - instance:
@@ -403,6 +462,14 @@ operations:
         target: name
       repo-namespace:
         target: namespace
+      tag:
+        target: tag
     workflow:
       - probe: list
         many: true
+    output:
+      fields:
+        repositories: $result.items
+        pagination: $result.pagination
+        total: {value: $result.total, when: $result.has_total}
+        actions: {value: $result.actions, when: input.tag != ""}

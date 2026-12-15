@@ -15,6 +15,85 @@ import (
 func init() {
 	spechooks.RegisterBeforeOperation("acr", "repository", "resolve_repo_id", resolveRepoID)
 	spechooks.RegisterBeforeOperation("acr", "repository", "ensure_repository_empty", ensureRepositoryEmpty)
+	spechooks.RegisterAfterProbe("acr", "repository", "filter_repositories_by_tag", filterRepositoriesByTag)
+	spechooks.RegisterFieldMapper("acr", "repository", "tags", func(value any) any { return value })
+	spechooks.RegisterFieldMapper("acr", "repository", "tag_count", normalizeRepositoryTagCount)
+}
+
+func filterRepositoriesByTag(ctx context.Context, caller spechooks.OperationCaller, input map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {
+	tag := stringValue(input["tag"])
+	if tag == "" {
+		return spechooks.AfterProbeResult{Items: items}, nil
+	}
+	kept := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		repoID := stringValue(item["id"])
+		if repoID == "" {
+			return spechooks.AfterProbeResult{}, invalidRepositoryResponse(nil)
+		}
+		matched, err := repositoryHasTag(ctx, caller, input["instance"], repoID, tag)
+		if err != nil {
+			return spechooks.AfterProbeResult{}, err
+		}
+		if matched {
+			kept = append(kept, item)
+		}
+	}
+	return spechooks.AfterProbeResult{Items: kept, Filtered: true}, nil
+}
+
+func repositoryHasTag(ctx context.Context, caller spechooks.OperationCaller, instance any, repoID, tag string) (bool, error) {
+	seenTokens := map[string]bool{}
+	nextToken := ""
+	for page := 0; page < maxRepositoryTagPages; page++ {
+		query := map[string]any{
+			"InstanceId": instance,
+			"RepoId":     repoID,
+			"MaxResults": 100,
+		}
+		if nextToken != "" {
+			query["NextToken"] = nextToken
+		}
+		response, err := caller.CallRaw(ctx, "ListRepoTag", query)
+		if err != nil {
+			return false, ecerrors.WithActions(err, []ecerrors.Action{ecerrors.ActionFromError("ListRepoTag", err)})
+		}
+		if err := repositoryTagQueryError(response); err != nil {
+			return false, err
+		}
+		if rawImages, present := response["Images"]; present && rawImages != nil {
+			images, ok := rawImages.([]any)
+			if !ok {
+				return false, invalidRepositoryResponse(response)
+			}
+			for _, rawImage := range images {
+				image, ok := rawImage.(map[string]any)
+				if !ok {
+					return false, invalidRepositoryResponse(response)
+				}
+				if stringValue(image["Tag"]) == tag {
+					return true, nil
+				}
+			}
+		}
+		nextToken = stringValue(response["NextToken"])
+		if nextToken == "" {
+			return false, nil
+		}
+		if seenTokens[nextToken] || page+1 == maxRepositoryTagPages {
+			return false, ecerrors.Service("IncompletePagination", i18n.NewLocalizer("en").Message("IncompletePagination"), false)
+		}
+		seenTokens[nextToken] = true
+	}
+	return false, ecerrors.Service("IncompletePagination", i18n.NewLocalizer("en").Message("IncompletePagination"), false)
+}
+
+func normalizeRepositoryTagCount(value any) any {
+	count, ok := parseRepositoryTagCount(value)
+	if !ok || count <= 0 {
+		return nil
+	}
+	return count
 }
 
 func resolveRepoID(ctx context.Context, caller spechooks.OperationCaller, request map[string]any) (map[string]any, error) {

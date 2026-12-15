@@ -394,6 +394,9 @@ func resourceAPIRefs(resource spec.ResourceSpec) []resourceAPIRef {
 	}
 	for name, probe := range resource.Probes {
 		refs = append(refs, resourceAPIRef{name: "probe:" + name, api: probe.API, product: probe.APIProduct, operations: operationNames(resource, name)})
+		for _, call := range probe.Hooks.APICalls {
+			refs = append(refs, resourceAPIRef{name: "hook:probe:" + name + ":" + call.API, api: call.API, operations: operationNames(resource, name)})
+		}
 	}
 	sort.Slice(refs, func(i, j int) bool { return refs[i].name < refs[j].name })
 	return refs
