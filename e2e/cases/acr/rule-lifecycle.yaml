@@ -722,7 +722,7 @@ steps:
       --namespace {{.resource_prefix}}-ns
       --repo {{.resource_prefix}}-rule-src
       --description "ecctl E2E chain {{.run_id}}"
-      --chain-config '{"Nodes":[{"NodeType":"VULNERABILITY_SCANNING","ScanEngine":"ACR_SCAN_SERVICE"}],"Edges":[]}'
+      --chain-config '{"Nodes":[{"NodeName":"VULNERABILITY_SCANNING","Enable":true,"NodeConfig":{"ScanEngine":"ACR_SCAN_SERVICE"}}],"Routers":[]}'
       --scope-exclude {{.resource_prefix}}-rule-tgt
     at: $.rule
     expect:
@@ -937,11 +937,14 @@ steps:
     assert:
       - 'len($.rules[?(@.id == "{{.lifecycle_id}}")]) == 1'
 
+  # UpdateArtifactLifecycleRule requires an explicit EnableDeleteTag (omitting
+  # it returns InvalidEnable), so the retention change passes it explicitly.
   - name: lifecycle update
     depends_on: [lifecycle get]
     run: >
       ecctl acr rule update {{.lifecycle_id}}
       --instance {{.source_instance_id}} --rule-type lifecycle
+      --enable-delete-tag=true
       --retention-tag-count 5
     at: $.rule
     expect:
@@ -986,23 +989,23 @@ steps:
 
   # ---- lifecycle: untagged mode (DryRun persists; isolated repo, limit 1) ----
   # Untagged rules never appear in list and read RetentionTagCount back null, so
-  # this branch asserts create/get/delete persistence only.
+  # this branch asserts create/get/delete persistence only. The server stores
+  # untagged rules at INSTANCE scope (requesting REPO+namespace/repo reads back
+  # INSTANCE without them), so create sends INSTANCE directly.
   - name: lifecycle untagged create
     depends_on: [create untagged repository]
     run: >
       ecctl acr rule create
       --instance {{.source_instance_id}}
       --rule-type lifecycle
-      --scope REPO
-      --namespace {{.resource_prefix}}-ns
-      --repo {{.resource_prefix}}-rule-untag
+      --scope INSTANCE
       --dry-run=true
       --auto=false
       --enable-delete-untagged-manifest=true
     at: $.rule
     expect:
       id: { type: string, prefix: "cralr-" }
-      scope: { eq: REPO }
+      scope: { eq: INSTANCE }
       dry_run: { eq: true }
       enable_delete_untagged_manifest: { eq: true }
       $.rule_type: { eq: lifecycle }
@@ -1132,8 +1135,10 @@ steps:
 
   # Omitting --sync-trigger forwards no SyncTrigger parameter; the server-side
   # value is recorded as a live observation (PASSIVE is only a doc example).
+  # Runs after the main sync rule is deleted and confirmed absent: the server
+  # refuses concurrent sync rule operations (SYNC_RULE_CONCURRENT_REFUSE).
   - name: sync trigger omission create
-    depends_on: [create sync omit repository, create sync target repository]
+    depends_on: [create sync omit repository, create sync target repository, sync absent after delete]
     run: >
       ecctl acr rule create
       --instance {{.source_instance_id}}
@@ -1202,6 +1207,8 @@ steps:
       $.error.kind: { eq: client }
       $.error.code: { eq: MissingParameter }
 
+  # The input-level field applicability check fires before the list-filter hook,
+  # so a cross-type filter field is rejected as RuleTypeFieldMismatch.
   - name: list filter mismatch is rejected
     depends_on: [verify source instance advanced]
     run: >
@@ -1211,8 +1218,10 @@ steps:
     exit: 1
     expect:
       $.error.kind: { eq: client }
-      $.error.code: { eq: RuleTypeFilterMismatch }
+      $.error.code: { eq: RuleTypeFieldMismatch }
 
+  # The generic enum validation fires before the rule-type hook, so an unknown
+  # --rule-type is rejected as InvalidParameter.
   - name: invalid rule type is rejected
     depends_on: [verify source instance advanced]
     run: >
@@ -1223,7 +1232,7 @@ steps:
     exit: 1
     expect:
       $.error.kind: { eq: client }
-      $.error.code: { eq: InvalidRuleType }
+      $.error.code: { eq: InvalidParameter }
 
   - name: wrong id prefix is rejected
     depends_on: [create rule repository]
