@@ -17,6 +17,22 @@ permissions:
   contents: read
 
 jobs:
+  source-privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Check incoming commits for internal data
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 -B .github/scripts/source_privacy.py "$BASE_SHA" "$HEAD_SHA"
+      - name: Test source privacy checks
+        run: python3 -B -m unittest discover -s .github/scripts -p 'test_source_privacy.py'
+
   cask-scope:
     if: >-
       ${{ github.event_name == 'pull_request' &&
@@ -88,18 +104,20 @@ jobs:
 
   test:
     # Keep the existing required check across both CI paths.
-    needs: [cask-scope, cask-install, full-tests]
+    needs: [source-privacy, cask-scope, cask-install, full-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Report the required test result
         shell: bash
         env:
+          PRIVACY_RESULT: ${{ needs.source-privacy.result }}
           FAST: ${{ needs.cask-scope.result == 'success' && needs.cask-scope.outputs.fast == 'true' }}
           CASK_RESULT: ${{ needs.cask-install.result }}
           FULL_RESULT: ${{ needs.full-tests.result }}
         run: |
           set -euo pipefail
+          test "${PRIVACY_RESULT}" = success
           if [[ "${FAST}" == true ]]; then
             test "${CASK_RESULT}" = success
             test "${FULL_RESULT}" = skipped
