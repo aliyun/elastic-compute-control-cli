@@ -130,24 +130,27 @@ func TestCIReportsRequiredTestResultForBothPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := workflow.Jobs.Test
-	if job.If != "always()" || !slices.Contains(job.Needs, "full-tests") ||
-		!slices.Contains(job.Needs, "cask-install") || len(job.Steps) != 1 {
+	if job.If != "always()" || !slices.Contains(job.Needs, "source-privacy") ||
+		!slices.Contains(job.Needs, "full-tests") || !slices.Contains(job.Needs, "cask-install") || len(job.Steps) != 1 {
 		t.Fatal("CI must report the required test result after either test path")
 	}
 	for _, tt := range []struct {
-		name, fast, full, cask string
-		success                bool
+		name, fast, full, cask, privacy string
+		success                         bool
 	}{
-		{"full tests pass", "false", "success", "skipped", true},
-		{"full tests fail", "false", "failure", "skipped", false},
-		{"full tests missing", "false", "skipped", "skipped", false},
-		{"cask install passes", "true", "skipped", "success", true},
-		{"cask install fails", "true", "skipped", "failure", false},
-		{"cask install missing", "true", "skipped", "skipped", false},
+		{"full tests pass", "false", "success", "skipped", "success", true},
+		{"full tests fail", "false", "failure", "skipped", "success", false},
+		{"full tests missing", "false", "skipped", "skipped", "success", false},
+		{"cask install passes", "true", "skipped", "success", "success", true},
+		{"cask install fails", "true", "skipped", "failure", "success", false},
+		{"cask install missing", "true", "skipped", "skipped", "success", false},
+		{"privacy failure blocks full tests", "false", "success", "skipped", "failure", false},
+		{"privacy skipped blocks cask", "true", "skipped", "success", "skipped", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cmd := exec.Command("bash", "-c", job.Steps[0].Run)
-			cmd.Env = append(os.Environ(), "FAST="+tt.fast, "FULL_RESULT="+tt.full, "CASK_RESULT="+tt.cask)
+			cmd.Env = append(os.Environ(), "FAST="+tt.fast, "FULL_RESULT="+tt.full,
+				"CASK_RESULT="+tt.cask, "PRIVACY_RESULT="+tt.privacy)
 			out, err := cmd.CombinedOutput()
 			if (err == nil) != tt.success {
 				t.Fatalf("required test success=%t, want %t: %s", err == nil, tt.success, out)
