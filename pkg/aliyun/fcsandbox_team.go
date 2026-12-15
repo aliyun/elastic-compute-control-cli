@@ -66,6 +66,9 @@ func (c *OpenAPICaller) resourceResponseError(req *openAPIRequest, response map[
 	if c.isACRCustomDomain() {
 		return c.acrCustomDomainResponseError(req, response)
 	}
+	if c.isACRRule() {
+		return c.acrRuleResponseError(req, response)
+	}
 	if !c.isFCSandboxTeam() {
 		return openAPIBusinessError(response)
 	}
