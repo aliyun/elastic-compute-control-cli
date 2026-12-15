@@ -22,6 +22,7 @@ ecctl acr instance endpoint update <endpoint-type> [flags]
 Update endpoint attributes (internet whitelist or linked VPCs)
 
 - Kind: `mutation` · Risk: medium
+- Synchronous: waits for `matched` (waiter `vpcs_linked`, timeout `300s`); use `--no-wait` to skip.
 
 | API | When called | Purpose |
 |---|---|---|
@@ -29,6 +30,8 @@ Update endpoint attributes (internet whitelist or linked VPCs)
 | `DeleteInstanceEndpointAclPolicy` | When `&lt;endpoint-type>` equals `internet` and `--acl-entry` contains a value prefixed with `-`. | Perform the resource operation. |
 | `CreateInstanceVpcEndpointLinkedVpc` | When `&lt;endpoint-type>` equals `vpc` and `--linked-vpc` contains a value prefixed with `+`. | Perform the resource operation. |
 | `DeleteInstanceVpcEndpointLinkedVpc` | When `&lt;endpoint-type>` equals `vpc` and `--linked-vpc` contains a value prefixed with `-`. | Perform the resource operation. |
+| `GetInstanceVpcEndpoint` | When `&lt;endpoint-type>` equals `vpc` and `--linked-vpc` contains a value prefixed with `+` and `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
+| `GetInstanceVpcEndpoint` | When `&lt;endpoint-type>` equals `vpc` and `--linked-vpc` contains a value prefixed with `-` and `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
 | `GetInstanceEndpoint` | When `&lt;endpoint-type>` equals `internet`. | Read the resource view. |
 | `GetInstanceVpcEndpoint` | When `&lt;endpoint-type>` equals `vpc`. | Read the resource view. |
 

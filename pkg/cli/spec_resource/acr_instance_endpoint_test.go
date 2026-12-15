@@ -53,6 +53,16 @@ func fakeEndpointVpc(enable bool) map[string]any {
 	}
 }
 
+func fakeEndpointVpcWithLinks(links []any) map[string]any {
+	response := fakeEndpointVpc(true)
+	response["LinkedVpcs"] = links
+	return response
+}
+
+func fakeLinkedVpc(vpcID string, vswitchID string, status string) map[string]any {
+	return map[string]any{"VpcId": vpcID, "VswitchId": vswitchID, "Ip": "10.0.1.5", "Status": status, "DefaultAccess": false}
+}
+
 func TestACRInstanceEndpointPositionalTypeGuard(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -234,12 +244,17 @@ func TestACRInstanceEndpointUpdateInternetBatchEntries(t *testing.T) {
 	if add["EndpointType"] != "Internet" || add["InstanceId"] != "cri-123" || add["ModuleName"] != "Registry" {
 		t.Fatalf("add request = %#v", add)
 	}
-	if add["Entries.1.Entry"] != "192.0.2.0/24" || add["Entries.2.Entry"] != "198.51.100.0/24" || add["Entries.2.Comment"] != "ci" {
-		t.Fatalf("add Entries = %#v", add)
+	if add["Entries"] != `[{"Entry":"192.0.2.0/24"},{"Entry":"198.51.100.0/24","Comment":"ci"}]` {
+		t.Fatalf("add Entries must be the official JSON string: %#v", add)
+	}
+	for key := range add {
+		if strings.HasPrefix(key, "Entries.") {
+			t.Fatalf("add must not send repeatList dot key %q: %#v", key, add)
+		}
 	}
 	del := fake.calls[1].request
-	if del["Entries.1.Entry"] != "203.0.113.0/24" {
-		t.Fatalf("del Entries = %#v", del)
+	if del["Entries"] != `[{"Entry":"203.0.113.0/24"}]` {
+		t.Fatalf("del Entries must be the official JSON string: %#v", del)
 	}
 }
 
@@ -248,7 +263,18 @@ func TestACRInstanceEndpointUpdateVpcPerItem(t *testing.T) {
 	fake := &fakeSpecCaller{responses: []map[string]any{
 		{"RequestId": "req-link1", "Code": "success", "IsSuccess": true},
 		{"RequestId": "req-link2", "Code": "success", "IsSuccess": true},
-		fakeEndpointVpc(true),
+		fakeEndpointVpcWithLinks([]any{
+			fakeLinkedVpc("vpc-1", "vsw-1", "RUNNING"),
+			fakeLinkedVpc("vpc-2", "vsw-2", "CREATING"),
+		}),
+		fakeEndpointVpcWithLinks([]any{
+			fakeLinkedVpc("vpc-1", "vsw-1", "RUNNING"),
+			fakeLinkedVpc("vpc-2", "vsw-2", "RUNNING"),
+		}),
+		fakeEndpointVpcWithLinks([]any{
+			fakeLinkedVpc("vpc-1", "vsw-1", "RUNNING"),
+			fakeLinkedVpc("vpc-2", "vsw-2", "RUNNING"),
+		}),
 	}}
 	runCLI := acrEndpointCaller(t, fake)
 	stdout, stderr, code := runCLI("acr", "instance", "endpoint", "update", "vpc", "--instance", "cri-123",
@@ -256,8 +282,13 @@ func TestACRInstanceEndpointUpdateVpcPerItem(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("update exit %d stderr=%s stdout=%s", code, stderr, stdout)
 	}
-	if len(fake.calls) != 3 || fake.calls[0].operation != "CreateInstanceVpcEndpointLinkedVpc" || fake.calls[1].operation != "CreateInstanceVpcEndpointLinkedVpc" || fake.calls[2].operation != "GetInstanceVpcEndpoint" {
+	if len(fake.calls) != 5 || fake.calls[0].operation != "CreateInstanceVpcEndpointLinkedVpc" || fake.calls[1].operation != "CreateInstanceVpcEndpointLinkedVpc" {
 		t.Fatalf("calls = %#v", fake.calls)
+	}
+	for _, call := range fake.calls[2:] {
+		if call.operation != "GetInstanceVpcEndpoint" {
+			t.Fatalf("waiter/readback must use GetInstanceVpcEndpoint: %#v", fake.calls)
+		}
 	}
 	first := fake.calls[0].request
 	if first["VpcId"] != "vpc-1" || first["VswitchId"] != "vsw-1" || first["InstanceId"] != "cri-123" || first["ModuleName"] != "Registry" || first["EnableCreateDNSRecordInPvzt"] != false {
@@ -267,13 +298,26 @@ func TestACRInstanceEndpointUpdateVpcPerItem(t *testing.T) {
 	if second["VpcId"] != "vpc-2" || second["VswitchId"] != "vsw-2" {
 		t.Fatalf("link request 2 = %#v", second)
 	}
+	endpoint, _ := decodeObject(t, stdout)["endpoint"].(map[string]any)
+	linked, _ := endpoint["linked_vpcs"].([]any)
+	if len(linked) != 2 {
+		t.Fatalf("final readback must show both linked VPCs: %#v; stdout=%s", endpoint["linked_vpcs"], stdout)
+	}
+	for _, item := range linked {
+		link, _ := item.(map[string]any)
+		if link["status"] != "RUNNING" {
+			t.Fatalf("final readback must be steady RUNNING: %#v", link)
+		}
+	}
 }
 
 func TestACRInstanceEndpointUpdateVpcUnlink(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{responses: []map[string]any{
 		{"RequestId": "req-unlink", "Code": "success", "IsSuccess": true},
-		fakeEndpointVpc(true),
+		fakeEndpointVpcWithLinks([]any{fakeLinkedVpc("vpc-1", "vsw-1", "DELETING")}),
+		fakeEndpointVpcWithLinks([]any{}),
+		fakeEndpointVpcWithLinks([]any{}),
 	}}
 	runCLI := acrEndpointCaller(t, fake)
 	stdout, stderr, code := runCLI("acr", "instance", "endpoint", "update", "vpc", "--instance", "cri-123",
@@ -281,8 +325,13 @@ func TestACRInstanceEndpointUpdateVpcUnlink(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("update exit %d stderr=%s stdout=%s", code, stderr, stdout)
 	}
-	if len(fake.calls) != 2 || fake.calls[0].operation != "DeleteInstanceVpcEndpointLinkedVpc" {
+	if len(fake.calls) != 4 || fake.calls[0].operation != "DeleteInstanceVpcEndpointLinkedVpc" {
 		t.Fatalf("calls = %#v", fake.calls)
+	}
+	for _, call := range fake.calls[1:] {
+		if call.operation != "GetInstanceVpcEndpoint" {
+			t.Fatalf("waiter/readback must use GetInstanceVpcEndpoint: %#v", fake.calls)
+		}
 	}
 	request := fake.calls[0].request
 	if request["VpcId"] != "vpc-1" || request["VswitchId"] != "vsw-1" {
@@ -290,6 +339,28 @@ func TestACRInstanceEndpointUpdateVpcUnlink(t *testing.T) {
 	}
 	if _, ok := request["EnableCreateDNSRecordInPvzt"]; ok {
 		t.Fatalf("unlink must not send EnableCreateDNSRecordInPvzt: %#v", request)
+	}
+	endpoint, _ := decodeObject(t, stdout)["endpoint"].(map[string]any)
+	linked, _ := endpoint["linked_vpcs"].([]any)
+	if len(linked) != 0 {
+		t.Fatalf("final readback must show the unlinked VPC absent: %#v; stdout=%s", endpoint["linked_vpcs"], stdout)
+	}
+}
+
+func TestACRInstanceEndpointUpdateVpcNoWait(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		{"RequestId": "req-link", "Code": "success", "IsSuccess": true},
+		fakeEndpointVpcWithLinks([]any{fakeLinkedVpc("vpc-1", "vsw-1", "CREATING")}),
+	}}
+	runCLI := acrEndpointCaller(t, fake)
+	stdout, stderr, code := runCLI("acr", "instance", "endpoint", "update", "vpc", "--instance", "cri-123",
+		"--linked-vpc", "+vpc=vpc-1,vswitch=vsw-1", "--no-wait", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("update no-wait exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 2 || fake.calls[0].operation != "CreateInstanceVpcEndpointLinkedVpc" || fake.calls[1].operation != "GetInstanceVpcEndpoint" {
+		t.Fatalf("no-wait must link once and read back without waiter polling: %#v", fake.calls)
 	}
 }
 
@@ -385,7 +456,7 @@ func TestACRInstanceEndpointHelpSurface(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("update help exit %d stdout=%s", code, stdout)
 	}
-	for _, want := range []string{"--acl-entry", "--linked-vpc", "--create-dns-record", "<endpoint-type>"} {
+	for _, want := range []string{"--acl-entry", "--linked-vpc", "--create-dns-record", "<endpoint-type>", "--no-wait", "--timeout"} {
 		if !strings.Contains(stdout, want) {
 			t.Fatalf("update help missing %s:\n%s", want, stdout)
 		}

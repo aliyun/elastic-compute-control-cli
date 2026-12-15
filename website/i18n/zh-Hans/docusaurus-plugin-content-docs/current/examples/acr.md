@@ -42,6 +42,8 @@ ecctl acr instance custom-domain create <domain> --instance <cri-id> --module Re
 ecctl acr instance custom-domain get <domain> --instance <cri-id> --module Registry
 ecctl acr instance custom-domain update <domain> --instance <cri-id> --module Registry --cert-id <cert-id>
 ecctl acr instance custom-domain delete <domain> --instance <cri-id> --module Registry
+```
+
 ## acr instance endpoint
 
 管理 ACR 企业版实例的网络访问入口（公网 / VPC）

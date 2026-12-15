@@ -136,6 +136,17 @@ probes:
         domains: $.Domains
         linked_vpcs: $.LinkedVpcs
         module_name: $.ModuleName
+  vpc_link_list:
+    api: GetInstanceVpcEndpoint
+    request:
+      InstanceId: $.instance
+      ModuleName: $.module
+    response:
+      items: $.LinkedVpcs
+      request_id: $.RequestId
+      fields:
+        vpc_id: $.VpcId
+        status: $.Status
 
 waiters:
   internet_enabled:
@@ -157,10 +168,28 @@ waiters:
         status: '["CREATING","RUNNING","DELETING"]'
     interval: 2s
     timeout: 300s
+  vpcs_linked:
+    probe: vpc_link_list
+    target: matched
+    match:
+      capture: linked_vpcs_added
+      by: [vpc_id, status]
+    interval: 2s
+    timeout: 300s
+  vpcs_unlinked:
+    probe: vpc_link_list
+    target: absent
+    match:
+      capture: linked_vpcs_removed
+      by: [vpc_id]
+    interval: 2s
+    timeout: 300s
 
 bindings:
   add_acl_entries:
     api: CreateInstanceEndpointAclPolicy
+    hooks:
+      before: [normalize_acl_entries]
     request:
       InstanceId: $.instance
       EndpointType: Internet
@@ -175,6 +204,8 @@ bindings:
     request_id_from: $.RequestId
   remove_acl_entries:
     api: DeleteInstanceEndpointAclPolicy
+    hooks:
+      before: [normalize_acl_entries]
     request:
       InstanceId: $.instance
       EndpointType: Internet
@@ -190,6 +221,11 @@ bindings:
   link_vpc:
     api: CreateInstanceVpcEndpointLinkedVpc
     each: $prefixed_kv_objects($.linked_vpc_changes,"+","vpc")
+    capture:
+      name: linked_vpcs_added
+      fields:
+        vpc_id: $.vpc
+        status: RUNNING
     request:
       InstanceId: $input.instance
       VpcId: $.vpc
@@ -203,6 +239,10 @@ bindings:
   unlink_vpc:
     api: DeleteInstanceVpcEndpointLinkedVpc
     each: $prefixed_kv_objects($.linked_vpc_changes,"-","vpc")
+    capture:
+      name: linked_vpcs_removed
+      fields:
+        vpc_id: $.vpc
     request:
       InstanceId: $input.instance
       VpcId: $.vpc
@@ -257,6 +297,9 @@ operations:
         - linked_vpc_changes:
             flag_name: linked-vpc
         - create_dns_record
+      controls:
+        - no_wait
+        - timeout
     require_when:
       - when_any: [endpoint_type=internet]
         require_any: [acl_entry_changes]
@@ -276,6 +319,12 @@ operations:
         when: input.endpoint_type == vpc && has($prefixed_kv_objects($.linked_vpc_changes,"+","vpc"))
       - binding: unlink_vpc
         when: input.endpoint_type == vpc && has($prefixed_kv_objects($.linked_vpc_changes,"-","vpc"))
+      - wait: vpcs_linked
+        when: input.endpoint_type == vpc && has($prefixed_kv_objects($.linked_vpc_changes,"+","vpc"))
+        unless: input.no_wait
+      - wait: vpcs_unlinked
+        when: input.endpoint_type == vpc && has($prefixed_kv_objects($.linked_vpc_changes,"-","vpc"))
+        unless: input.no_wait
       - probe: internet_detail
         when: input.endpoint_type == internet
         as: final

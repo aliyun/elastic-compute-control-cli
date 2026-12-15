@@ -42,6 +42,8 @@ ecctl acr instance custom-domain create <domain> --instance <cri-id> --module Re
 ecctl acr instance custom-domain get <domain> --instance <cri-id> --module Registry
 ecctl acr instance custom-domain update <domain> --instance <cri-id> --module Registry --cert-id <cert-id>
 ecctl acr instance custom-domain delete <domain> --instance <cri-id> --module Registry
+```
+
 ## acr instance endpoint
 
 Manage network access endpoints (internet / VPC) of an ACR Enterprise Edition instance

@@ -22,6 +22,7 @@ ecctl acr instance endpoint update <endpoint-type> [flags]
 更新入口属性（公网白名单或关联 VPC）
 
 - 类型：`mutation` · 风险：medium
+- 同步：等待 `matched`（waiter `vpcs_linked`，超时 `300s`）；用 `--no-wait` 跳过等待。
 
 | API | 调用时机 | 用途 |
 |---|---|---|
@@ -29,6 +30,8 @@ ecctl acr instance endpoint update <endpoint-type> [flags]
 | `DeleteInstanceEndpointAclPolicy` | `&lt;endpoint-type>` 等于 `internet` 且 `--acl-entry` 中包含以 `-` 为前缀的值时 | 执行资源操作。 |
 | `CreateInstanceVpcEndpointLinkedVpc` | `&lt;endpoint-type>` 等于 `vpc` 且 `--linked-vpc` 中包含以 `+` 为前缀的值时 | 执行资源操作。 |
 | `DeleteInstanceVpcEndpointLinkedVpc` | `&lt;endpoint-type>` 等于 `vpc` 且 `--linked-vpc` 中包含以 `-` 为前缀的值时 | 执行资源操作。 |
+| `GetInstanceVpcEndpoint` | `&lt;endpoint-type>` 等于 `vpc` 且 `--linked-vpc` 中包含以 `+` 为前缀的值且未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
+| `GetInstanceVpcEndpoint` | `&lt;endpoint-type>` 等于 `vpc` 且 `--linked-vpc` 中包含以 `-` 为前缀的值且未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
 | `GetInstanceEndpoint` | `&lt;endpoint-type>` 等于 `internet` 时 | 读取资源视图。 |
 | `GetInstanceVpcEndpoint` | `&lt;endpoint-type>` 等于 `vpc` 时 | 读取资源视图。 |
 
