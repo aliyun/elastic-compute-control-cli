@@ -546,9 +546,12 @@ func checkSuite(rep *Report, suite *scenario.Suite, inputsDir string, resources 
 			checkTemplateRefs(rep, suite.Path, st.Name, "lock", lock, inputs, stepDefined, declaredGlobal, global, declaredParams, parameterPolicy, stackCaptures, regionPrerequisites)
 		}
 		if info.Valid && !info.Call && (verb == "create" || resource == "sandbox/volume" && verb == "new") {
-			checkCreateTags(rep, suite.Path, st.Name, resource, st.Run)
-			if strings.TrimSpace(st.Teardown) == "" && !allowsFixtureOwnedCreate(suite, resource) {
-				rep.add(suite.Path, st.Name, "missing_teardown", "create command requires teardown")
+			expectedFailure := st.Exit != nil && *st.Exit != 0
+			if !expectedFailure {
+				checkCreateTags(rep, suite.Path, st.Name, resource, st.Run)
+				if strings.TrimSpace(st.Teardown) == "" && !allowsFixtureOwnedCreate(suite, resource) {
+					rep.add(suite.Path, st.Name, "missing_teardown", "create command requires teardown")
+				}
 			}
 		}
 		if resource == "sandbox/volume" && (verb == "create" || verb == "new") {
@@ -780,6 +783,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/namespace" ||
 		resource == "acr/chart" ||
 		resource == "acr/custom-domain" ||
+		resource == "acr/rule" ||
 		resource == "acr/instance" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||

@@ -870,6 +870,26 @@ steps:
 	}
 }
 
+func TestCheckAllowsExpectedFailureCreateWithoutTeardown(t *testing.T) {
+	caseBody := `
+resource: ecs/instance
+steps:
+  - name: create rejected
+    run: ecctl ecs instance create --type {{.inputs.type}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+`
+	_, cases, inputs, coveragePath := writeLintFixture(t, caseBody, validCoverageYAML("cases/ecs/instance.yaml"))
+	rep, err := Check(Options{CasesDir: cases, InputsDir: inputs, CoveragePath: coveragePath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasLintCode(rep, "missing_teardown") || hasLintCode(rep, "missing_run_tag") {
+		t.Fatalf("expected-failure create must not require teardown or tags, got %+v", rep.Errors)
+	}
+}
+
 func writeLintFixture(t *testing.T, caseBody, coverage string) (root, cases, inputs, coveragePath string) {
 	t.Helper()
 	root = t.TempDir()

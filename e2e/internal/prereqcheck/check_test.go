@@ -126,6 +126,40 @@ func TestCheckKeepsCompleteDeclarativePrerequisites(t *testing.T) {
 	}
 }
 
+func TestCheckValidatesACRSourceCodeRepoFields(t *testing.T) {
+	complete := map[string]map[string]any{
+		ACRSourceCodeRepo: {
+			"code_repo_type":           "CODEUP",
+			"code_repo_namespace_name": "ns",
+			"code_repo_name":           "repo",
+		},
+	}
+	result, err := Check(context.Background(), Options{
+		Profiles: []fixtureconfig.RegionProfile{regionProfile("cn-beijing", complete)},
+		Required: map[string]bool{ACRSourceCodeRepo: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Warnings) != 0 || !result.Profiles[0].HasPrerequisites([]string{ACRSourceCodeRepo}) {
+		t.Fatalf("complete source-code repo prerequisite was removed: %#v", result)
+	}
+
+	incomplete := map[string]map[string]any{
+		ACRSourceCodeRepo: {"code_repo_type": "CODEUP"},
+	}
+	result, err = Check(context.Background(), Options{
+		Profiles: []fixtureconfig.RegionProfile{regionProfile("cn-beijing", incomplete)},
+		Required: map[string]bool{ACRSourceCodeRepo: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Profiles[0].HasPrerequisites([]string{ACRSourceCodeRepo}) || len(result.Warnings) != 1 {
+		t.Fatalf("incomplete source-code repo prerequisite must be removed with a warning: %#v", result)
+	}
+}
+
 func TestFindErrorStringPrefersStructuredErrorEnvelope(t *testing.T) {
 	value := map[string]any{
 		"actions": []any{map[string]any{"code": "404, raw API error"}},

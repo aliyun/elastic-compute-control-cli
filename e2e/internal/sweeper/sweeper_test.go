@@ -1124,6 +1124,27 @@ func TestCheckConfigRequiresCleanupForEveryCreate(t *testing.T) {
 	}
 }
 
+func TestCheckConfigSkipsExpectedFailureCreate(t *testing.T) {
+	caseY := `
+resource: ecs/instance
+steps:
+  - name: create rejected
+    run: ecctl ecs instance create
+    exit: 1
+`
+	_, cases, config := writeSweepCheckFixture(t, caseY, sweepCheckConfig(false))
+	rep, err := CheckConfig(CheckOptions{CasesDir: cases, ConfigFile: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Invalid != 0 || len(rep.Errors) != 0 {
+		t.Fatalf("expected-failure create must be skipped, got %+v", rep.Errors)
+	}
+	if rep.LiveCreates != 0 {
+		t.Fatalf("expected-failure create must not count as a live create, got %+v", rep)
+	}
+}
+
 func TestCheckConfigRejectsCleanupProblems(t *testing.T) {
 	tests := []struct {
 		name   string

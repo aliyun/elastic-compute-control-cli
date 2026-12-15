@@ -1,0 +1,1238 @@
+# Canonical acr.rule lifecycle: one product-level resource, seven rule types
+# selected by --rule-type (build, trigger, scan, chain, subscription, lifecycle,
+# sync), each an independent DAG branch with create/get/list/update/delete.
+#
+# Per maintainer 2026-12-15 the ACR instances are run-scoped and newly created
+# (never reused): an advanced source instance carries all seven types (chain
+# needs Enterprise_Advanced; sync source needs Standard/Advanced) and a basic
+# target instance in a second region backs sync. Both are paid subscription
+# purchases refunded on cleanup. Namespaces/repositories are free and run-scoped.
+# Instance/namespace/repository creation are cross-resource dependency steps
+# (acr.instance is an approved E2E exclusion; its create/delete are not registered
+# as automated operations). Cleanup order is rules -> repositories -> namespaces
+# -> instances (target before source); every create registers teardown and the
+# cleanup journal replays validated deletes.
+#
+# Capability gate kept honest offline until its exact case bytes pass live:
+#   - build steps require acr.source_code_repo (a bound source platform account +
+#     Dockerfile-bearing source repo). The test account has no source-platform
+#     account binding (CreateRepoSourceCodeRepo -> SOURCE_ACCOUNT_NOT_AVAILABLE;
+#     binding needs console OAuth, not self-serviceable via API), so the build
+#     branch stays offline until the maintainer provides the binding. AutoBuild is
+#     false so no build is triggered; the binding is removed with the repository.
+#
+# No images are pushed and no build/callback/sync/subscription execution is
+# triggered: sync uses explicit INITIATIVE (manual), lifecycle uses auto=false,
+# subscription pulls at most one image into the isolated target repository. The
+# webhook target is an isolated placeholder (reserved example.com domain); the
+# suite only reads configuration back and never fires a callback.
+resource: acr/rule
+execution: dag
+serial: true
+timeout: 60m
+region_requirements:
+  target:
+    distinct_from: primary
+
+steps:
+  # ---- run-scoped prerequisites: instances, namespaces, repositories ----
+  - name: create source instance
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-src
+      --spec advanced
+      --period 1
+    at: $.instance
+    expect:
+      id: { type: string, prefix: "cri-" }
+    capture:
+      source_instance_id: id
+    teardown: >
+      ecctl acr instance delete {{.source_instance_id}}
+
+  - name: verify source instance advanced
+    depends_on: [create source instance]
+    run: >
+      ecctl acr instance get {{.source_instance_id}}
+    at: $.instance
+    expect:
+      id: { eq: "{{.source_instance_id}}" }
+      spec: { eq: Enterprise_Advanced }
+      status: { eq: RUNNING }
+
+  - name: create target instance
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-tgt
+      --spec basic
+      --period 1
+      --region {{.regions.target.id}}
+    at: $.instance
+    expect:
+      id: { type: string, prefix: "cri-" }
+    capture:
+      target_instance_id: id
+    teardown: >
+      ecctl acr instance delete {{.target_instance_id}}
+    teardown_region: target
+
+  - name: create namespace
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr namespace create
+      --instance {{.source_instance_id}}
+      --name {{.resource_prefix}}-ns
+    teardown: >
+      ecctl acr namespace delete {{.resource_prefix}}-ns
+      --instance {{.source_instance_id}}
+
+  - name: create target namespace
+    depends_on: [create target instance]
+    run: >
+      ecctl acr namespace create
+      --instance {{.target_instance_id}}
+      --name {{.resource_prefix}}-ns
+      --region {{.regions.target.id}}
+    teardown: >
+      ecctl acr namespace delete {{.resource_prefix}}-ns
+      --instance {{.target_instance_id}}
+    teardown_region: target
+
+  - name: create rule repository
+    depends_on: [create namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.source_instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-rule-src
+      --repo-type PRIVATE
+      --summary "ecctl E2E rule {{.run_id}}"
+    at: $.repository
+    capture:
+      rule_repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.rule_repo_id}}
+      --instance {{.source_instance_id}} --force
+
+  - name: create cross repository
+    depends_on: [create namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.source_instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-rule-cross
+      --repo-type PRIVATE
+      --summary "ecctl E2E rule cross {{.run_id}}"
+    at: $.repository
+    capture:
+      cross_repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.cross_repo_id}}
+      --instance {{.source_instance_id}} --force
+
+  - name: create untagged repository
+    depends_on: [create namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.source_instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-rule-untag
+      --repo-type PRIVATE
+      --summary "ecctl E2E rule untagged {{.run_id}}"
+    at: $.repository
+    capture:
+      untagged_repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.untagged_repo_id}}
+      --instance {{.source_instance_id}} --force
+
+  - name: create subscription repository
+    depends_on: [create namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.source_instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-rule-tgt
+      --repo-type PRIVATE
+      --summary "ecctl E2E rule subscription {{.run_id}}"
+    at: $.repository
+    capture:
+      subscription_repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.subscription_repo_id}}
+      --instance {{.source_instance_id}} --force
+
+  - name: create sync omit repository
+    depends_on: [create namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.source_instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-rule-omit
+      --repo-type PRIVATE
+      --summary "ecctl E2E rule sync omit {{.run_id}}"
+    at: $.repository
+    capture:
+      sync_omit_repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.sync_omit_repo_id}}
+      --instance {{.source_instance_id}} --force
+
+  - name: create sync target repository
+    depends_on: [create target namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.target_instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-rule-tgt
+      --repo-type PRIVATE
+      --summary "ecctl E2E rule sync target {{.run_id}}"
+      --region {{.regions.target.id}}
+    at: $.repository
+    capture:
+      sync_target_repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.sync_target_repo_id}}
+      --instance {{.target_instance_id}} --force
+    teardown_region: target
+
+  # ---- trigger (webhook) lifecycle: independent of source binding ----
+  # CreateRepoTrigger rejects hyphens in TriggerName (InvalidTriggerName,
+  # live-verified 2026-12-14); underscores/alphanumerics are accepted, so trigger
+  # names use a fixed underscore form. For TriggerType=ALL the service reads
+  # TriggerTag back empty, so the create step does not assert the submitted tag.
+  - name: create trigger
+    depends_on: [create rule repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --rule-type trigger
+      --trigger-name ecctl_e2e_rule_trig
+      --trigger-url https://example.com/ecctl-{{.run_id}}/hook
+      --trigger-type ALL
+      --trigger-tag '*'
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crw-" }
+      trigger_name: { eq: ecctl_e2e_rule_trig }
+      trigger_type: { eq: ALL }
+      $.rule_type: { eq: trigger }
+    capture:
+      trig_id: id
+    teardown: >
+      ecctl acr rule delete {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+
+  - name: get trigger by id
+    depends_on: [create trigger]
+    run: >
+      ecctl acr rule get {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    at: $.rule
+    expect:
+      id: { eq: "{{.trig_id}}" }
+      trigger_name: { eq: ecctl_e2e_rule_trig }
+      trigger_type: { eq: ALL }
+      $.rule_type: { eq: trigger }
+
+  - name: list trigger
+    depends_on: [create trigger]
+    run: >
+      ecctl acr rule list
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    assert:
+      - 'len($.rules[?(@.id == "{{.trig_id}}")]) == 1'
+
+  # UpdateRepoTrigger live contract (2026-12-14): the service requires TriggerName,
+  # TriggerUrl and TriggerType together and resets omitted TriggerType/TriggerTag
+  # to TAG_REG_EXP/".*". The CLI enforces explicit full update (require_when), so
+  # the step resends name/url/type/tag to rename while preserving ALL.
+  - name: update trigger name
+    depends_on: [create trigger]
+    run: >
+      ecctl acr rule update {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --trigger-name ecctl_e2e_rule_trig_v2
+      --trigger-url https://example.com/ecctl-{{.run_id}}/hook
+      --trigger-type ALL
+      --trigger-tag '*'
+    at: $.rule
+    expect:
+      id: { eq: "{{.trig_id}}" }
+      trigger_name: { eq: ecctl_e2e_rule_trig_v2 }
+      trigger_type: { eq: ALL }
+      $.rule_type: { eq: trigger }
+
+  # TAG_REG_EXP requires a Tag condition; read back the trigger type and condition.
+  - name: update trigger tag regexp
+    depends_on: [update trigger name]
+    run: >
+      ecctl acr rule update {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --trigger-name ecctl_e2e_rule_trig_v3
+      --trigger-url https://example.com/ecctl-{{.run_id}}/hook
+      --trigger-type TAG_REG_EXP
+      --trigger-tag '^v.*'
+    at: $.rule
+    expect:
+      id: { eq: "{{.trig_id}}" }
+      trigger_type: { eq: TAG_REG_EXP }
+      trigger_tag: { eq: "^v.*" }
+      $.rule_type: { eq: trigger }
+
+  - name: update trigger missing url and type is rejected
+    depends_on: [create trigger]
+    run: >
+      ecctl acr rule update {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --trigger-name ecctl_e2e_rule_trig_x
+    exit: 1
+
+  - name: update trigger missing name and url is rejected
+    depends_on: [create trigger]
+    run: >
+      ecctl acr rule update {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --trigger-type ALL
+    exit: 1
+
+  - name: create trigger tag list without tag is rejected
+    depends_on: [create rule repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --rule-type trigger
+      --trigger-name ecctl_e2e_rule_trig_bad
+      --trigger-url https://example.com/ecctl-{{.run_id}}/hook
+      --trigger-type TAG_LIST
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: InvalidTriggerTag }
+
+  - name: delete trigger
+    depends_on: [get trigger by id, list trigger, update trigger tag regexp]
+    run: >
+      ecctl acr rule delete {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: trigger }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteRepoTrigger")]) >= 1'
+
+  - name: deleted trigger is absent
+    depends_on: [delete trigger]
+    run: >
+      ecctl acr rule get {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  - name: cross repo trigger get is absent
+    depends_on: [create trigger, create cross repository]
+    run: >
+      ecctl acr rule get {{.trig_id}}
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.cross_repo_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # ---- build (source build) lifecycle: gated on the source-binding prerequisite ----
+  - name: source binding create
+    depends_on: [create rule repository]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl call cr CreateRepoSourceCodeRepo
+      --request '{"InstanceId":"{{.source_instance_id}}","RepoId":"{{.rule_repo_id}}","CodeRepoType":"{{.prerequisites.acr.source_code_repo.code_repo_type}}","CodeRepoNamespaceName":"{{.prerequisites.acr.source_code_repo.code_repo_namespace_name}}","CodeRepoName":"{{.prerequisites.acr.source_code_repo.code_repo_name}}","AutoBuild":false}'
+      --region {{.region}} --output=json
+    assert:
+      - $.response.IsSuccess == true
+
+  - name: source binding readback
+    depends_on: [source binding create]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl call cr GetRepoSourceCodeRepo
+      --request '{"InstanceId":"{{.source_instance_id}}","RepoId":"{{.rule_repo_id}}"}'
+      --region {{.region}} --output=json
+    assert:
+      - $.response.IsSuccess == true
+      - '$.response.CodeRepoName == "{{.prerequisites.acr.source_code_repo.code_repo_name}}"'
+
+  - name: create build rule
+    depends_on: [source binding readback]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --rule-type build
+      --push-type GIT_BRANCH
+      --push-name master
+      --image-tag v1
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crbr-" }
+      push_type: { eq: GIT_BRANCH }
+      push_name: { eq: master }
+      image_tag: { eq: v1 }
+      $.rule_type: { eq: build }
+    capture:
+      build_id: id
+    teardown: >
+      ecctl acr rule delete {{.build_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+
+  # A second build rule so a small PageSize places one rule on a non-first page,
+  # proving the cross-page exact-match get without a dedicated pagination fixture.
+  - name: create second build rule
+    depends_on: [source binding readback]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --rule-type build
+      --push-type GIT_BRANCH
+      --push-name master
+      --image-tag v2
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crbr-" }
+      image_tag: { eq: v2 }
+      $.rule_type: { eq: build }
+    capture:
+      build_page2_id: id
+    teardown: >
+      ecctl acr rule delete {{.build_page2_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+
+  - name: get build rule by id
+    depends_on: [create build rule]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule get {{.build_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    at: $.rule
+    expect:
+      id: { eq: "{{.build_id}}" }
+      push_type: { eq: GIT_BRANCH }
+      image_tag: { eq: v1 }
+      $.rule_type: { eq: build }
+
+  - name: list build rules
+    depends_on: [create build rule]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule list
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --limit 100 --page 1
+    assert:
+      - 'len($.rules[?(@.id == "{{.build_id}}")]) == 1'
+      - $.total >= 1
+
+  - name: update build rule
+    depends_on: [create build rule]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule update {{.build_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --image-tag v3
+      --push-name release
+    at: $.rule
+    expect:
+      id: { eq: "{{.build_id}}" }
+      image_tag: { eq: v3 }
+      push_name: { eq: release }
+      $.rule_type: { eq: build }
+
+  - name: delete build rule
+    depends_on: [get build rule by id, list build rules, update build rule]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule delete {{.build_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: build }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteRepoBuildRule")]) >= 1'
+
+  - name: deleted build rule is absent
+    depends_on: [delete build rule]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule get {{.build_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  - name: list build rules second page
+    depends_on: [create build rule, create second build rule]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule list
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+      --limit 1 --page 2
+    assert:
+      - len($.rules) >= 1
+    capture:
+      page2_build_id: $.rules[0].id
+
+  - name: get build rule across pages
+    depends_on: [list build rules second page]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule get {{.page2_build_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    at: $.rule
+    expect:
+      id: { eq: "{{.page2_build_id}}" }
+      $.rule_type: { eq: build }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListRepoBuildRule")]) >= 2'
+
+  - name: delete second build rule
+    depends_on: [get build rule across pages]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule delete {{.build_page2_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    expect:
+      $.deleted: { eq: true }
+
+  - name: deleted second build rule is absent
+    depends_on: [delete second build rule]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule get {{.build_page2_id}}
+      --rule-type build
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # ---- scan ----
+  - name: scan create
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type scan
+      --rule-name {{.resource_prefix}}-scan
+      --scan-scope INSTANCE
+      --trigger-type MANUAL
+      --repo-tag-filter-pattern '^{{.resource_prefix}}-.*'
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crscnr-" }
+      rule_name: { eq: "{{.resource_prefix}}-scan" }
+      scan_scope: { eq: INSTANCE }
+      trigger_type: { eq: MANUAL }
+      $.rule_type: { eq: scan }
+    capture:
+      scan_id: id
+    teardown: >
+      ecctl acr rule delete {{.scan_id}}
+      --instance {{.source_instance_id}} --rule-type scan
+
+  - name: scan get
+    depends_on: [scan create]
+    run: >
+      ecctl acr rule get {{.scan_id}}
+      --instance {{.source_instance_id}} --rule-type scan
+    at: $.rule
+    expect:
+      id: { eq: "{{.scan_id}}" }
+      rule_name: { eq: "{{.resource_prefix}}-scan" }
+      scan_scope: { eq: INSTANCE }
+      $.rule_type: { eq: scan }
+
+  - name: scan list first page
+    depends_on: [scan create]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type scan
+      --limit 1
+    expect:
+      $.pagination.limit: { eq: 1 }
+      $.pagination.returned: { eq: 1 }
+      $.rules: { type: array, len: 1 }
+      $.rule_type: { eq: scan }
+    assert:
+      - '$.pagination.has_more == ($.total > 1)'
+
+  - name: scan list member
+    depends_on: [scan create]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type scan
+    assert:
+      - 'len($.rules[?(@.id == "{{.scan_id}}")]) == 1'
+
+  # The test identity is whitelisted for UpdateScanRule (live-confirmed exit 0),
+  # so the update succeeds and reads back the new name/pattern. The approved
+  # design also permits the un-whitelisted exit 2 cloud passthrough outcome.
+  - name: scan update
+    depends_on: [scan get]
+    run: >
+      ecctl acr rule update {{.scan_id}}
+      --instance {{.source_instance_id}} --rule-type scan
+      --rule-name {{.resource_prefix}}-scan-renamed
+      --scan-scope INSTANCE
+      --trigger-type MANUAL
+      --repo-tag-filter-pattern '^{{.resource_prefix}}-updated-.*'
+    at: $.rule
+    expect:
+      id: { eq: "{{.scan_id}}" }
+      rule_name: { eq: "{{.resource_prefix}}-scan-renamed" }
+      repo_tag_filter_pattern: { eq: "^{{.resource_prefix}}-updated-.*" }
+      $.rule_type: { eq: scan }
+
+  - name: scan namespace create
+    depends_on: [create namespace]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type scan
+      --rule-name {{.resource_prefix}}-scan-ns
+      --scan-scope NAMESPACE
+      --trigger-type AUTO
+      --scan-type VUL
+      --namespaces {{.resource_prefix}}-ns
+      --repo-tag-filter-pattern '^{{.resource_prefix}}-.*'
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crscnr-" }
+      scan_scope: { eq: NAMESPACE }
+      trigger_type: { eq: AUTO }
+      $.rule_type: { eq: scan }
+    capture:
+      scan_ns_id: id
+    teardown: >
+      ecctl acr rule delete {{.scan_ns_id}}
+      --instance {{.source_instance_id}} --rule-type scan
+
+  - name: scan namespace missing namespaces is rejected
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type scan
+      --rule-name {{.resource_prefix}}-scan-bad
+      --scan-scope NAMESPACE
+      --trigger-type AUTO
+      --repo-tag-filter-pattern '.*'
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ScanScopeNamespaceRequired }
+
+  - name: scan delete
+    depends_on: [scan get, scan list first page, scan list member, scan update]
+    run: >
+      ecctl acr rule delete {{.scan_id}}
+      --instance {{.source_instance_id}} --rule-type scan
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: scan }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteScanRule")]) >= 1'
+
+  - name: scan absent after delete
+    depends_on: [scan delete]
+    run: >
+      ecctl acr rule get {{.scan_id}}
+      --instance {{.source_instance_id}} --rule-type scan
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  - name: scan namespace delete
+    depends_on: [scan namespace create]
+    run: >
+      ecctl acr rule delete {{.scan_ns_id}}
+      --instance {{.source_instance_id}} --rule-type scan
+    expect:
+      $.deleted: { eq: true }
+
+  - name: scan namespace absent after delete
+    depends_on: [scan namespace delete]
+    run: >
+      ecctl acr rule get {{.scan_ns_id}}
+      --instance {{.source_instance_id}} --rule-type scan
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # ---- chain (Enterprise_Advanced covered by the run-scoped source instance) ----
+  - name: chain create
+    depends_on: [create rule repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type chain
+      --rule-name {{.resource_prefix}}-chain
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-src
+      --description "ecctl E2E chain {{.run_id}}"
+      --chain-config '{"Nodes":[{"NodeType":"VULNERABILITY_SCANNING","ScanEngine":"ACR_SCAN_SERVICE"}],"Edges":[]}'
+      --scope-exclude {{.resource_prefix}}-rule-tgt
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "chi-" }
+      rule_name: { eq: "{{.resource_prefix}}-chain" }
+      $.rule_type: { eq: chain }
+    capture:
+      chain_id: id
+    teardown: >
+      ecctl acr rule delete {{.chain_id}}
+      --instance {{.source_instance_id}} --rule-type chain
+
+  - name: chain get
+    depends_on: [chain create]
+    run: >
+      ecctl acr rule get {{.chain_id}}
+      --instance {{.source_instance_id}} --rule-type chain
+    at: $.rule
+    expect:
+      id: { eq: "{{.chain_id}}" }
+      rule_name: { eq: "{{.resource_prefix}}-chain" }
+      $.rule_type: { eq: chain }
+    assert:
+      - 'len($.rule.scope_exclude[?(@ == "{{.resource_prefix}}-rule-tgt")]) == 1'
+
+  - name: chain list
+    depends_on: [chain create]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type chain
+      --filter namespace={{.resource_prefix}}-ns
+      --filter repo={{.resource_prefix}}-rule-src
+    assert:
+      - 'len($.rules[?(@.id == "{{.chain_id}}")]) == 1'
+
+  - name: chain update preserves scope exclude
+    depends_on: [chain get]
+    run: >
+      ecctl acr rule update {{.chain_id}}
+      --instance {{.source_instance_id}} --rule-type chain
+      --rule-name {{.resource_prefix}}-chain-renamed
+    at: $.rule
+    expect:
+      id: { eq: "{{.chain_id}}" }
+      rule_name: { eq: "{{.resource_prefix}}-chain-renamed" }
+      $.rule_type: { eq: chain }
+    assert:
+      - 'len($.rule.scope_exclude[?(@ == "{{.resource_prefix}}-rule-tgt")]) == 1'
+
+  - name: chain delete
+    depends_on: [chain get, chain list, chain update preserves scope exclude]
+    run: >
+      ecctl acr rule delete {{.chain_id}}
+      --instance {{.source_instance_id}} --rule-type chain
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: chain }
+
+  - name: chain absent after delete
+    depends_on: [chain delete]
+    run: >
+      ecctl acr rule get {{.chain_id}}
+      --instance {{.source_instance_id}} --rule-type chain
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # ---- subscription (isolated target repository) ----
+  - name: subscription create
+    depends_on: [create subscription repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type subscription
+      --source-provider DOCKER_HUB
+      --source-repo nginx
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-tgt
+      --tag-list latest
+      --platform linux/amd64
+      --accelerate=false
+      --override=false
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crasr-" }
+      source_provider: { eq: DOCKER_HUB }
+      source_repo: { eq: nginx }
+      namespace: { eq: "{{.resource_prefix}}-ns" }
+      repo: { eq: "{{.resource_prefix}}-rule-tgt" }
+      $.rule_type: { eq: subscription }
+    capture:
+      subscription_id: id
+    teardown: >
+      ecctl acr rule delete {{.subscription_id}}
+      --instance {{.source_instance_id}} --rule-type subscription
+
+  - name: subscription get
+    depends_on: [subscription create]
+    run: >
+      ecctl acr rule get {{.subscription_id}}
+      --instance {{.source_instance_id}} --rule-type subscription
+    at: $.rule
+    expect:
+      id: { eq: "{{.subscription_id}}" }
+      source_provider: { eq: DOCKER_HUB }
+      source_repo: { eq: nginx }
+      repo: { eq: "{{.resource_prefix}}-rule-tgt" }
+      $.rule_type: { eq: subscription }
+
+  - name: subscription list
+    depends_on: [subscription create]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type subscription
+    assert:
+      - 'len($.rules[?(@.id == "{{.subscription_id}}")]) == 1'
+
+  - name: subscription update
+    depends_on: [subscription get]
+    run: >
+      ecctl acr rule update {{.subscription_id}}
+      --instance {{.source_instance_id}} --rule-type subscription
+      --tag-list stable
+    at: $.rule
+    expect:
+      id: { eq: "{{.subscription_id}}" }
+      $.rule_type: { eq: subscription }
+    assert:
+      - 'len($.rule.tag_list[?(@ == "stable")]) == 1'
+
+  - name: subscription tag match conflict is rejected
+    depends_on: [create subscription repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type subscription
+      --source-provider DOCKER_HUB
+      --source-repo nginx
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-tgt
+      --platform linux/amd64
+      --tag-list latest
+      --tag-regexp '.*'
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: SubscriptionTagMatchConflict }
+
+  - name: subscription delete
+    depends_on: [subscription get, subscription list, subscription update]
+    run: >
+      ecctl acr rule delete {{.subscription_id}}
+      --instance {{.source_instance_id}} --rule-type subscription
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: subscription }
+
+  - name: subscription absent after delete
+    depends_on: [subscription delete]
+    run: >
+      ecctl acr rule get {{.subscription_id}}
+      --instance {{.source_instance_id}} --rule-type subscription
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # ---- lifecycle: tag retention mode (DryRun ignored, readback false) ----
+  - name: lifecycle create
+    depends_on: [create rule repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type lifecycle
+      --scope REPO
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-src
+      --auto=false
+      --enable-delete-tag=true
+      --retention-tag-count 1
+      --dry-run=true
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "cralr-" }
+      scope: { eq: REPO }
+      retention_tag_count: { eq: 1 }
+      dry_run: { eq: false }
+      $.rule_type: { eq: lifecycle }
+    capture:
+      lifecycle_id: id
+    teardown: >
+      ecctl acr rule delete {{.lifecycle_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+
+  - name: lifecycle get
+    depends_on: [lifecycle create]
+    run: >
+      ecctl acr rule get {{.lifecycle_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+    at: $.rule
+    expect:
+      id: { eq: "{{.lifecycle_id}}" }
+      retention_tag_count: { eq: 1 }
+      dry_run: { eq: false }
+      $.rule_type: { eq: lifecycle }
+
+  - name: lifecycle list
+    depends_on: [lifecycle create]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type lifecycle
+      --filter enable-delete-tag=true
+    assert:
+      - 'len($.rules[?(@.id == "{{.lifecycle_id}}")]) == 1'
+
+  - name: lifecycle update
+    depends_on: [lifecycle get]
+    run: >
+      ecctl acr rule update {{.lifecycle_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+      --retention-tag-count 5
+    at: $.rule
+    expect:
+      id: { eq: "{{.lifecycle_id}}" }
+      retention_tag_count: { eq: 5 }
+      $.rule_type: { eq: lifecycle }
+
+  - name: lifecycle delete conflict is rejected
+    depends_on: [create rule repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type lifecycle
+      --scope REPO
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-src
+      --retention-tag-count 1
+      --enable-delete-tag=true
+      --enable-delete-untagged-manifest=true
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: LifecycleDeleteConflict }
+
+  - name: lifecycle delete
+    depends_on: [lifecycle get, lifecycle list, lifecycle update]
+    run: >
+      ecctl acr rule delete {{.lifecycle_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: lifecycle }
+
+  - name: lifecycle absent after delete
+    depends_on: [lifecycle delete]
+    run: >
+      ecctl acr rule get {{.lifecycle_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # ---- lifecycle: untagged mode (DryRun persists; isolated repo, limit 1) ----
+  # Untagged rules never appear in list and read RetentionTagCount back null, so
+  # this branch asserts create/get/delete persistence only.
+  - name: lifecycle untagged create
+    depends_on: [create untagged repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type lifecycle
+      --scope REPO
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-untag
+      --dry-run=true
+      --auto=false
+      --enable-delete-untagged-manifest=true
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "cralr-" }
+      scope: { eq: REPO }
+      dry_run: { eq: true }
+      enable_delete_untagged_manifest: { eq: true }
+      $.rule_type: { eq: lifecycle }
+    capture:
+      lifecycle_untagged_id: id
+    teardown: >
+      ecctl acr rule delete {{.lifecycle_untagged_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+
+  - name: lifecycle untagged get
+    depends_on: [lifecycle untagged create]
+    run: >
+      ecctl acr rule get {{.lifecycle_untagged_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+    at: $.rule
+    expect:
+      id: { eq: "{{.lifecycle_untagged_id}}" }
+      dry_run: { eq: true }
+      $.rule_type: { eq: lifecycle }
+
+  - name: lifecycle untagged not in list
+    depends_on: [lifecycle untagged create]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type lifecycle
+      --filter enable-delete-tag=true
+    assert:
+      - 'len($.rules[?(@.id == "{{.lifecycle_untagged_id}}")]) == 0'
+
+  - name: lifecycle untagged delete
+    depends_on: [lifecycle untagged get, lifecycle untagged not in list]
+    run: >
+      ecctl acr rule delete {{.lifecycle_untagged_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: lifecycle }
+
+  - name: lifecycle untagged absent after delete
+    depends_on: [lifecycle untagged delete]
+    run: >
+      ecctl acr rule get {{.lifecycle_untagged_id}}
+      --instance {{.source_instance_id}} --rule-type lifecycle
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # ---- sync (run-scoped advanced source + basic target; no sync traffic) ----
+  - name: sync create
+    depends_on: [create rule repository, create sync target repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type sync
+      --rule-name {{.resource_prefix}}-sync
+      --sync-scope REPO
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-src
+      --target-region {{.regions.target.id}}
+      --target-instance {{.target_instance_id}}
+      --target-namespace {{.resource_prefix}}-ns
+      --target-repo {{.resource_prefix}}-rule-tgt
+      --tag-filter '^{{.resource_prefix}}-.*'
+      --sync-trigger INITIATIVE
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crsr-" }
+      sync_scope: { eq: REPO }
+      sync_trigger: { eq: INITIATIVE }
+      target_instance: { eq: "{{.target_instance_id}}" }
+      $.rule_type: { eq: sync }
+    capture:
+      sync_id: id
+    teardown: >
+      ecctl acr rule delete {{.sync_id}}
+      --instance {{.source_instance_id}} --rule-type sync
+
+  - name: sync get
+    depends_on: [sync create]
+    run: >
+      ecctl acr rule get {{.sync_id}}
+      --instance {{.source_instance_id}} --rule-type sync
+    at: $.rule
+    expect:
+      id: { eq: "{{.sync_id}}" }
+      sync_scope: { eq: REPO }
+      target_instance: { eq: "{{.target_instance_id}}" }
+      $.rule_type: { eq: sync }
+
+  - name: sync list
+    depends_on: [sync create]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type sync
+      --filter target-instance={{.target_instance_id}}
+    assert:
+      - 'len($.rules[?(@.id == "{{.sync_id}}")]) == 1'
+
+  - name: sync update is unsupported
+    depends_on: [sync create]
+    run: >
+      ecctl acr rule update {{.sync_id}}
+      --instance {{.source_instance_id}} --rule-type sync
+      --rule-name {{.resource_prefix}}-sync-renamed
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: SyncRuleUpdateUnsupported }
+
+  - name: sync delete
+    depends_on: [sync get, sync list, sync update is unsupported]
+    run: >
+      ecctl acr rule delete {{.sync_id}}
+      --instance {{.source_instance_id}} --rule-type sync
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: sync }
+
+  - name: sync absent after delete
+    depends_on: [sync delete]
+    run: >
+      ecctl acr rule get {{.sync_id}}
+      --instance {{.source_instance_id}} --rule-type sync
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # Omitting --sync-trigger forwards no SyncTrigger parameter; the server-side
+  # value is recorded as a live observation (PASSIVE is only a doc example).
+  - name: sync trigger omission create
+    depends_on: [create sync omit repository, create sync target repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type sync
+      --rule-name {{.resource_prefix}}-sync-omit
+      --sync-scope REPO
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-omit
+      --target-region {{.regions.target.id}}
+      --target-instance {{.target_instance_id}}
+      --target-namespace {{.resource_prefix}}-ns
+      --target-repo {{.resource_prefix}}-rule-tgt
+      --tag-filter '^{{.resource_prefix}}-.*'
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crsr-" }
+      sync_scope: { eq: REPO }
+      $.rule_type: { eq: sync }
+    capture:
+      sync_omit_id: id
+    teardown: >
+      ecctl acr rule delete {{.sync_omit_id}}
+      --instance {{.source_instance_id}} --rule-type sync
+
+  - name: sync trigger omission delete
+    depends_on: [sync trigger omission create]
+    run: >
+      ecctl acr rule delete {{.sync_omit_id}}
+      --instance {{.source_instance_id}} --rule-type sync
+    expect:
+      $.deleted: { eq: true }
+
+  - name: sync trigger omission absent after delete
+    depends_on: [sync trigger omission delete]
+    run: >
+      ecctl acr rule get {{.sync_omit_id}}
+      --instance {{.source_instance_id}} --rule-type sync
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # ---- cross-type client negatives (no cloud call) ----
+  - name: cross type field mismatch is rejected
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type scan
+      --rule-name {{.resource_prefix}}-scan-x
+      --scan-scope INSTANCE
+      --trigger-type MANUAL
+      --repo-tag-filter-pattern '.*'
+      --sync-scope REPO
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: RuleTypeFieldMismatch }
+
+  - name: get missing rule type is rejected
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule get crscnr-missing
+      --instance {{.source_instance_id}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+
+  - name: list filter mismatch is rejected
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type scan
+      --filter target-instance={{.source_instance_id}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: RuleTypeFilterMismatch }
+
+  - name: invalid rule type is rejected
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type bogus
+      --rule-name {{.resource_prefix}}-bogus
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: InvalidRuleType }
+
+  - name: wrong id prefix is rejected
+    depends_on: [create rule repository]
+    run: >
+      ecctl acr rule get crscnr-mismatch
+      --rule-type trigger
+      --instance {{.source_instance_id}}
+      --repository {{.rule_repo_id}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: InvalidRuleID }
