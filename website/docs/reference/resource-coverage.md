@@ -72,8 +72,10 @@ ecctl schema --list acr
 | `repository` | `list`, `get`, `create`, `update`, `delete` |
 
 Instance `create` subscribes to a paid enterprise edition instance and `delete`
-refunds and releases it; see the [instance reference](./resources/acr/instance.md)
-for billing and refund details.
+refunds and releases it; `delete --delete-option default-oss-bucket` optionally
+cleans up the instance's empty default OSS bucket after release. See the
+[instance reference](./resources/acr/instance.md) for billing, refund, and
+cleanup details.
 
 ## AgentRun
 

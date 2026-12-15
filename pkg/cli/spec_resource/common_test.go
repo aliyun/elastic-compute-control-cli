@@ -167,6 +167,7 @@ type fakeSpecCaller struct {
 	responses             []map[string]any
 	responseWhenExhausted map[string]any
 	routes                []fakeSpecRoute
+	pinnedAccountID       string
 }
 
 // CallerForProduct satisfies engine.ProductCallerResolver so specs that route a
@@ -176,6 +177,10 @@ func (f *fakeSpecCaller) CallerForProduct(apiProduct, endpointRegion string) (en
 	f.routes = append(f.routes, fakeSpecRoute{apiProduct: apiProduct, endpointRegion: endpointRegion})
 	return f, nil
 }
+
+// PinnedAccountID lets workflow hooks verify ownership against a pinned
+// account in tests; the empty default models an unpinned credential.
+func (f *fakeSpecCaller) PinnedAccountID() string { return f.pinnedAccountID }
 
 func (f *fakeSpecCaller) Call(_ context.Context, operation string, request map[string]any) (map[string]any, error) {
 	f.calls = append(f.calls, fakeSpecCall{operation: operation, request: request})

@@ -1833,7 +1833,7 @@ func TestCallOSSMetadataSurface(t *testing.T) {
 		t.Fatalf("call --list oss exit %d stderr=%s stdout=%s", code, stderr, stdout)
 	}
 	list := decodeObject(t, stdout)
-	if list["product"] != "oss" || list["count"] != float64(9) || list["total"] != float64(9) {
+	if list["product"] != "oss" || list["count"] != float64(11) || list["total"] != float64(11) {
 		t.Fatalf("OSS operation list metadata = %#v", list)
 	}
 	items, _ := list["apis"].([]any)
@@ -1842,7 +1842,7 @@ func TestCallOSSMetadataSurface(t *testing.T) {
 		item, _ := raw.(map[string]any)
 		gotNames = append(gotNames, fmt.Sprint(item["name"]))
 	}
-	wantNames := []string{"DeleteBucket", "DeleteObject", "GetBucketAcl", "GetBucketInfo", "GetObject", "ListBuckets", "ListObjects", "PutBucket", "PutObject"}
+	wantNames := []string{"DeleteBucket", "DeleteObject", "GetBucketAcl", "GetBucketInfo", "GetObject", "ListBuckets", "ListMultipartUploads", "ListObjectVersions", "ListObjects", "PutBucket", "PutObject"}
 	if !reflect.DeepEqual(gotNames, wantNames) {
 		t.Fatalf("OSS operation names = %#v, want %#v", gotNames, wantNames)
 	}
@@ -1900,6 +1900,33 @@ func TestCallOSSMetadataSurface(t *testing.T) {
 	template = decodeObject(t, stdout)
 	if !reflect.DeepEqual(template, map[string]any{"Bucket": "<Bucket>"}) {
 		t.Fatalf("ListObjects request template = %#v", template)
+	}
+
+	stdout, stderr, code = runCLI("--lang", "en", "call", "--schema", "oss", "ListObjectVersions")
+	if code != 0 || stderr != "" {
+		t.Fatalf("call --schema oss ListObjectVersions exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	schema = decodeObject(t, stdout)
+	parameters, _ = schema["parameters"].([]any)
+	if bucket = findCallParameter(parameters, "Bucket"); bucket == nil || bucket["required"] != true {
+		t.Fatalf("ListObjectVersions Bucket parameter = %#v; stdout=%s", bucket, stdout)
+	}
+	if maxKeys = findCallParameter(parameters, "MaxKeys"); maxKeys == nil || maxKeys["type"] != "Integer" {
+		t.Fatalf("ListObjectVersions MaxKeys parameter = %#v; stdout=%s", maxKeys, stdout)
+	}
+
+	stdout, stderr, code = runCLI("--lang", "en", "call", "--schema", "oss", "ListMultipartUploads")
+	if code != 0 || stderr != "" {
+		t.Fatalf("call --schema oss ListMultipartUploads exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	schema = decodeObject(t, stdout)
+	parameters, _ = schema["parameters"].([]any)
+	if bucket = findCallParameter(parameters, "Bucket"); bucket == nil || bucket["required"] != true {
+		t.Fatalf("ListMultipartUploads Bucket parameter = %#v; stdout=%s", bucket, stdout)
+	}
+	maxUploads := findCallParameter(parameters, "MaxUploads")
+	if maxUploads == nil || maxUploads["type"] != "Integer" {
+		t.Fatalf("ListMultipartUploads MaxUploads parameter = %#v; stdout=%s", maxUploads, stdout)
 	}
 
 	stdout, stderr, code = runCLI("--lang", "en", "call", "--schema", "oss", "DeleteObject")

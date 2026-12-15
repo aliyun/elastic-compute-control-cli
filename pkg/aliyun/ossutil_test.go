@@ -256,7 +256,7 @@ func TestOSSUtilMetadataDefinesCallSurface(t *testing.T) {
 	if !ok {
 		t.Fatal("OSS product metadata is missing")
 	}
-	wantOperations := []string{"DeleteBucket", "DeleteObject", "GetBucketAcl", "GetBucketInfo", "GetObject", "ListBuckets", "ListObjects", "PutBucket", "PutObject"}
+	wantOperations := []string{"DeleteBucket", "DeleteObject", "GetBucketAcl", "GetBucketInfo", "GetObject", "ListBuckets", "ListMultipartUploads", "ListObjectVersions", "ListObjects", "PutBucket", "PutObject"}
 	if !reflect.DeepEqual(product.APINames, wantOperations) {
 		t.Fatalf("OSS operations = %#v, want %#v", product.APINames, wantOperations)
 	}
@@ -280,6 +280,29 @@ func TestOSSUtilMetadataDefinesCallSurface(t *testing.T) {
 	}
 	if fetchOwner := listDetail.FindParameter("FetchOwner"); fetchOwner == nil || fetchOwner.Type != "Boolean" || fetchOwner.Required {
 		t.Fatalf("FetchOwner parameter = %#v", fetchOwner)
+	}
+	versionsDetail, ok := OpenAPIOperationDetailFor("en", product, "ListObjectVersions")
+	if !ok {
+		t.Fatal("ListObjectVersions detail is missing")
+	}
+	if bucket := versionsDetail.FindParameter("Bucket"); bucket == nil || !bucket.Required || bucket.Position != "Path" {
+		t.Fatalf("ListObjectVersions Bucket parameter = %#v", bucket)
+	}
+	if maxKeys := versionsDetail.FindParameter("MaxKeys"); maxKeys == nil || maxKeys.Type != "Integer" || maxKeys.Required {
+		t.Fatalf("ListObjectVersions MaxKeys parameter = %#v", maxKeys)
+	}
+	if marker := versionsDetail.FindParameter("VersionIdMarker"); marker == nil || marker.Type != "String" {
+		t.Fatalf("ListObjectVersions VersionIdMarker parameter = %#v", marker)
+	}
+	uploadsDetail, ok := OpenAPIOperationDetailFor("en", product, "ListMultipartUploads")
+	if !ok {
+		t.Fatal("ListMultipartUploads detail is missing")
+	}
+	if maxUploads := uploadsDetail.FindParameter("MaxUploads"); maxUploads == nil || maxUploads.Type != "Integer" || maxUploads.Required {
+		t.Fatalf("ListMultipartUploads MaxUploads parameter = %#v", maxUploads)
+	}
+	if marker := uploadsDetail.FindParameter("UploadIdMarker"); marker == nil || marker.Type != "String" {
+		t.Fatalf("ListMultipartUploads UploadIdMarker parameter = %#v", marker)
 	}
 	deleteDetail, ok := OpenAPIOperationDetailFor("en", product, "DeleteObject")
 	if !ok {
@@ -848,6 +871,22 @@ func TestOSSUtilCallerMapsEveryOperation(t *testing.T) {
 			"--continuation-token", "token", "--delimiter", "/", "--encoding-type", "url", "--fetch-owner",
 			"--max-keys", "10", "--prefix", "pre", "--start-after", "start",
 		}},
+		{operation: "ListObjectVersions", request: map[string]any{
+			"Bucket": "bucket", "Delimiter": "/", "EncodingType": "url", "KeyMarker": "mark",
+			"MaxKeys": 1, "Prefix": "pre", "VersionIdMarker": "version-mark",
+		}, want: []string{
+			"--auto-plugin-install", "false", "ossutil", "api", "list-object-versions", "--bucket", "bucket",
+			"--delimiter", "/", "--encoding-type", "url", "--key-marker", "mark", "--max-keys", "1",
+			"--prefix", "pre", "--version-id-marker", "version-mark",
+		}},
+		{operation: "ListMultipartUploads", request: map[string]any{
+			"Bucket": "bucket", "Delimiter": "/", "EncodingType": "url", "KeyMarker": "mark",
+			"MaxUploads": 1, "Prefix": "pre", "UploadIdMarker": "upload-mark",
+		}, want: []string{
+			"--auto-plugin-install", "false", "ossutil", "api", "list-multipart-uploads", "--bucket", "bucket",
+			"--delimiter", "/", "--encoding-type", "url", "--key-marker", "mark", "--max-uploads", "1",
+			"--prefix", "pre", "--upload-id-marker", "upload-mark",
+		}},
 		{operation: "DeleteObject", request: map[string]any{
 			"Bucket": "bucket", "Key": "dir/object.txt", "VersionId": "version-1", "BypassGovernanceRetention": true,
 		}, want: []string{
@@ -1066,6 +1105,8 @@ func TestOSSUtilCallerClassifiesBucketErrors(t *testing.T) {
 		{name: "missing", stderr: "Error Code: NoSuchBucket\nError Message: The specified bucket does not exist.\nRequest ID: req-missing", wantCode: "NotFound", wantExit: 4},
 		{name: "not empty", stderr: "Error Code: BucketNotEmpty\nError Message: The bucket has objects.\nRequest ID: req-dependency", wantCode: "DependencyViolation", wantExit: 2},
 		{name: "access denied", stderr: "Error Code: AccessDenied\nError Message: Access denied.\nRequest ID: req-denied", wantCode: "CloudAPIError", wantExit: 2},
+		{name: "missing ossutil 2.4.1 trailing period", stderr: "Error Code: NoSuchBucket.\nError Message: The specified bucket does not exist.\nRequest Id: req-missing-241", wantCode: "NotFound", wantExit: 4},
+		{name: "not empty ossutil 2.4.1 trailing period", stderr: "Error Code: BucketNotEmpty.\nError Message: The bucket has objects.\nRequest Id: req-dependency-241", wantCode: "DependencyViolation", wantExit: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1092,20 +1133,31 @@ func TestOSSUtilCallerClassifiesBucketErrors(t *testing.T) {
 }
 
 func TestOSSUtilListObjectsPreservesProviderBucketAbsence(t *testing.T) {
-	runner := &fakeOSSUtilRunner{results: []ossUtilRunnerResult{
-		{stdout: []byte("2.3.0")},
-		{stdout: []byte("ListObjects help")},
-		{stderr: []byte("Error Code: NoSuchBucket\nError Message: The specified bucket does not exist.\nRequest ID: req-absent"), err: errors.New("exit status 1")},
-	}}
-	caller := newTestOSSUtilCaller(t, runner, "cn-hangzhou")
-	_, err := caller.Call(context.Background(), "ListObjects", map[string]any{"Bucket": "absent-bucket", "MaxKeys": 1})
-	var appErr *ecerrors.AppError
-	if !errors.As(err, &appErr) || appErr.ExitCode() != 4 {
-		t.Fatalf("ListObjects absence error = %v", err)
+	stderrVariants := []struct {
+		name   string
+		stderr string
+	}{
+		{name: "legacy format", stderr: "Error Code: NoSuchBucket\nError Message: The specified bucket does not exist.\nRequest ID: req-absent"},
+		{name: "ossutil 2.4.1 trailing period", stderr: "Error Code: NoSuchBucket.\nError Message: The specified bucket does not exist.\nRequest Id: req-absent-241"},
 	}
-	actions := appErr.Actions()
-	if len(actions) != 1 || actions[0].ActionName != "ListObjects" || actions[0].Code != "NoSuchBucket" || actions[0].ProviderVerified {
-		t.Fatalf("ossutil diagnostic action must remain unverified: %+v", actions)
+	for _, variant := range stderrVariants {
+		t.Run(variant.name, func(t *testing.T) {
+			runner := &fakeOSSUtilRunner{results: []ossUtilRunnerResult{
+				{stdout: []byte("2.3.0")},
+				{stdout: []byte("ListObjects help")},
+				{stderr: []byte(variant.stderr), err: errors.New("exit status 1")},
+			}}
+			caller := newTestOSSUtilCaller(t, runner, "cn-hangzhou")
+			_, err := caller.Call(context.Background(), "ListObjects", map[string]any{"Bucket": "absent-bucket", "MaxKeys": 1})
+			var appErr *ecerrors.AppError
+			if !errors.As(err, &appErr) || appErr.ExitCode() != 4 {
+				t.Fatalf("ListObjects absence error = %v", err)
+			}
+			actions := appErr.Actions()
+			if len(actions) != 1 || actions[0].ActionName != "ListObjects" || actions[0].Code != "NoSuchBucket" || actions[0].ProviderVerified {
+				t.Fatalf("ossutil diagnostic action must remain unverified: %+v", actions)
+			}
+		})
 	}
 }
 

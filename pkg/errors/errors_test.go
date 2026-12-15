@@ -246,3 +246,19 @@ func TestParseCloudErrorAcceptsOSSUtilLabels(t *testing.T) {
 		t.Fatalf("ParseCloudError = (%q, %q, %q)", code, message, requestID)
 	}
 }
+
+func TestParseCloudErrorNormalizesOSSUtilTrailingPeriodCode(t *testing.T) {
+	code, message, requestID := ParseCloudError("Error Code: NoSuchBucket.\nError Message: The specified bucket does not exist.\nRequest Id: req-ossutil-241")
+
+	if code != "NoSuchBucket" || message != "The specified bucket does not exist." || requestID != "req-ossutil-241" {
+		t.Fatalf("ParseCloudError = (%q, %q, %q)", code, message, requestID)
+	}
+}
+
+func TestParseCloudErrorKeepsInteriorCodeDots(t *testing.T) {
+	code, _, _ := ParseCloudError("ErrorCode: InvalidAccessKeyId.NotFound\nMessage: unknown key")
+
+	if code != "InvalidAccessKeyId.NotFound" {
+		t.Fatalf("ParseCloudError code = %q", code)
+	}
+}

@@ -10,8 +10,29 @@ type OperationCaller interface {
 	CallRaw(ctx context.Context, operation string, request map[string]any) (map[string]any, error)
 }
 
+// ProductOperationCaller is an optional OperationCaller extension that routes
+// a call to another API product while preserving the same credential surface
+// and identity pin. Workflow hooks type-assert it when cross-product cleanup
+// or derivation is required.
+type ProductOperationCaller interface {
+	CallProduct(ctx context.Context, apiProduct, operation string, request map[string]any) (map[string]any, error)
+}
+
+// PinnedAccountProvider is an optional OperationCaller extension exposing the
+// account ID pinned for the current credential identity. An empty value means
+// the account cannot be verified from the pin.
+type PinnedAccountProvider interface {
+	PinnedAccountID() string
+}
+
 type BeforeOperation func(ctx context.Context, caller OperationCaller, request map[string]any) (map[string]any, error)
 type AfterOperationError func(ctx context.Context, caller OperationCaller, request map[string]any, err error) error
+
+// WorkflowOperation runs as a workflow hook step. state carries the execution
+// input and context; the returned map is merged into the execution context so
+// later emit steps can report hook-derived fields.
+type WorkflowOperation func(ctx context.Context, caller OperationCaller, state map[string]any) (map[string]any, error)
+
 type FieldMapper func(value any) any
 type BindingItemNormalizer func(value map[string]any, index int) (map[string]any, error)
 
@@ -25,6 +46,7 @@ var (
 	mu               sync.RWMutex
 	beforeOperations = map[hookKey]BeforeOperation{}
 	afterErrors      = map[hookKey]AfterOperationError{}
+	workflowOps      = map[hookKey]WorkflowOperation{}
 	fieldMappers     = map[hookKey]FieldMapper{}
 	itemNormalizers  = map[hookKey]BindingItemNormalizer{}
 )
@@ -56,6 +78,19 @@ func AfterOperationErrorHook(product, resource, name string) (AfterOperationErro
 	mu.RLock()
 	defer mu.RUnlock()
 	hook, ok := afterErrors[hookKey{product: product, resource: resource, name: name}]
+	return hook, ok
+}
+
+func RegisterWorkflowOperation(product, resource, name string, hook WorkflowOperation) {
+	mu.Lock()
+	defer mu.Unlock()
+	workflowOps[hookKey{product: product, resource: resource, name: name}] = hook
+}
+
+func WorkflowOperationHook(product, resource, name string) (WorkflowOperation, bool) {
+	mu.RLock()
+	defer mu.RUnlock()
+	hook, ok := workflowOps[hookKey{product: product, resource: resource, name: name}]
 	return hook, ok
 }
 

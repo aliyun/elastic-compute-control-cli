@@ -9,6 +9,7 @@ import (
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
+	spechooks "github.com/aliyun/elastic-compute-control-cli/specs"
 )
 
 func TestRequireAnyBindingInputMatchesRequestPrefixAndExpressions(t *testing.T) {
@@ -735,4 +736,166 @@ func (f *fakeRawCaller) Call(_ context.Context, operation string, request map[st
 func (f *fakeRawCaller) CallRaw(_ context.Context, operation string, request map[string]any) (map[string]any, error) {
 	f.rawCalls = append(f.rawCalls, callRecord{operation: operation, request: request})
 	return f.response, nil
+}
+
+type pinnedRoutingFakeCaller struct {
+	routingFakeCaller
+	accountID string
+}
+
+func (f *pinnedRoutingFakeCaller) PinnedAccountID() string { return f.accountID }
+
+func TestWorkflowHookStepMergesContextAndEmits(t *testing.T) {
+	spechooks.RegisterWorkflowOperation("engine-test", "hook-widget", "derive", func(_ context.Context, caller spechooks.OperationCaller, state map[string]any) (map[string]any, error) {
+		input, _ := state["input"].(map[string]any)
+		execContext, _ := state["context"].(map[string]any)
+		if input["id"] != "w-1" || execContext["region"] != "cn-beijing" {
+			t.Fatalf("state = %#v", state)
+		}
+		if _, err := caller.CallRaw(context.Background(), "Describe", map[string]any{"id": input["id"]}); err != nil {
+			return nil, err
+		}
+		return map[string]any{"derived": "value"}, nil
+	})
+	resource := spec.ResourceSpec{Product: "engine-test", Resource: "hook-widget"}
+	caller := &fakeCaller{responses: []map[string]any{{"RequestId": "req-describe"}}}
+	operation := spec.Operation{Workflow: []spec.WorkflowStep{
+		{Hook: "derive", When: "has(input.id)"},
+		{Emit: map[string]any{"fields": map[string]any{"derived": "$context.derived"}}},
+	}}
+	result, err := NewExecutor(resource, caller).executeOperationWorkflow(context.Background(), Request{
+		Input:   map[string]any{"id": "w-1"},
+		Context: map[string]any{"region": "cn-beijing"},
+	}, operation)
+	if err != nil {
+		t.Fatalf("workflow hook: %v", err)
+	}
+	if result.Item["derived"] != "value" {
+		t.Fatalf("result = %#v", result)
+	}
+	if len(result.Actions) != 1 || result.Actions[0].ActionName != "Describe" {
+		t.Fatalf("actions = %#v", result.Actions)
+	}
+}
+
+func TestWorkflowHookStepSkippedWhenConditionFalse(t *testing.T) {
+	spechooks.RegisterWorkflowOperation("engine-test", "hook-skip", "derive", func(_ context.Context, _ spechooks.OperationCaller, _ map[string]any) (map[string]any, error) {
+		t.Fatal("hook must not run when the when condition is false")
+		return nil, nil
+	})
+	resource := spec.ResourceSpec{Product: "engine-test", Resource: "hook-skip"}
+	operation := spec.Operation{Workflow: []spec.WorkflowStep{{Hook: "derive", When: "has(input.option)"}}}
+	if _, err := NewExecutor(resource, &fakeCaller{}).executeOperationWorkflow(context.Background(), Request{Input: map[string]any{}}, operation); err != nil {
+		t.Fatalf("workflow: %v", err)
+	}
+}
+
+func TestWorkflowHookStepUnknownHookFails(t *testing.T) {
+	resource := spec.ResourceSpec{Product: "engine-test", Resource: "hook-unknown"}
+	operation := spec.Operation{Workflow: []spec.WorkflowStep{{Hook: "missing"}}}
+	_, err := NewExecutor(resource, &fakeCaller{}).executeOperationWorkflow(context.Background(), Request{}, operation)
+	if err == nil || !strings.Contains(err.Error(), "UnknownHook") {
+		t.Fatalf("err = %v, want UnknownHook", err)
+	}
+}
+
+func TestWorkflowHookStepErrorPreservesResultAndActions(t *testing.T) {
+	spechooks.RegisterWorkflowOperation("engine-test", "hook-fail", "derive", func(_ context.Context, caller spechooks.OperationCaller, _ map[string]any) (map[string]any, error) {
+		if _, err := caller.CallRaw(context.Background(), "Describe", map[string]any{}); err != nil {
+			return nil, err
+		}
+		failure := ecerrors.Service("CleanupFailed", "cleanup failed", false,
+			ecerrors.WithActionsOption(ecerrors.Action{ActionName: "Delete", Code: "AccessDenied", RequestID: "req-denied"}))
+		return map[string]any{"derived": "partial"}, failure
+	})
+	resource := spec.ResourceSpec{Product: "engine-test", Resource: "hook-fail"}
+	caller := &fakeCaller{responses: []map[string]any{{"RequestId": "req-describe"}}}
+	operation := spec.Operation{Workflow: []spec.WorkflowStep{
+		{Emit: map[string]any{"fields": map[string]any{"id": "$input.id"}}},
+		{Hook: "derive"},
+		{Emit: map[string]any{"fields": map[string]any{"derived": "$context.derived"}}},
+	}}
+	result, err := NewExecutor(resource, caller).executeOperationWorkflow(context.Background(), Request{Input: map[string]any{"id": "w-1"}}, operation)
+	if err == nil {
+		t.Fatal("hook failure must propagate")
+	}
+	if result.Item["id"] != "w-1" {
+		t.Fatalf("partial result lost: %#v", result)
+	}
+	if _, ok := result.Item["derived"]; ok {
+		t.Fatalf("emit after a failed hook must not run: %#v", result.Item)
+	}
+	actions := actionsFromError(err, "derive")
+	if len(actions) != 2 || actions[0].ActionName != "Describe" || actions[1].ActionName != "Delete" || actions[1].Code != "AccessDenied" {
+		t.Fatalf("actions = %#v", actions)
+	}
+}
+
+func TestOperationHookCallerProductRoutingAndPin(t *testing.T) {
+	caller := &pinnedRoutingFakeCaller{accountID: "1234567890"}
+	caller.responses = []map[string]any{{"RequestId": "req-oss"}}
+	hookCaller := operationHookCaller{caller: caller}
+	response, err := hookCaller.CallProduct(context.Background(), "oss", "GetBucketInfo", map[string]any{"Bucket": "bucket"})
+	if err != nil {
+		t.Fatalf("CallProduct: %v", err)
+	}
+	if response["RequestId"] != "req-oss" || len(caller.routes) != 1 || caller.routes[0] != "oss|" {
+		t.Fatalf("response = %#v routes = %#v", response, caller.routes)
+	}
+	if hookCaller.PinnedAccountID() != "1234567890" {
+		t.Fatalf("PinnedAccountID = %q", hookCaller.PinnedAccountID())
+	}
+	var actions []ecerrors.Action
+	recording := operationHookCaller{caller: caller, actions: &actions}
+	if _, err := recording.CallProduct(context.Background(), "oss", "DeleteBucket", map[string]any{"Bucket": "bucket"}); err != nil {
+		t.Fatalf("CallProduct: %v", err)
+	}
+	if len(actions) != 1 || actions[0].ActionName != "DeleteBucket" {
+		t.Fatalf("actions = %#v", actions)
+	}
+	if (operationHookCaller{caller: &fakeCaller{}}).PinnedAccountID() != "" {
+		t.Fatal("unpinned caller must report an empty account")
+	}
+	if _, err := (operationHookCaller{caller: &fakeCaller{}}).CallProduct(context.Background(), "oss", "GetBucketInfo", nil); err == nil || !strings.Contains(err.Error(), "UnsupportedProductRouting") {
+		t.Fatalf("err = %v, want UnsupportedProductRouting", err)
+	}
+}
+
+type failingRoutingFakeCaller struct {
+	fakeCaller
+}
+
+func (f *failingRoutingFakeCaller) CallerForProduct(string, string) (Caller, error) {
+	return nil, ecerrors.Client("RouteUnavailable", "oss routing unavailable")
+}
+
+func TestOperationHookCallerProductRoutingError(t *testing.T) {
+	hookCaller := operationHookCaller{caller: &failingRoutingFakeCaller{}}
+	if _, err := hookCaller.CallProduct(context.Background(), "oss", "GetBucketInfo", nil); err == nil || !strings.Contains(err.Error(), "RouteUnavailable") {
+		t.Fatalf("err = %v, want routing failure propagated", err)
+	}
+}
+
+func TestWorkflowHookStepSkippedOnDryRun(t *testing.T) {
+	spechooks.RegisterWorkflowOperation("engine-test", "hook-dry", "derive", func(_ context.Context, _ spechooks.OperationCaller, _ map[string]any) (map[string]any, error) {
+		t.Fatal("hook must not run for dry-run results")
+		return nil, nil
+	})
+	resource := spec.ResourceSpec{
+		Product:  "engine-test",
+		Resource: "hook-dry",
+		Bindings: map[string]spec.Binding{"dry_probe": {API: "Describe"}},
+	}
+	caller := &fakeCaller{responses: []map[string]any{{"DryRun": true}}}
+	operation := spec.Operation{Workflow: []spec.WorkflowStep{{Binding: "dry_probe"}, {Hook: "derive"}}}
+	result, err := NewExecutor(resource, caller).executeOperationWorkflow(context.Background(), Request{}, operation)
+	if err != nil {
+		t.Fatalf("workflow: %v", err)
+	}
+	if !result.DryRun {
+		t.Fatalf("result = %#v, want dry-run signal", result)
+	}
+	if len(caller.calls) != 1 || caller.calls[0].operation != "Describe" {
+		t.Fatalf("calls = %#v", caller.calls)
+	}
 }

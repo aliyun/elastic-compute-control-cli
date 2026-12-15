@@ -287,6 +287,12 @@ non_sweepable:
   - resource: acr/namespace
     reason: provider-limitation
     review_after: "2026-12-30"
+  # ACR CreateInstance does not accept E2E tags and ListInstance cannot filter
+  # by a run tag. Recovery is the run-scoped lifecycle teardown plus the
+  # run-specific cleanup journal; never sweep shared enterprise instances.
+  - resource: acr/instance
+    reason: provider-limitation
+    review_after: "2027-01-11"
   - resource: lingjun/node-group
     reason: provider-limitation
     review_after: "2026-10-27"

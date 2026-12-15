@@ -115,6 +115,13 @@ controls:
     description:
       en: return before waiter completion
       zh-CN: 等待完成前返回
+  delete_option:
+    type: string
+    repeatable: true
+    enum: [default-oss-bucket]
+    description:
+      en: residual resource cleanup option; repeatable. default-oss-bucket deletes the instance's default OSS bucket only after the instance is released, ownership is confirmed, and the bucket is empty
+      zh-CN: 残留资源清理选项，可重复。default-oss-bucket 在实例已释放、默认桶归属已确认且桶为空时才删除该实例的默认 OSS Bucket
   timeout:
     type: duration
     description:
@@ -294,12 +301,13 @@ operations:
     examples:
       - ecctl acr instance delete <cri-id>
       - ecctl acr instance delete <cri-id> --site intl
+      - ecctl acr instance delete <cri-id> --delete-option default-oss-bucket
     description:
-      en: "Delete (refund and release) an enterprise edition instance. Billing-impacting and irreversible: only the actually paid amount is refunded, used vouchers are not refunded, and a refunded instance cannot be recovered. Refund is available only to direct-sales customers; product support is not guaranteed, and product-support restrictions require the maintainer to request enablement via a ticket."
-      zh-CN: "删除（退订释放）企业版实例。计费影响且不可恢复：仅退还实付金额，已使用代金券不退还，退订后的实例无法恢复。仅支持直销客户调用；产品支持不保证，若返回产品支持限制须由维护者提交工单申请开通。"
+      en: "Delete (refund and release) an enterprise edition instance. Billing-impacting and irreversible: only the actually paid amount is refunded, used vouchers are not refunded, and a refunded instance cannot be recovered. Refund is available only to direct-sales customers; product support is not guaranteed, and product-support restrictions require the maintainer to request enablement via a ticket. OSS storage is retained by default; --delete-option default-oss-bucket additionally cleans up the instance's default OSS bucket after release. Cleanup conflicts with --no-wait and runs only after the instance is released: it deletes the default bucket `<instance-id>-registry` only when the bucket belongs to the pinned account and the configured region and is empty (no objects, versions, delete markers, or pending multipart uploads; OSS DeleteBucket re-validates emptiness server-side). Custom, unverified, or non-empty buckets are retained with a reason for manual cleanup. Refund and cleanup are reported separately in delete_option_results; a cleanup failure preserves the refund order_id and exits 2. Cleanup requires oss:GetBucketInfo, oss:ListObjects, oss:ListObjectVersions, oss:ListMultipartUploads, and oss:DeleteBucket in addition to bss:RefundBatchRemainRefund and cr:ListInstance."
+      zh-CN: "删除（退订释放）企业版实例。计费影响且不可恢复：仅退还实付金额，已使用代金券不退还，退订后的实例无法恢复。仅支持直销客户调用；产品支持不保证，若返回产品支持限制须由维护者提交工单申请开通。OSS 存储默认保留；--delete-option default-oss-bucket 在实例释放后额外清理该实例的默认 OSS Bucket。清理与 --no-wait 互斥，且仅在实例已释放后执行：仅当默认桶 `<实例ID>-registry` 归属当前 pin 账号、位于配置地域且为空（无对象、历史版本、删除标记、未完成分片上传；OSS DeleteBucket 服务端再次校验空桶）时才删除。自定义桶、归属无法核验的桶与非空桶保留并给出原因，需人工处理。退订与清理在 delete_option_results 中分开报告；清理失败时保留退款订单号 order_id 并以退出码 2 结束。清理除 bss:RefundBatchRemainRefund 与 cr:ListInstance 外，另需 oss:GetBucketInfo、oss:ListObjects、oss:ListObjectVersions、oss:ListMultipartUploads、oss:DeleteBucket 权限。"
     help:
-      en: "Billing-impacting, irreversible operation: delete refunds the instance through the BSS RefundInstance API and releases it immediately (ImmediatelyRelease=1). Only the actually paid amount is refunded; used vouchers are not refunded, and a refunded instance cannot be recovered. RefundInstance is available only to direct-sales customers and product support is not guaranteed; if a product-support restriction is returned, the maintainer must request enablement via a ticket. --site selects the ProductType and BSS endpoint. By default the command waits until the instance disappears from the list; --no-wait reports only request acceptance (id/order_id)."
-      zh-CN: "计费影响且不可恢复操作：delete 通过 BSS RefundInstance 通用退订 API 退订并立即释放实例（ImmediatelyRelease=1）。仅退还实付金额部分，已使用代金券不退还，退订后的实例无法恢复。RefundInstance 仅支持直销客户调用，产品支持不保证；若返回产品支持限制，须由维护者提交工单申请开通。--site 选择 ProductType 与 BSS 接入点。默认等待实例从列表消失；--no-wait 仅报告请求已受理（id/order_id）。"
+      en: "Billing-impacting, irreversible operation: delete refunds the instance through the BSS RefundInstance API and releases it immediately (ImmediatelyRelease=1). Only the actually paid amount is refunded; used vouchers are not refunded, and a refunded instance cannot be recovered. RefundInstance is available only to direct-sales customers and product support is not guaranteed; if a product-support restriction is returned, the maintainer must request enablement via a ticket. --site selects the ProductType and BSS endpoint. By default the command waits until the instance disappears from the list; --no-wait reports only request acceptance (id/order_id). --delete-option <type> is a repeatable opt-in residual cleanup option (currently default-oss-bucket); omitting it keeps the existing behavior and retains OSS storage. default-oss-bucket runs only after the instance is released: it confirms the default bucket <instance-id>-registry belongs to the pinned account and the configured region, deletes it only when empty (no objects, versions, delete markers, or pending multipart uploads; OSS DeleteBucket re-validates emptiness server-side), and reports refund and cleanup separately in delete_option_results (cleaned/retained/failed). Custom or unverified buckets and non-empty buckets are retained with a reason for manual cleanup; a cleanup failure keeps the refund order_id and exits 2. Cleanup requires oss:GetBucketInfo, oss:ListObjects, oss:ListObjectVersions, oss:ListMultipartUploads, and oss:DeleteBucket in addition to bss:RefundBatchRemainRefund and cr:ListInstance. --delete-option conflicts with --no-wait because cleanup requires the instance to be released first."
+      zh-CN: "计费影响且不可恢复操作：delete 通过 BSS RefundInstance 通用退订 API 退订并立即释放实例（ImmediatelyRelease=1）。仅退还实付金额部分，已使用代金券不退还，退订后的实例无法恢复。RefundInstance 仅支持直销客户调用，产品支持不保证；若返回产品支持限制，须由维护者提交工单申请开通。--site 选择 ProductType 与 BSS 接入点。默认等待实例从列表消失；--no-wait 仅报告请求已受理（id/order_id）。--delete-option <type> 为可重复的显式残留清理选项（当前支持 default-oss-bucket）；省略时行为与现状一致，OSS 存储保留。default-oss-bucket 仅在实例已释放后执行：确认默认桶 <实例ID>-registry 归属当前 pin 账号且位于配置地域，仅在桶为空（无对象、历史版本、删除标记、未完成分片上传；OSS DeleteBucket 服务端再次校验空桶）时删除，并在 delete_option_results 中分开报告退订与清理（cleaned/retained/failed）。自定义桶、归属无法核验的桶与非空桶保留并给出原因，需人工处理；清理失败时保留退款订单号 order_id 并以退出码 2 结束。清理另需 oss:GetBucketInfo、oss:ListObjects、oss:ListObjectVersions、oss:ListMultipartUploads、oss:DeleteBucket 权限（退订本身需 bss:RefundBatchRemainRefund 与 cr:ListInstance）。--delete-option 与 --no-wait 互斥：清理以实例已释放为前提。"
     input:
       fields:
         - id:
@@ -307,8 +315,12 @@ operations:
             positional: true
         - site
       controls:
+        - delete_option
         - no_wait
         - timeout
+    conflicts:
+      - any: [delete_option]
+        with_any: [no_wait]
     workflow:
       - binding: delete_to_absent
         wait_unless: input.no_wait
@@ -319,6 +331,12 @@ operations:
       - emit:
           deleted: true
         unless: input.no_wait
+      - hook: delete_option_cleanup
+        when: has(input.delete_option)
+      - emit:
+          fields:
+            delete_option_results: $context.delete_option_results
+        when: has(input.delete_option)
     output:
       fields:
         actions: $result.actions
@@ -326,6 +344,7 @@ operations:
         order_id: $result.item.order_id
         deleted: {value: $result.deleted, unless: $input.no_wait}
         deletion_requested: {value: true, when: $input.no_wait}
+        delete_option_results: $result.item.delete_option_results
   get:
     aliases: [show, describe]
     examples:

@@ -176,3 +176,98 @@ for (const page of pages) {
     );
   });
 }
+
+const instancePages = [
+  {
+    lang: 'en',
+    path: 'docs/reference/resources/acr/instance.md',
+    summary: 'Delete (refund and release) an enterprise edition instance.',
+    apiHeader: '| API | When called | Purpose |',
+    parameterHeader: '| Parameter | Type | Required | Description |',
+    deleteOptionRow:
+      "| `--delete-option` | string |  | residual resource cleanup option; repeatable. default-oss-bucket deletes the instance's default OSS bucket only after the instance is released, ownership is confirmed, and the bucket is empty |",
+    prosePatterns: [
+      /OSS storage is retained by default/,
+      /Cleanup conflicts with --no-wait and runs only after the instance is released/,
+      /`<instance-id>-registry`/,
+      /no objects, versions, delete markers, or pending multipart uploads/,
+      /OSS DeleteBucket re-validates emptiness server-side/,
+      /Custom, unverified, or non-empty buckets are retained with a reason for manual cleanup/,
+      /Refund and cleanup are reported separately in delete_option_results/,
+      /a cleanup failure preserves the refund order_id and exits 2/,
+      /oss:GetBucketInfo, oss:ListObjects, oss:ListObjectVersions, oss:ListMultipartUploads, and oss:DeleteBucket/,
+      /bss:RefundBatchRemainRefund and cr:ListInstance/,
+    ],
+  },
+  {
+    lang: 'zh-CN',
+    path: `${zhReferenceDir}/instance.md`,
+    summary: '删除（退订释放）企业版实例。',
+    apiHeader: '| API | 调用时机 | 用途 |',
+    parameterHeader: '| 参数 | 类型 | 必填 | 说明 |',
+    deleteOptionRow:
+      '| `--delete-option` | string |  | 残留资源清理选项，可重复。default-oss-bucket 在实例已释放、默认桶归属已确认且桶为空时才删除该实例的默认 OSS Bucket |',
+    prosePatterns: [
+      /OSS 存储默认保留/,
+      /清理与 --no-wait 互斥，且仅在实例已释放后执行/,
+      /`<实例ID>-registry`/,
+      /无对象、历史版本、删除标记、未完成分片上传/,
+      /OSS DeleteBucket 服务端再次校验空桶/,
+      /自定义桶、归属无法核验的桶与非空桶保留并给出原因，需人工处理/,
+      /退订与清理在 delete_option_results 中分开报告/,
+      /清理失败时保留退款订单号 order_id 并以退出码 2 结束/,
+      /oss:GetBucketInfo、oss:ListObjects、oss:ListObjectVersions、oss:ListMultipartUploads、oss:DeleteBucket/,
+      /bss:RefundBatchRemainRefund 与 cr:ListInstance/,
+    ],
+  },
+];
+
+for (const page of instancePages) {
+  test(`acr instance delete reference (${page.lang}) documents the opt-in OSS cleanup contract`, async () => {
+    const content = await readFile(path.join(websiteDir, page.path), 'utf8');
+    const {prose, blocks} = deleteBlocks(
+      content,
+      page.path,
+      'ecctl acr instance delete <id> [flags]',
+    );
+
+    assert.ok(
+      prose.startsWith(page.summary),
+      `delete description must keep the short summary in ${page.path}`,
+    );
+    for (const pattern of page.prosePatterns) {
+      assert.match(prose, pattern, `delete prose in ${page.path}`);
+    }
+
+    const apiTable = blocks.find((block) => block.startsWith(page.apiHeader));
+    assert.ok(apiTable, `missing delete API table in ${page.path}`);
+    assert.ok(
+      apiTable.split('\n').some((line) => line.startsWith('| `RefundInstance` |')),
+      `missing RefundInstance row in ${page.path}`,
+    );
+    assert.ok(
+      apiTable.split('\n').some((line) => line.startsWith('| `ListInstance` |')),
+      `missing ListInstance waiter row in ${page.path}`,
+    );
+
+    const parameterTable = blocks.find((block) =>
+      block.startsWith(page.parameterHeader),
+    );
+    assert.ok(
+      parameterTable,
+      `missing delete parameter table in ${page.path}`,
+    );
+    const deleteOptionRow = parameterTable
+      .split('\n')
+      .find((line) => line.startsWith('| `--delete-option` |'));
+    assert.ok(
+      deleteOptionRow,
+      `missing --delete-option parameter row in ${page.path}`,
+    );
+    assert.equal(
+      deleteOptionRow,
+      page.deleteOptionRow,
+      `--delete-option parameter row must keep the exact opt-in cleanup wording in ${page.path}`,
+    );
+  });
+}

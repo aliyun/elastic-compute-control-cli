@@ -1,0 +1,81 @@
+# ACR enterprise edition instance lifecycle. Run-scoped paid purchase: at most
+# one basic/1-month/cn-site instance per run, refunded in the same run through
+# BSS RefundInstance (ImmediatelyRelease=1); no renewal. The maintainer design
+# approval of 2026-12-14 (work item ecbfffda, acr.instance design v7) is the
+# budget authorization. delete passes --delete-option default-oss-bucket so the
+# default OSS bucket is cleaned only after release, ownership verification, and
+# emptiness checks. Never create, delete, or reconfigure the shared prerequisite
+# instance used by the acr namespace/repository lookup cases.
+resource: acr/instance
+serial: true
+timeout: 40m
+
+steps:
+  - name: create
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-inst
+      --spec basic --period 1 --site cn
+      --default-oss-bucket=true
+      --timeout 15m
+    at: $.instance
+    expect:
+      id: {type: string, prefix: cri-}
+      name: {eq: "{{.resource_prefix}}-inst"}
+      status: {eq: RUNNING}
+      spec: {eq: Enterprise_Basic}
+      order_id: {type: number}
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateInstance")]) == 1'
+    capture:
+      instance_id: id
+    teardown: >
+      ecctl acr instance delete {{.instance_id}}
+      --delete-option default-oss-bucket --timeout 10m
+
+  - name: get
+    run: ecctl acr instance get {{.instance_id}}
+    at: $.instance
+    expect:
+      id: {eq: "{{.instance_id}}"}
+      name: {eq: "{{.resource_prefix}}-inst"}
+      status: {eq: RUNNING}
+
+  - name: list contains run instance
+    run: ecctl acr instance list --limit 100
+    expect:
+      $.instances: {type: array, min_len: 1}
+    assert:
+      - 'len($.instances[?(@.name == "{{.resource_prefix}}-inst")]) == 1'
+
+  - name: delete
+    run: >
+      ecctl acr instance delete {{.instance_id}}
+      --delete-option default-oss-bucket --timeout 10m
+    expect:
+      $.deleted: {eq: true}
+      $.id: {eq: "{{.instance_id}}"}
+      $.order_id: {type: number}
+      $.delete_option_results: {type: array, len: 1}
+      $.delete_option_results[0].option: {eq: default-oss-bucket}
+      $.delete_option_results[0].status: {eq: cleaned}
+      $.delete_option_results[0].bucket: {eq: "{{.instance_id}}-registry"}
+    assert:
+      - 'len($.actions[?(@.action_name == "RefundInstance")]) == 1'
+
+  - name: default bucket absent after cleanup
+    run: >
+      ecctl call oss ListObjects
+      --Bucket {{.instance_id}}-registry
+      --region {{.region}}
+    exit: 4
+    expect:
+      $.error.kind: {eq: not_found}
+      $.error.code: {eq: NotFound}
+      $.actions[0].action_name: {eq: ListObjects}
+      $.actions[0].code: {eq: NoSuchBucket}
+
+  - name: instance absent after delete
+    run: ecctl acr instance list --limit 100
+    assert:
+      - 'len($.instances[?(@.name == "{{.resource_prefix}}-inst")]) == 0'

@@ -2405,6 +2405,12 @@ func TestValidateReportsReferenceErrors(t *testing.T) {
 		{name: "workflow unknown probe", mutate: func(spec *ResourceSpec) {
 			spec.Operations["get"] = Operation{Workflow: []WorkflowStep{{Probe: "missing"}}}
 		}, want: `operation "get" workflow step 0 references unknown probe "missing"`},
+		{name: "workflow hook combined with binding", mutate: func(spec *ResourceSpec) {
+			spec.Operations["create"] = Operation{Workflow: []WorkflowStep{{Hook: "cleanup", Binding: "create"}}}
+		}, want: `operation "create" workflow step 0 hook cannot combine with binding/wait/probe/emit`},
+		{name: "workflow hook combined with emit", mutate: func(spec *ResourceSpec) {
+			spec.Operations["create"] = Operation{Workflow: []WorkflowStep{{Hook: "cleanup", Emit: map[string]any{"deleted": true}}}}
+		}, want: `operation "create" workflow step 0 hook cannot combine with binding/wait/probe/emit`},
 	}
 
 	for _, tt := range tests {
