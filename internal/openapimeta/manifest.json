@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "52faa391fab76557d26b96d2b9c8e8b01434b6e2",
-  "index_sha256": "92ecf4edaf29446b4adc408b6dc0609fcb81b45c4fcc390f2073dec23b56fba6",
+  "revision": "8bf66d26550db93f246074b900baeab4a8fa83de",
+  "index_sha256": "c71e2d67c94680ee23a1d2c0a9f891d2a2436c5925d6cd200b815b4a09603ba6",
   "products": 364,
-  "operations": 27940,
-  "files": 28306,
-  "uncompressed_bytes": 201723271,
+  "operations": 27938,
+  "files": 28304,
+  "uncompressed_bytes": 201685384,
   "default_versions": [
     {
       "code": "acc",
@@ -72,13 +72,13 @@
       "code": "Agency",
       "canonical_code": "agency",
       "version": "2025-02-27",
-      "operations": 13
+      "operations": 14
     },
     {
       "code": "AgentCore",
       "canonical_code": "agentcore",
       "version": "2026-08-04",
-      "operations": 231
+      "operations": 238
     },
     {
       "code": "AgentExplorer",
@@ -474,7 +474,7 @@
       "code": "Cloudfw",
       "canonical_code": "cloudfw",
       "version": "2017-12-07",
-      "operations": 305
+      "operations": 309
     },
     {
       "code": "cloudphone",
@@ -672,7 +672,7 @@
       "code": "DlfNext",
       "canonical_code": "dlfnext",
       "version": "2025-03-10",
-      "operations": 81
+      "operations": 83
     },
     {
       "code": "Dm",
@@ -768,7 +768,7 @@
       "code": "Dyvmsapi",
       "canonical_code": "dyvmsapi",
       "version": "2017-05-25",
-      "operations": 155
+      "operations": 127
     },
     {
       "code": "Dyvmsapi-intl",
@@ -1662,7 +1662,7 @@
       "code": "polardb",
       "canonical_code": "polardb",
       "version": "2017-08-01",
-      "operations": 565
+      "operations": 567
     },
     {
       "code": "polardbx",
@@ -1950,7 +1950,7 @@
       "code": "Sls",
       "canonical_code": "sls",
       "version": "2020-12-30",
-      "operations": 274
+      "operations": 279
     },
     {
       "code": "Smartag",
@@ -2136,7 +2136,7 @@
       "code": "WebsiteBuild",
       "canonical_code": "websitebuild",
       "version": "2025-04-29",
-      "operations": 194
+      "operations": 199
     },
     {
       "code": "WinNexo",
