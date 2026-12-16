@@ -9,6 +9,7 @@ resources:
   - instance-custom-domain
   - instance-endpoint
   - repository-release
+  - rule
 description:
   en: Manage Container Registry enterprise edition resources
   zh-CN: 管理容器镜像服务企业版资源

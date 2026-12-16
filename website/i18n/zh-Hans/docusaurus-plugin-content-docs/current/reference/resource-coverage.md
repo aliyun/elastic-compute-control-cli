@@ -70,6 +70,7 @@ ecctl schema --list acr
 | `namespace` | `list`, `get`, `create`, `update`, `delete` |
 | `repository` | `list`, `get`, `create`, `update`, `delete` |
 | `repository release` | `list`, `delete` |
+| `rule` | `list`, `get`, `create`, `update`, `delete` |
 
 实例 `create` 为付费订阅企业版实例，`delete` 为退订释放；
 `delete --delete-option default-oss-bucket` 可在释放后可选清理该实例的空默认

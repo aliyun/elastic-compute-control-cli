@@ -347,3 +347,10 @@ non_sweepable:
   - resource: acr/custom-domain
     reason: provider-limitation
     review_after: "2027-01-15"
+  # ACR rules (build/trigger/scan/chain/subscription/lifecycle/sync) cannot be
+  # tagged or selected by a run tag. The rule case keeps explicit per-type delete
+  # teardown and a cleanup journal; never enumerate or delete rules outside the
+  # run-scoped repositories/instances.
+  - resource: acr/rule
+    reason: provider-limitation
+    review_after: "2027-01-15"

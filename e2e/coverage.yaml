@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 73
-  operations: 343
+  resources: 74
+  operations: 348
   missing_cases: 2
-  passed: 322
+  passed: 327
   not_passed: 19
 exclusions:
   - resource: acr/release
@@ -675,6 +675,38 @@ resources:
           case: cases/acr/repository-lifecycle.yaml
           fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
           time: "2026-11-30T16:40:24+08:00"
+          reason: live-verified
+    rule:
+      operations:
+        create:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T18:06:58+08:00"
+          reason: live-verified
+        delete:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T18:06:58+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T18:06:58+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T18:06:58+08:00"
+          reason: live-verified
+        update:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T18:06:58+08:00"
           reason: live-verified
   agentrun:
     sandbox:

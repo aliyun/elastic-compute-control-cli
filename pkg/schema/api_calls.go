@@ -79,7 +79,18 @@ func operationAPICalls(resource spec.ResourceSpec, operation spec.Operation, lan
 			}
 		case step.Wait != "":
 			waitCondition := combineAPIConditions(condition, dryRunStateAPICondition(dryRunPaths, condition))
-			if call, probe, ok := waiterAPICall(resource, step.Wait, waitCondition, localizer); ok {
+			if waiter, ok := resource.Waiters[step.Wait]; ok && waiter.Hook != "" {
+				for _, hookCall := range waiter.APICalls {
+					calls = append(calls, APICall{
+						API:       hookCall.API,
+						Phase:     hookCall.Phase,
+						Condition: combineAPIConditions(waitCondition, hookCall.Condition),
+						Purpose:   hookCall.Purpose.Text(lang),
+						Repeated:  true,
+					})
+				}
+				cache = nil
+			} else if call, probe, ok := waiterAPICall(resource, step.Wait, waitCondition, localizer); ok {
 				calls = append(calls, call)
 				cache = &apiCallCache{probe: probe, ids: canonicalAPIIDs(step.IDs), condition: waitCondition}
 			} else {
@@ -106,6 +117,17 @@ func operationAPICalls(resource spec.ResourceSpec, operation spec.Operation, lan
 				Cached:    cached,
 			})
 			cache = &apiCallCache{probe: step.Probe, ids: ids, condition: probeCondition}
+		case step.Hook != "":
+			for _, hookCall := range step.APICalls {
+				calls = append(calls, APICall{
+					API:       hookCall.API,
+					Phase:     hookCall.Phase,
+					Condition: combineAPIConditions(condition, hookCall.Condition),
+					Purpose:   hookCall.Purpose.Text(lang),
+					Repeated:  true,
+				})
+			}
+			cache = nil
 		}
 	}
 	return describeAPICalls(resource, operation, calls, lang)
@@ -136,6 +158,9 @@ func probeAPICall(resource spec.ResourceSpec, name, condition string, localizer 
 func waiterAPICall(resource spec.ResourceSpec, name, condition string, localizer *i18n.Localizer) (APICall, string, bool) {
 	waiter, ok := resource.Waiters[name]
 	if !ok {
+		return APICall{}, "", false
+	}
+	if waiter.Hook != "" {
 		return APICall{}, "", false
 	}
 	probe, ok := resource.Probes[waiter.Probe]

@@ -216,6 +216,8 @@ func (f *ProbeField) UnmarshalYAML(unmarshal func(any) error) error {
 
 type Waiter struct {
 	Probe           string          `yaml:"probe"`
+	Hook            string          `yaml:"hook"`
+	APICalls        []HookAPICall   `yaml:"api_calls"`
 	Target          string          `yaml:"target"`
 	Interval        string          `yaml:"interval"`
 	Timeout         string          `yaml:"timeout"`
@@ -686,21 +688,22 @@ type OperationCall struct {
 }
 
 type WorkflowStep struct {
-	Binding    string   `yaml:"binding"`
-	WaitUnless string   `yaml:"wait_unless"`
-	Wait       string   `yaml:"wait"`
-	Probe      string   `yaml:"probe"`
-	Hook       string   `yaml:"hook"`
-	Many       bool     `yaml:"many"`
-	IDs        []string `yaml:"ids"`
-	As         string   `yaml:"as"`
-	NotFound   string   `yaml:"not_found"`
-	When       string   `yaml:"when"`
-	WhenAny    []string `yaml:"when_any"`
-	Merge      bool     `yaml:"merge"`
-	Append     bool     `yaml:"append"`
-	Unless     string   `yaml:"unless"`
-	Emit       any      `yaml:"emit"`
+	Binding    string        `yaml:"binding"`
+	WaitUnless string        `yaml:"wait_unless"`
+	Wait       string        `yaml:"wait"`
+	Probe      string        `yaml:"probe"`
+	Hook       string        `yaml:"hook"`
+	APICalls   []HookAPICall `yaml:"api_calls"`
+	Many       bool          `yaml:"many"`
+	IDs        []string      `yaml:"ids"`
+	As         string        `yaml:"as"`
+	NotFound   string        `yaml:"not_found"`
+	When       string        `yaml:"when"`
+	WhenAny    []string      `yaml:"when_any"`
+	Merge      bool          `yaml:"merge"`
+	Append     bool          `yaml:"append"`
+	Unless     string        `yaml:"unless"`
+	Emit       any           `yaml:"emit"`
 }
 
 func Load(raw []byte) (ResourceSpec, error) {
@@ -1051,14 +1054,45 @@ func Validate(spec ResourceSpec) error {
 		}
 	}
 	for name, waiter := range spec.Waiters {
+		if waiter.Target == "" {
+			return fmt.Errorf("waiter %q target is required", name)
+		}
+		if waiter.Hook != "" {
+			if waiter.Probe != "" {
+				return fmt.Errorf("waiter %q cannot combine probe and hook", name)
+			}
+			if waiter.Target != "absent" {
+				return fmt.Errorf("waiter %q hook waiters require target absent", name)
+			}
+			if waiter.NotFoundPending || len(waiter.Pending) > 0 || len(waiter.Failure.States) > 0 || waiter.Failure.DetailField != "" ||
+				waiter.Match.Capture != "" || len(waiter.Match.By) > 0 || waiter.Match.ProbeEachCapture || waiter.Match.StateOnly ||
+				len(waiter.Match.Fields) > 0 || len(waiter.Match.Contains) > 0 || len(waiter.Match.Excludes) > 0 {
+				return fmt.Errorf("waiter %q hook waiters do not support match, pending, or failure matchers", name)
+			}
+			for i, call := range waiter.APICalls {
+				if call.Hook != waiter.Hook {
+					return fmt.Errorf("waiter %q hook api call %d references hook %q, want %q", name, i, call.Hook, waiter.Hook)
+				}
+				if call.API == "" {
+					return fmt.Errorf("waiter %q hook api call %d api is required", name, i)
+				}
+				if call.Phase != "wait" {
+					return fmt.Errorf("waiter %q hook api call %d phase %q is not supported", name, i, call.Phase)
+				}
+				if len(call.Purpose) == 0 || strings.TrimSpace(call.Purpose.Text("en")) == "" {
+					return fmt.Errorf("waiter %q hook api call %d purpose is required", name, i)
+				}
+			}
+			continue
+		}
+		if len(waiter.APICalls) > 0 {
+			return fmt.Errorf("waiter %q api_calls requires a hook waiter", name)
+		}
 		if waiter.Probe == "" {
 			return fmt.Errorf("waiter %q probe is required", name)
 		}
 		if _, ok := spec.Probes[waiter.Probe]; !ok {
 			return fmt.Errorf("waiter %q references unknown probe %q", name, waiter.Probe)
-		}
-		if waiter.Target == "" {
-			return fmt.Errorf("waiter %q target is required", name)
 		}
 		if waiter.Match.StateOnly && (waiter.Match.Capture != "" || len(waiter.Match.By) > 0 || waiter.Match.ProbeEachCapture || len(waiter.Match.Fields) > 0 || len(waiter.Match.Contains) > 0 || len(waiter.Match.Excludes) > 0) {
 			return fmt.Errorf("waiter %q match state_only cannot be combined with other matchers", name)
@@ -1178,8 +1212,12 @@ func Validate(spec ResourceSpec) error {
 			return fmt.Errorf("binding %q: %w", name, err)
 		}
 		if binding.Wait != "" {
-			if _, ok := spec.Waiters[binding.Wait]; !ok {
+			waiter, ok := spec.Waiters[binding.Wait]
+			if !ok {
 				return fmt.Errorf("binding %q references unknown waiter %q", name, binding.Wait)
+			}
+			if waiter.Hook != "" {
+				return fmt.Errorf("binding %q cannot wait on hook waiter %q", name, binding.Wait)
 			}
 		}
 		if binding.InitialStateFrom != "" && binding.Wait == "" || binding.InitialDetailFrom != "" && binding.InitialStateFrom == "" {
@@ -1303,6 +1341,25 @@ func Validate(spec ResourceSpec) error {
 				if step.Binding != "" || step.Wait != "" || step.Probe != "" || step.Emit != nil {
 					return fmt.Errorf("operation %q workflow step %d hook cannot combine with binding/wait/probe/emit", name, i)
 				}
+				if step.NotFound != "" && step.NotFound != "error" && step.NotFound != "empty" {
+					return fmt.Errorf("operation %q workflow step %d hook not_found %q is not supported", name, i, step.NotFound)
+				}
+				for j, call := range step.APICalls {
+					if call.Hook != step.Hook {
+						return fmt.Errorf("operation %q workflow step %d hook api call %d references hook %q, want %q", name, i, j, call.Hook, step.Hook)
+					}
+					if call.API == "" {
+						return fmt.Errorf("operation %q workflow step %d hook api call %d api is required", name, i, j)
+					}
+					if call.Phase != "readback" {
+						return fmt.Errorf("operation %q workflow step %d hook api call %d phase %q is not supported", name, i, j, call.Phase)
+					}
+					if len(call.Purpose) == 0 || strings.TrimSpace(call.Purpose.Text("en")) == "" {
+						return fmt.Errorf("operation %q workflow step %d hook api call %d purpose is required", name, i, j)
+					}
+				}
+			} else if len(step.APICalls) > 0 {
+				return fmt.Errorf("operation %q workflow step %d api_calls requires a hook step", name, i)
 			}
 		}
 		for i, selectSpec := range operation.Output.Select {

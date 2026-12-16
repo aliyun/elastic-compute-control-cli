@@ -95,6 +95,9 @@ func CheckConfig(opt CheckOptions) (*CheckReport, error) {
 			if resource == "" || verb != "create" {
 				continue
 			}
+			if st.Exit != nil && *st.Exit != 0 {
+				continue
+			}
 			rep.LiveCreates++
 			exemption, exempt := nonSweepable[resource]
 			providerOwnsLifetime := exempt && (exemption.Reason == "provider-no-delete" || exemption.Reason == "shared-fixture-only")
