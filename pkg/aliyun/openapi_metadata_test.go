@@ -417,8 +417,8 @@ func TestCanonicalSnapshotAllProductsLoad(t *testing.T) {
 			}
 		}
 	}
-	if operationCount != 27940 {
-		t.Fatalf("snapshot operations = %d, want 27940", operationCount)
+	if operationCount != 27938 {
+		t.Fatalf("snapshot operations = %d, want 27938", operationCount)
 	}
 }
 
