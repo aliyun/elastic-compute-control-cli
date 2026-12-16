@@ -5,10 +5,10 @@ generated:
 summary:
   surface: public
   resources: 73
-  operations: 343
+  operations: 348
   missing_cases: 2
   passed: 322
-  not_passed: 19
+  not_passed: 24
 exclusions:
   - resource: acr/release
     reason: Chart 版本 fixture 仅能经数据面 helm push 创建；共享实例（push 500 oss NoSuchBucket）与新建专属实例（Chart 公网端点 Enable 无法生效，Registry 对照正常）的 Chart 数据面均不可用，cr 公开 API 无存储/组件初始化接口，维护者控制台初始化未解决；版本依赖断言由离线 fake-caller 单测覆盖，版本无关 live 探针（空列表、delete-absent NotFound）已实证
@@ -681,32 +681,32 @@ resources:
         create:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
-          time: "2026-12-15T21:54:44.02617716+08:00"
+          fingerprint: sha256:b06c13662a2b4c41ad574748fd19616b53cf3c6d998c3f913232c4bfcb8a29cb
+          time: "2026-12-16T11:44:40.028437409+08:00"
           reason: case-changed
         delete:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
-          time: "2026-12-15T21:54:44.02617716+08:00"
+          fingerprint: sha256:b06c13662a2b4c41ad574748fd19616b53cf3c6d998c3f913232c4bfcb8a29cb
+          time: "2026-12-16T11:44:40.028437409+08:00"
           reason: case-changed
         get:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
-          time: "2026-12-15T21:54:44.02617716+08:00"
+          fingerprint: sha256:b06c13662a2b4c41ad574748fd19616b53cf3c6d998c3f913232c4bfcb8a29cb
+          time: "2026-12-16T11:44:40.028437409+08:00"
           reason: case-changed
         list:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
-          time: "2026-12-15T21:54:44.02617716+08:00"
+          fingerprint: sha256:b06c13662a2b4c41ad574748fd19616b53cf3c6d998c3f913232c4bfcb8a29cb
+          time: "2026-12-16T11:44:40.028437409+08:00"
           reason: case-changed
         update:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:1d0106fe0bbe11d2490aa651483e5653d1d7b4e67e1796cc85ba967179192123
-          time: "2026-12-15T21:54:44.02617716+08:00"
+          fingerprint: sha256:b06c13662a2b4c41ad574748fd19616b53cf3c6d998c3f913232c4bfcb8a29cb
+          time: "2026-12-16T11:44:40.028437409+08:00"
           reason: case-changed
   agentrun:
     sandbox:

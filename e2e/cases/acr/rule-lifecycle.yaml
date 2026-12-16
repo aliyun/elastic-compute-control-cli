@@ -8,8 +8,8 @@
 # target instance in a second region backs sync. Both are paid subscription
 # purchases refunded on cleanup. Namespaces/repositories are free and run-scoped.
 # Instance/namespace/repository creation are cross-resource dependency steps
-# (acr.instance is an approved E2E exclusion; its create/delete are not registered
-# as automated operations). Cleanup order is rules -> repositories -> namespaces
+# with their own teardown, independent of the acr.instance lifecycle case.
+# Cleanup order is rules -> repositories -> namespaces
 # -> instances (target before source); every create registers teardown and the
 # cleanup journal replays validated deletes.
 #
@@ -255,7 +255,7 @@ steps:
   # to TAG_REG_EXP/".*". The CLI enforces explicit full update (require_when), so
   # the step resends name/url/type/tag to rename while preserving ALL.
   - name: update trigger name
-    depends_on: [create trigger]
+    depends_on: [get trigger by id, list trigger]
     run: >
       ecctl acr rule update {{.trig_id}}
       --rule-type trigger
@@ -464,7 +464,7 @@ steps:
       - $.total >= 1
 
   - name: update build rule
-    depends_on: [create build rule]
+    depends_on: [get build rule by id, list build rules]
     requires_prerequisites: [acr.source_code_repo]
     run: >
       ecctl acr rule update {{.build_id}}
@@ -712,8 +712,12 @@ steps:
       $.error.kind: { eq: not_found }
 
   # ---- chain (Enterprise_Advanced covered by the run-scoped source instance) ----
+  # CreateChain live contract (2026-12-15): ChainConfig is required and only the
+  # fixed 7-node/6-router topology is accepted, with the node config key spelled
+  # node_config (snake_case) while every other key stays PascalCase. One chain
+  # per repository. The scope-exclude repo must exist before create.
   - name: chain create
-    depends_on: [create rule repository]
+    depends_on: [create rule repository, create subscription repository]
     run: >
       ecctl acr rule create
       --instance {{.source_instance_id}}
@@ -722,7 +726,7 @@ steps:
       --namespace {{.resource_prefix}}-ns
       --repo {{.resource_prefix}}-rule-src
       --description "ecctl E2E chain {{.run_id}}"
-      --chain-config '{"Nodes":[{"NodeName":"VULNERABILITY_SCANNING","Enable":true,"NodeConfig":{"ScanEngine":"ACR_SCAN_SERVICE"}}],"Routers":[]}'
+      --chain-config '{"Nodes":[{"Enable":true,"NodeName":"DOCKER_IMAGE_BUILD","node_config":{"DenyPolicy":{}}},{"Enable":true,"NodeName":"DOCKER_IMAGE_PUSH","node_config":{"DenyPolicy":{}}},{"Enable":true,"NodeName":"VULNERABILITY_SCANNING","node_config":{"DenyPolicy":{"IssueCount":1,"IssueLevel":"MEDIUM","Logic":"AND","Action":"BLOCK_DELETE_TAG"}}},{"Enable":true,"NodeName":"ACTIVATE_REPLICATION","node_config":{"DenyPolicy":{}}},{"Enable":true,"NodeName":"TRIGGER","node_config":{"DenyPolicy":{}}},{"Enable":false,"NodeName":"SNAPSHOT","node_config":{"DenyPolicy":{}}},{"Enable":false,"NodeName":"TRIGGER_SNAPSHOT","node_config":{"DenyPolicy":{}}}],"Routers":[{"From":{"NodeName":"DOCKER_IMAGE_BUILD"},"To":{"NodeName":"DOCKER_IMAGE_PUSH"}},{"From":{"NodeName":"DOCKER_IMAGE_PUSH"},"To":{"NodeName":"VULNERABILITY_SCANNING"}},{"From":{"NodeName":"VULNERABILITY_SCANNING"},"To":{"NodeName":"ACTIVATE_REPLICATION"}},{"From":{"NodeName":"ACTIVATE_REPLICATION"},"To":{"NodeName":"TRIGGER"}},{"From":{"NodeName":"VULNERABILITY_SCANNING"},"To":{"NodeName":"SNAPSHOT"}},{"From":{"NodeName":"SNAPSHOT"},"To":{"NodeName":"TRIGGER_SNAPSHOT"}}]}'
       --scope-exclude {{.resource_prefix}}-rule-tgt
     at: $.rule
     expect:
@@ -937,13 +941,19 @@ steps:
     assert:
       - 'len($.rules[?(@.id == "{{.lifecycle_id}}")]) == 1'
 
-  # UpdateArtifactLifecycleRule requires an explicit EnableDeleteTag (omitting
-  # it returns InvalidEnable), so the retention change passes it explicitly.
+  # UpdateArtifactLifecycleRule live contract (2026-12-15): the service requires
+  # explicit Scope, Auto and EnableDeleteTag (omissions return InvalidScope /
+  # InvalidAuto / InvalidEnable), and REPO scope also needs namespace/repo, so
+  # the retention change resends the full scope and mode fields.
   - name: lifecycle update
     depends_on: [lifecycle get]
     run: >
       ecctl acr rule update {{.lifecycle_id}}
       --instance {{.source_instance_id}} --rule-type lifecycle
+      --scope REPO
+      --namespace {{.resource_prefix}}-ns
+      --repo {{.resource_prefix}}-rule-src
+      --auto=false
       --enable-delete-tag=true
       --retention-tag-count 5
     at: $.rule
