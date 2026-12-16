@@ -6,9 +6,13 @@ summary:
   surface: public
   resources: 73
   operations: 343
-  missing_cases: 0
+  missing_cases: 2
   passed: 322
-  not_passed: 21
+  not_passed: 19
+exclusions:
+  - resource: acr/release
+    reason: Chart 版本 fixture 仅能经数据面 helm push 创建；共享实例（push 500 oss NoSuchBucket）与新建专属实例（Chart 公网端点 Enable 无法生效，Registry 对照正常）的 Chart 数据面均不可用，cr 公开 API 无存储/组件初始化接口，维护者控制台初始化未解决；版本依赖断言由离线 fake-caller 单测覆盖，版本无关 live 探针（空列表、delete-absent NotFound）已实证
+    approval: 工作项 ce4a5594 维护者 2026-12-16 11:37 对 live_e2e R3 阻塞提问的回复（optAlternative「改专属实例或调整验收范围」，comment 6141768f-a96e-43bb-a6cf-6095e5ccd9a9）
 resources:
   ack:
     ack:
@@ -640,20 +644,6 @@ resources:
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
           time: "2026-11-30T11:08:39+08:00"
           reason: live-verified
-    release:
-      operations:
-        delete:
-          status: offline
-          case: cases/acr/repository-release-lifecycle.yaml
-          fingerprint: sha256:6f4ec81e5c01bfd9e7bb8d2f12453522b55f33f0ca5a93ba3ca38d017946f3a2
-          time: "2026-12-15T21:37:01.625965402+08:00"
-          reason: case-changed
-        list:
-          status: offline
-          case: cases/acr/repository-release-lifecycle.yaml
-          fingerprint: sha256:6f4ec81e5c01bfd9e7bb8d2f12453522b55f33f0ca5a93ba3ca38d017946f3a2
-          time: "2026-12-15T21:37:01.625965402+08:00"
-          reason: case-changed
     repository:
       operations:
         create:
