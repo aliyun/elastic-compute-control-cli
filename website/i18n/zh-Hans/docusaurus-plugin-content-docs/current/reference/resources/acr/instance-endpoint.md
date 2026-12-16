@@ -40,7 +40,7 @@ ecctl acr instance endpoint update <endpoint-type> [flags]
 | `--instance` | string | ✓ | ACR 企业版实例 ID（InstanceId） |
 | `--region` | string | ✓ | Alibaba Cloud region |
 | `--acl-entry` | string |  | 公网白名单变更，+ 前缀添加或 - 前缀删除 CIDR；带说明用内联对象 +entry=&lt;cidr>,comment=&lt;text> |
-| `--create-dns-record` | boolean |  | 关联 VPC 时自动创建 PrivateZone 解析记录；默认 false，仅对 vpc 添加关联生效 |
+| `--create-dns-record` | boolean |  | 仅在添加 VPC 关联时生效。默认值 false 表示不自动创建 PrivateZone 服务关联角色。若角色已存在，仍会自动创建 DNS 解析记录。设为 true 时，ACR 会按需创建该角色，并自动创建解析记录。 |
 | `--linked-vpc` | string |  | 关联 VPC 变更，+ 前缀关联或 - 前缀解除关联，格式 +vpc=&lt;vpc-id>,vswitch=&lt;vsw-id> |
 | `--module` | string |  | 入口所属的访问模块（默认：`Registry`） |
 
