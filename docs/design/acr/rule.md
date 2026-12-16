@@ -71,7 +71,7 @@ ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
 
 ### 实测契约（与官方元数据/文档口径不一致处以此为准）
 
-来源：#243 live_e2e R1（trigger，证据 ecctl-243-live-r1）与 #244 live_e2e R1（实例五类，证据 ecctl-244-live-r1），cr/2018-12-01 实测，RequestId 见各证据目录。
+来源：#243 live_e2e R1（trigger，证据 ecctl-243-live-r1）、#244 live_e2e R1（实例五类，证据 ecctl-244-live-r1）与 #243 build 验收 run1/diag2（证据 ecctl-243-live-r9/build-acceptance），cr/2018-12-01 实测，RequestId 见各证据目录。
 
 - trigger update：服务端要求 `TriggerName` 与 `TriggerUrl` **同传**（仅 name→`InvalidTriggerURL`，仅 url→`InvalidTriggerName`；元数据「二选一/至少其一」口径不成立）。缺省 `TriggerType`/`TriggerTag` 会被重置为 `TAG_REG_EXP`/`".*"`，要保持原类型须显式同传 type+tag。
 - trigger create：`TriggerName` 拒绝短划线（`InvalidTriggerName`），下划线/字母数字可用；`TriggerType=ALL` 回读 `TriggerTag=""`（规则视图省略），TAG_LIST 回读数组。
@@ -81,6 +81,9 @@ ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
 - scan update：测试身份已加白（实测成功 exit 0）；正向验收须在获准环境成功更新并回读，白名单拒绝 exit 2 透传仅用于错误透传验证，不以拒绝替代正向成功。
 - 实例规格：`Enterprise_Basic` 不支持 chain 与 sync（`ListChain`/`CreateRepoSyncRule`/`ListRepoSyncRule`→`INSATNCE_UNSUPPORT_CAPABILITY`，服务端码拼写如此）。chain 需高级版；sync 源实例需标准版/高级版（目标可为经济版/基础版/标准版/高级版）。
 - build 源码绑定硬前置：账号未绑定源码平台时 `CreateRepoSourceCodeRepo` GITHUB/GITLAB/CODE/CODEUP→`SOURCE_ACCOUNT_NOT_AVAILABLE`，GITEE→`InternalError`（服务端错误，不推断账号状态）；`GetRepoSourceCodeRepo` 未绑定→`SOURCE_REPO_NOT_EXIST`；对未绑定仓库调用 build create/update/delete→`InvalidRepoId`。绑定需控制台 OAuth，API 不可自建。
+- build update：服务端要求显式 `PushType`（省略→`InvalidPushType`，官方文档/元数据「可选」口径不成立）；显式传原值后其余字段可部分更新（与 lifecycle update 服务端必填同型）。
+- build list/get：`ListRepoBuildRule` 服务端忽略 `PageNo`/`PageSize`（2/10 条规则下任意页码/页大小均单页全量返回）；get 派生读恒为一次全量 List 内精确匹配，CLI 分页遍历 hook 行为正确、无需改动。
+- build 限额：每仓库 build 规则限额 10 条（创建第 11 条→`BUILD_RULE_LIMIT_EXCEED`），「创建足量规则使目标落在非首页」的跨页验收路径不可达。
 
 ## `ecctl acr rule create`
 
@@ -121,7 +124,7 @@ ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
 按 `--rule-type` 派生。共用必填 `--instance`、`--rule-type`；build/trigger 另必填 `--repository`；定位键为位置参数 `<rule-id>`。
 
 - scan → [GetScanRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getscanrule)（InstanceId+ScanRuleId）；chain → [GetChain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getchain)（InstanceId+ChainId）；subscription → [GetArtifactSubscriptionRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getartifactsubscriptionrule)（InstanceId+RuleId）；lifecycle → [GetArtifactLifecycleRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getartifactlifecyclerule)（InstanceId+RuleId）。云侧返回不存在业务码时归一 NotFound（exit 4）。
-- build → [ListRepoBuildRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepobuildrule)，在同一 InstanceId+RepoId 的 BuildRules 中**跨页精确匹配** BuildRuleId。
+- build → [ListRepoBuildRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepobuildrule)，在同一 InstanceId+RepoId 的 BuildRules 中**精确匹配** BuildRuleId（遍历逻辑按页推进，但服务端忽略 PageNo/PageSize、实际单次全量返回，见实测契约；逻辑不变）。
 - trigger → [ListRepoTrigger](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepotrigger)，在同一 InstanceId+RepoId 的无分页 Triggers 中**精确匹配** TriggerId。
 - sync → [ListRepoSyncRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listreposyncrule)，在源实例的分页结果内按 SyncRuleId **跨页精确匹配**（公开 API 无 GetRepoSyncRule）。
 
@@ -135,7 +138,7 @@ ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
 
 分页方式（跟随底层 API）：
 
-- build/scan/chain/subscription/lifecycle/sync：仅页码分页（PageNo/PageSize/TotalCount），锁内元数据均无 token 分页。暴露 `--limit`（映射 PageSize，默认 100 或 API 最大值）与 `--page`（映射 PageNo，默认 1），不暴露 `--next-token`。build 响应 TotalCount 为字符串，输出顶层 total 时转整数；各 API PageSize 实际上限留 live 核验。
+- build/scan/chain/subscription/lifecycle/sync：仅页码分页（PageNo/PageSize/TotalCount），锁内元数据均无 token 分页。暴露 `--limit`（映射 PageSize，默认 100 或 API 最大值）与 `--page`（映射 PageNo，默认 1），不暴露 `--next-token`。build 响应 TotalCount 为字符串，输出顶层 total 时转整数；各 API PageSize 实际上限留 live 核验。build 实测服务端忽略 PageNo/PageSize（见实测契约），CLI 仍按原样暴露并转发，不做客户端模拟分页。
 - trigger：无分页，一次返回全部 Triggers（先例 `ack.version` list 全量返回）。不暴露 `--page`/`--limit`/`--next-token`，输出省略顶层 total/pagination，不用当前数量冒充 total。
 
 筛选（所有筛选走 `--filter key=value`，不设独立筛选 flag；不适用于选中类型的 filter 由 hook exit 1 拒绝）：
@@ -173,7 +176,7 @@ RAM 权限（逐 API 对照官方帮助文档「授权信息」表核实；**Ope
 
 E2E 身份已实证持有 AdministratorAccess，覆盖上述权限。
 
-计费：七类规则本身免费；付费前置是 run-scoped 新建企业版实例（维护者 2026-12-15 指示：E2E 的 ACR 实例也须新建、不复用已有资源）。经既有 `ecctl acr instance create`（BSS CreateInstance，Subscription 预付费、自动支付）新建两个本轮专用实例：源实例 `--spec advanced`（Enterprise_Advanced，同时满足 chain 高级版与 sync 源标准版/高级版要求）、sync 目标实例 `--spec basic`（目标可为基础版），周期均 1 个月；测完经 `ecctl acr instance delete`（BSS RefundInstance，ImmediatelyRelease=1）退订释放并回读。预算上限=2 个实例×1 个月订阅费用（实际金额以 BSS 订单为准）；退订仅退还实付金额、已用代金券不退、退订不可恢复。RefundInstance 仅支持直销客户且产品支持不保证：若返回产品支持限制，须维护者提交工单开通，期间按 RequestId 人工 Gate，不静默跳过。测试账号的下单/自动支付能力与退订可用性为 live 预检项，不可用时按 RequestId 交维护者。scan update 需白名单（提交工单开通，测试身份已加白）。subscription 的 Accelerate 为公测能力，CLI 默认不启用；订阅可能从公共源拉取镜像产生少量存储，E2E 限定 TagCount=1 或单标签并清理目标仓库。本资源只管理规则、不触发构建/回调/同步/订阅执行；build 绑定置 AutoBuild=false 避免自动触发构建。
+计费：七类规则本身免费；付费前置是 run-scoped 新建企业版实例（维护者 2026-12-15 指示：E2E 的 ACR 实例也须新建、不复用已有资源）。build 验收补跑为唯一例外：按维护者 2026-12-16 指示复用已绑定源码平台的受保护实例（mode=lookup，零变更），无付费创建。经既有 `ecctl acr instance create`（BSS CreateInstance，Subscription 预付费、自动支付）新建两个本轮专用实例：源实例 `--spec advanced`（Enterprise_Advanced，同时满足 chain 高级版与 sync 源标准版/高级版要求）、sync 目标实例 `--spec basic`（目标可为基础版），周期均 1 个月；测完经 `ecctl acr instance delete`（BSS RefundInstance，ImmediatelyRelease=1）退订释放并回读。预算上限=2 个实例×1 个月订阅费用（实际金额以 BSS 订单为准）；退订仅退还实付金额、已用代金券不退、退订不可恢复。RefundInstance 仅支持直销客户且产品支持不保证：若返回产品支持限制，须维护者提交工单开通，期间按 RequestId 人工 Gate，不静默跳过。测试账号的下单/自动支付能力与退订可用性为 live 预检项，不可用时按 RequestId 交维护者。scan update 需白名单（提交工单开通，测试身份已加白）。subscription 的 Accelerate 为公测能力，CLI 默认不启用；订阅可能从公共源拉取镜像产生少量存储，E2E 限定 TagCount=1 或单标签并清理目标仓库。本资源只管理规则、不触发构建/回调/同步/订阅执行；build 绑定置 AutoBuild=false 避免自动触发构建。
 
 ## 兼容性
 
@@ -192,8 +195,8 @@ canonical 用例 `e2e/cases/acr/rule-lifecycle.yaml`（一个资源一个 canoni
 
 前置（环境标识用占位符，live 预检核实；实例为 run-scoped 新建，其余自建或按阻塞交维护者）：
 
-- `acr.instance`（run-scoped 新建，付费）：源实例 `<cri-source-id>`（cn-beijing region profile，`ecctl acr instance create --spec advanced`，Enterprise_Advanced）承载全部七类（含 chain 高级版与 sync 源要求）；sync 目标实例 `<cri-target-id>`（`<target-region>`，`--spec basic`）。均等待 RUNNING 后使用，测完退订释放并回读。预检：测试账号下单/自动支付能力、RefundInstance 可用性（直销/产品支持）；创建或退订失败按 RequestId 人工 Gate 交维护者，不盲目重试。不复用任何既有实例（含原共享 Basic 实例）。
-- build 源码绑定（真实前置阻塞，已查证）：授权环境无法将含最小 Dockerfile 的临时源码仓库绑定至临时 ACR 仓库——测试账号未绑定任何源码平台账号（probe5 逐类型实测 CreateRepoSourceCodeRepo GITHUB/GITLAB/CODE/CODEUP→SOURCE_ACCOUNT_NOT_AVAILABLE、GITEE→InternalError，GetRepoSourceCodeRepo→SOURCE_REPO_NOT_EXIST；绑定需控制台 OAuth，API 不可自建）。须维护者提供源码平台绑定与含 Dockerfile 的测试仓库，或已绑定 fixture（mode=lookup，明确 ownership/清理边界）。前置就绪后套件自建 run-scoped 命名空间+仓库+绑定（AutoBuild=false）；仍未满足时按 RequestId 人工 Gate 交维护者，不盲目重试。build 全生命周期与后续页命中验收保留。
+- `acr.instance`（run-scoped 新建，付费）：源实例 `<cri-source-id>`（cn-beijing region profile，`ecctl acr instance create --spec advanced`，Enterprise_Advanced）承载全部七类（含 chain 高级版与 sync 源要求）；sync 目标实例 `<cri-target-id>`（`<target-region>`，`--spec basic`）。均等待 RUNNING 后使用，测完退订释放并回读。预检：测试账号下单/自动支付能力、RefundInstance 可用性（直销/产品支持）；创建或退订失败按 RequestId 人工 Gate 交维护者，不盲目重试。不复用任何既有实例（含原共享 Basic 实例）；唯一例外为 build 验收，按维护者 2026-12-16 指示复用已绑定受保护实例（mode=lookup，零变更，见下条 build 前置），其余六类不适用该例外。
+- build 源码绑定（前置已按维护者 2026-12-16 指示解决）：测试账号自身未绑定源码平台账号（probe5 逐类型实测 CreateRepoSourceCodeRepo GITHUB/GITLAB/CODE/CODEUP→SOURCE_ACCOUNT_NOT_AVAILABLE、GITEE→InternalError；绑定需控制台 OAuth，API 不可自建），且维护者实测新建实例不继承既有绑定。维护者已指定一台已绑定源码平台的企业版实例 `<cri-bound-id>`（cn-beijing）作为受保护 lookup 前置：禁止退订、删除、改配置或变更既有绑定；并授权在其绑定源码组织内新建含最小 Dockerfile 的临时源码库（原交接库已实测删除，不再使用；该实例上账号级绑定已实证有效，探测越过绑定检查停在源码库存在性检查）。build 验收用本地变体用例执行：受保护实例 lookup + 本轮新建隔离命名空间/私有镜像仓库 + 绑定（AutoBuild=false，不触发实际构建）；环境标识（实例/账号/仓库路径/凭证）仅经执行端本地私有配置注入，不进入仓库与任何公开材料，原始证据仅留本地。临时源码库保留至最终公开验证轮结束后删除并回读；缺少可用源码库或权限时在 Harness 反馈维护者。build 全生命周期与全量列表精确匹配验收保留（跨页命中已实测服务端不可达，见实测契约）。
 - chain 高级版：由 run 自建 advanced 源实例覆盖，无需独立 lookup 前置；预检 GetInstance 回读 `InstanceSpecification=Enterprise_Advanced`。不符则按 RequestId 交维护者，不静默跳过。
 - sync 源/目标：源=run 自建 advanced 源实例（Basic 不支持，实测 INSATNCE_UNSUPPORT_CAPABILITY），目标=run 自建 basic 目标实例（`<target-region>`）；无需 lookup 前置。创建失败按 RequestId 交维护者。
 
@@ -202,7 +205,7 @@ canonical 用例 `e2e/cases/acr/rule-lifecycle.yaml`（一个资源一个 canoni
 步骤与断言（每操作遵守三轮上限：复现、一次诊断重跑、最终公开验证）：
 
 1. trigger：create ALL/隔离 Webhook（ALL 空 Tag）→ id 前缀 `crw-`、回读字段一致（ALL tag 为空）；get（列表精确匹配）；list 全量含该规则、无 pagination；update 显式完整更新同传 name+url+trigger-type（验证缺 name/url/type 任一→exit 1 无云调用；TAG_LIST/TAG_REG_EXP 各自校验 Tag 条件、ALL 空 Tag）→ 回读触发类型与条件一致；delete → get exit 4。负例：错误 rule-type/错误 ID 前缀/跨类型字段→exit 1；跨仓库 get→exit 4。云端省略 type/tag 重置为 TAG_REG_EXP/".*" 的实测事实保留（见实测契约）。
-2. build（前置就绪后）：create GIT_BRANCH/master/v1 → id 前缀 `crbr-`、回读一致；get 跨页精确匹配（创建足量规则或调小 PageSize 使目标落在非首页，断言后续页命中）；list 断言成员唯一且 total 为整数；update 改 image-tag/push-name → 回读一致；delete → get exit 4。
+2. build（前置就绪后，仍 13 步）：create GIT_BRANCH/master/v1 → id 前缀 `crbr-`、回读一致；create 第二条规则（image-tag v2）；get 全量列表内精确匹配（断言 >=1 次 ListRepoBuildRule 调用且 id 命中；服务端忽略分页参数、单次全量返回，见实测契约）；list 断言成员唯一且 total 为整数；update 显式携带 `--push-type GIT_BRANCH` 改 image-tag/push-name（PushType 服务端必填，见实测契约）→ 回读一致；delete → get exit 4。原跨页两步（second page list + across pages get）1:1 替换为 list 全量断言（两条规则各唯一命中）+ 第二规则精确匹配 get（id 命中、>=1 次 List 调用）。
 3. scan：create INSTANCE+MANUAL（pattern `^<prefix>-.*`）→ id 前缀 `crscnr-`、回读一致；get；list `--limit 1` 分页 + 默认成员断言；update 改名与 pattern（其余必填原值重发）→ 获准环境成功更新并回读新值（正向验收必须成功）；白名单拒绝 exit 2 透传仅作错误透传验证（独立负例/观察，不替代正向验收）；create NAMESPACE+AUTO+SBOM 验证条件参数（不支持 SBOM 时记录云错误后改 VUL 诊断重跑）；负例 NAMESPACE 缺 namespaces→exit 1 无云调用；delete → get exit 4。
 4. chain（高级版前置就绪后）：run 自建 ns+repo 上 create 最小扫描节点配置 → id 前缀 `chi-`、回读 ScopeType/ScopeId；get/list（namespace/repo filter）；update 仅改 rule-name → 回读确认 ChainConfig/ScopeExclude 保留；delete → get exit 4。
 5. subscription：create DOCKER_HUB library/nginx → 隔离目标 ns+repo，TagList=[latest]、Platform=[linux/amd64]、Accelerate=false、Override=false → id 前缀 `crasr-`、回读来源/目标/平台；get/list；update 改 tag-list（同匹配方式）→ 回读新标签；负例 tag-list 与 tag-regexp 同传→exit 1 无云调用；delete → get exit 4；清理目标仓库内已订阅镜像（随仓库删除）。
@@ -210,7 +213,7 @@ canonical 用例 `e2e/cases/acr/rule-lifecycle.yaml`（一个资源一个 canoni
 7. sync（run 自建 advanced 源 + basic 目标实例就绪后）：create REPO 级（源=run 自建 ns+repo，目标=run 自建目标实例 `<cri-target-id>`/`<target-region>` 的独立 ns，显式 SyncTrigger=INITIATIVE、TagFilter `^<prefix>-.*`）→ id 前缀 `crsr-`、列表匹配回读源/目标/范围；get（分页精确匹配）；list（target-instance filter）；update → exit 1 明确不支持且无云调用；delete → get exit 4。另在隔离 ns+repo 上省略 `--sync-trigger` 再 create 一条 REPO 级（CLI 不发送该参数），列表匹配回读并记录服务端实际 SyncTrigger 值（PASSIVE 仅文档示例值），随后 delete。全程不推镜像，即使服务端语义为 PASSIVE 也不产生同步流量。
 8. 跨类型负例：`--rule-type scan` 携带 `--sync-scope`→exit 1 无云调用；get 不带 `--rule-type`→exit 1。
 
-清理顺序：七类规则（trigger→build→scan→chain→subscription→lifecycle→sync，teardown 兜底）→ run 自建仓库（含订阅目标仓库与 sync 目标仓库，`--force`）→ run 自建命名空间（含目标实例上的 sync 目标 ns）→ run 自建实例（先目标后源，`ecctl acr instance delete` 退订释放，等待列表消失并 GetInstance 回读不存在）；cleanup journal 确认全部清理并回读（规则 get exit 4、仓库/命名空间删除后回读不存在、实例退订后回读不存在）。本轮不复用既有实例，无共享/lookup 实例清理边界；本轮创建的实例必须全部退订释放。退订失败（产品支持限制等）保留 RequestId 人工 Gate 交维护者，journal 记录未退订状态，不静默跳过。build 绑定随仓库删除移除。
+清理顺序：七类规则（trigger→build→scan→chain→subscription→lifecycle→sync，teardown 兜底）→ run 自建仓库（含订阅目标仓库与 sync 目标仓库，`--force`）→ run 自建命名空间（含目标实例上的 sync 目标 ns）→ run 自建实例（先目标后源，`ecctl acr instance delete` 退订释放，等待列表消失并 GetInstance 回读不存在）；cleanup journal 确认全部清理并回读（规则 get exit 4、仓库/命名空间删除后回读不存在、实例退订后回读不存在）。主用例不复用既有实例；本轮创建的实例必须全部退订释放。退订失败（产品支持限制等）保留 RequestId 人工 Gate 交维护者，journal 记录未退订状态，不静默跳过。build 绑定随仓库删除移除。build 验收补跑仅清理本轮新建的规则、镜像仓库与命名空间并回读确认；受保护 lookup 实例及其既有绑定/仓库零变更、不退订；临时源码库在最终公开验证轮结束后删除并回读。
 
 门禁：离线检查整个匹配能力面，拒绝无效条目；live 仅跑变更操作（七类型各 create/get/list/update/delete，sync update 为不支持负例）及必要依赖（instance create/delete（付费前置）、namespace create/delete、repository create/delete、build 源码绑定 create/get），逐项 `live-pass`、无新增 `offline`/invalid（经批准的例外除外）、清理已确认。
 
