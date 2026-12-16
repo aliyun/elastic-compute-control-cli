@@ -47,10 +47,14 @@ excluded resource. Re-introducing an excluded resource's case or registry entry
 fails lint/check. Restoring automated E2E requires a new design approval that
 explicitly removes the exclusion.
 
-No resource is currently excluded. The former `acr/instance` exclusion
-(maintainer 2026-11-30) was revoked by the maintainer on 2026-12-14 with the
-approval of acr.instance design v7; the resource is covered by the run-scoped
-paid lifecycle case `cases/acr/instance-lifecycle.yaml`.
+The former `acr/instance` exclusion (maintainer 2026-11-30) was revoked by the
+maintainer on 2026-12-14 with the approval of acr.instance design v7; the
+resource is covered by the run-scoped paid lifecycle case
+`cases/acr/instance-lifecycle.yaml`.
+
+| Resource | Reason | Approval |
+|---|---|---|
+| `acr/release` | Chart version fixtures can only be created through the data plane (helm push). The Chart data plane is unavailable on both the shared lookup instance (push returns 500 oss NoSuchBucket) and a freshly created run-scoped instance (the Chart internet endpoint never flips Enable=true while the Registry control endpoint enables normally); the cr public API has no storage/component initialization operation and the maintainer's console initialization did not resolve it. Version-dependent assertions are covered by offline fake-caller unit tests, and the version-independent live probes (empty list, delete-absent NotFound) were verified live. The maintainer authorized adjusting the acceptance scope on 2026-12-16. | Work item ce4a5594 maintainer 2026-12-16 11:37 reply to the live_e2e R3 blocker question (optAlternative "switch to a dedicated instance or adjust the acceptance scope", comment 6141768f-a96e-43bb-a6cf-6095e5ccd9a9). |
 
 ## Gap closure and prerequisite model
 

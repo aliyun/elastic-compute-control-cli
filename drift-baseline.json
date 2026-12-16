@@ -2472,6 +2472,26 @@
     },
     {
       "product": "acr",
+      "resource": "release",
+      "binding": "delete_chart_release",
+      "api": "DeleteChartRelease",
+      "parameters": [
+        "Chart",
+        "InstanceId",
+        "Release",
+        "RepoName",
+        "RepoNamespaceName"
+      ],
+      "covered": [
+        "Chart",
+        "InstanceId",
+        "Release",
+        "RepoName",
+        "RepoNamespaceName"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "repository",
       "binding": "create_repository",
       "api": "CreateRepository",
