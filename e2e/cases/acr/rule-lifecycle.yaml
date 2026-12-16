@@ -409,8 +409,9 @@ steps:
       --instance {{.source_instance_id}}
       --repository {{.rule_repo_id}}
 
-  # A second build rule so a small PageSize places one rule on a non-first page,
-  # proving the cross-page exact-match get without a dedicated pagination fixture.
+  # A second build rule so the full-list assertion proves unique membership of
+  # both rules and the exact-match get resolves a non-first member server-side
+  # (ListRepoBuildRule ignores PageNo/PageSize and returns everything at once).
   - name: create second build rule
     depends_on: [source binding readback]
     requires_prerequisites: [acr.source_code_repo]
@@ -449,6 +450,8 @@ steps:
       push_type: { eq: GIT_BRANCH }
       image_tag: { eq: v1 }
       $.rule_type: { eq: build }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListRepoBuildRule")]) >= 1'
 
   - name: list build rules
     depends_on: [create build rule]
@@ -471,17 +474,19 @@ steps:
       --rule-type build
       --instance {{.source_instance_id}}
       --repository {{.rule_repo_id}}
+      --push-type GIT_BRANCH
       --image-tag v3
       --push-name release
     at: $.rule
     expect:
       id: { eq: "{{.build_id}}" }
+      push_type: { eq: GIT_BRANCH }
       image_tag: { eq: v3 }
       push_name: { eq: release }
       $.rule_type: { eq: build }
 
   - name: delete build rule
-    depends_on: [get build rule by id, list build rules, update build rule]
+    depends_on: [get build rule by id, list build rules, update build rule, list build rules full]
     requires_prerequisites: [acr.source_code_repo]
     run: >
       ecctl acr rule delete {{.build_id}}
@@ -506,7 +511,7 @@ steps:
     expect:
       $.error.kind: { eq: not_found }
 
-  - name: list build rules second page
+  - name: list build rules full
     depends_on: [create build rule, create second build rule]
     requires_prerequisites: [acr.source_code_repo]
     run: >
@@ -514,29 +519,30 @@ steps:
       --rule-type build
       --instance {{.source_instance_id}}
       --repository {{.rule_repo_id}}
-      --limit 1 --page 2
+      --limit 100 --page 1
     assert:
-      - len($.rules) >= 1
-    capture:
-      page2_build_id: $.rules[0].id
+      - 'len($.rules[?(@.id == "{{.build_id}}")]) == 1'
+      - 'len($.rules[?(@.id == "{{.build_page2_id}}")]) == 1'
+      - $.total == 2
 
-  - name: get build rule across pages
-    depends_on: [list build rules second page]
+  - name: get second build rule by id
+    depends_on: [list build rules full]
     requires_prerequisites: [acr.source_code_repo]
     run: >
-      ecctl acr rule get {{.page2_build_id}}
+      ecctl acr rule get {{.build_page2_id}}
       --rule-type build
       --instance {{.source_instance_id}}
       --repository {{.rule_repo_id}}
     at: $.rule
     expect:
-      id: { eq: "{{.page2_build_id}}" }
+      id: { eq: "{{.build_page2_id}}" }
+      image_tag: { eq: v2 }
       $.rule_type: { eq: build }
     assert:
-      - 'len($.actions[?(@.action_name == "ListRepoBuildRule")]) >= 2'
+      - 'len($.actions[?(@.action_name == "ListRepoBuildRule")]) >= 1'
 
   - name: delete second build rule
-    depends_on: [get build rule across pages]
+    depends_on: [get second build rule by id]
     requires_prerequisites: [acr.source_code_repo]
     run: >
       ecctl acr rule delete {{.build_page2_id}}
