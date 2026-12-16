@@ -44,6 +44,17 @@ ecctl acr instance custom-domain update <domain> --instance <cri-id> --module Re
 ecctl acr instance custom-domain delete <domain> --instance <cri-id> --module Registry
 ```
 
+## acr instance endpoint
+
+Manage network access endpoints (internet / VPC) of an ACR Enterprise Edition instance
+
+```bash
+ecctl acr instance endpoint list --instance <cri-id>
+ecctl acr instance endpoint get internet --instance <cri-id>
+ecctl acr instance endpoint update internet --instance <cri-id> --acl-entry +192.0.2.0/24
+ecctl acr instance endpoint enable --instance <cri-id> --module Chart
+```
+
 ## acr instance
 
 Query Container Registry enterprise edition instances

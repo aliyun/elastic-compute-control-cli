@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 71
-  operations: 336
+  resources: 72
+  operations: 341
   missing_cases: 0
-  passed: 317
+  passed: 322
   not_passed: 19
 resources:
   ack:
@@ -549,6 +549,38 @@ resources:
           case: cases/acr/custom-domain-lifecycle.yaml
           fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
           time: "2026-12-15T21:15:46+08:00"
+          reason: live-verified
+    endpoint:
+      operations:
+        disable:
+          status: live-pass
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:3fa35a363bb2df8b1ec4d7a93d18ba431c160d8a0335dff6933643fbeca33db5
+          time: "2026-12-15T22:40:39+08:00"
+          reason: live-verified
+        enable:
+          status: live-pass
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:3fa35a363bb2df8b1ec4d7a93d18ba431c160d8a0335dff6933643fbeca33db5
+          time: "2026-12-15T22:40:39+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:3fa35a363bb2df8b1ec4d7a93d18ba431c160d8a0335dff6933643fbeca33db5
+          time: "2026-12-15T22:40:39+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:3fa35a363bb2df8b1ec4d7a93d18ba431c160d8a0335dff6933643fbeca33db5
+          time: "2026-12-15T22:40:39+08:00"
+          reason: live-verified
+        update:
+          status: live-pass
+          case: cases/acr/endpoint-lifecycle.yaml
+          fingerprint: sha256:3fa35a363bb2df8b1ec4d7a93d18ba431c160d8a0335dff6933643fbeca33db5
+          time: "2026-12-15T22:40:39+08:00"
           reason: live-verified
     instance:
       operations:

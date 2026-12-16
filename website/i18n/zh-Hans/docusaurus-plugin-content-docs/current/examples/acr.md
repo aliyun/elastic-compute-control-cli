@@ -44,6 +44,17 @@ ecctl acr instance custom-domain update <domain> --instance <cri-id> --module Re
 ecctl acr instance custom-domain delete <domain> --instance <cri-id> --module Registry
 ```
 
+## acr instance endpoint
+
+管理 ACR 企业版实例的网络访问入口（公网 / VPC）
+
+```bash
+ecctl acr instance endpoint list --instance <cri-id>
+ecctl acr instance endpoint get internet --instance <cri-id>
+ecctl acr instance endpoint update internet --instance <cri-id> --acl-entry +192.0.2.0/24
+ecctl acr instance endpoint enable --instance <cri-id> --module Chart
+```
+
 ## acr instance
 
 查询容器镜像服务企业版实例

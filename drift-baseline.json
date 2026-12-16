@@ -2237,6 +2237,123 @@
     },
     {
       "product": "acr",
+      "resource": "endpoint",
+      "binding": "add_acl_entries",
+      "api": "CreateInstanceEndpointAclPolicy",
+      "parameters": [
+        "Comment",
+        "EndpointType",
+        "Entries.Comment",
+        "Entries.Entry",
+        "Entry",
+        "InstanceId",
+        "ModuleName"
+      ],
+      "covered": [
+        "EndpointType",
+        "Entries.Comment",
+        "Entries.Entry",
+        "InstanceId",
+        "ModuleName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "endpoint",
+      "binding": "disable_internet",
+      "api": "UpdateInstanceEndpointStatus",
+      "parameters": [
+        "Enable",
+        "EndpointType",
+        "InstanceId",
+        "ModuleName"
+      ],
+      "covered": [
+        "Enable",
+        "EndpointType",
+        "InstanceId",
+        "ModuleName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "endpoint",
+      "binding": "enable_internet",
+      "api": "UpdateInstanceEndpointStatus",
+      "parameters": [
+        "Enable",
+        "EndpointType",
+        "InstanceId",
+        "ModuleName"
+      ],
+      "covered": [
+        "Enable",
+        "EndpointType",
+        "InstanceId",
+        "ModuleName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "endpoint",
+      "binding": "link_vpc",
+      "api": "CreateInstanceVpcEndpointLinkedVpc",
+      "parameters": [
+        "EnableCreateDNSRecordInPvzt",
+        "InstanceId",
+        "ModuleName",
+        "VpcId",
+        "VswitchId"
+      ],
+      "covered": [
+        "EnableCreateDNSRecordInPvzt",
+        "InstanceId",
+        "ModuleName",
+        "VpcId",
+        "VswitchId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "endpoint",
+      "binding": "remove_acl_entries",
+      "api": "DeleteInstanceEndpointAclPolicy",
+      "parameters": [
+        "EndpointType",
+        "Entries.Comment",
+        "Entries.Entry",
+        "Entry",
+        "InstanceId",
+        "ModuleName"
+      ],
+      "covered": [
+        "EndpointType",
+        "Entries.Comment",
+        "Entries.Entry",
+        "InstanceId",
+        "ModuleName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "endpoint",
+      "binding": "unlink_vpc",
+      "api": "DeleteInstanceVpcEndpointLinkedVpc",
+      "parameters": [
+        "InstanceId",
+        "ModuleName",
+        "VpcId",
+        "VswitchId"
+      ],
+      "covered": [
+        "InstanceId",
+        "ModuleName",
+        "VpcId",
+        "VswitchId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "instance",
       "binding": "create_to_running",
       "api": "CreateInstance",
