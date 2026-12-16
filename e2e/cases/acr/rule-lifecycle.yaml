@@ -523,7 +523,7 @@ steps:
     assert:
       - 'len($.rules[?(@.id == "{{.build_id}}")]) == 1'
       - 'len($.rules[?(@.id == "{{.build_page2_id}}")]) == 1'
-      - $.total == 2
+      - '$.total =~ "^2$"'
 
   - name: get second build rule by id
     depends_on: [list build rules full]

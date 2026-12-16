@@ -681,32 +681,32 @@ resources:
         create:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:30d41c07392e4ee10ed0547ad4d3f133531cf1c1604aa7be9bcdd0465e111d97
-          time: "2026-12-16T17:13:02.148924856+08:00"
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T17:43:14.945434103+08:00"
           reason: case-changed
         delete:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:30d41c07392e4ee10ed0547ad4d3f133531cf1c1604aa7be9bcdd0465e111d97
-          time: "2026-12-16T17:13:02.148924856+08:00"
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T17:43:14.945434103+08:00"
           reason: case-changed
         get:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:30d41c07392e4ee10ed0547ad4d3f133531cf1c1604aa7be9bcdd0465e111d97
-          time: "2026-12-16T17:13:02.148924856+08:00"
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T17:43:14.945434103+08:00"
           reason: case-changed
         list:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:30d41c07392e4ee10ed0547ad4d3f133531cf1c1604aa7be9bcdd0465e111d97
-          time: "2026-12-16T17:13:02.148924856+08:00"
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T17:43:14.945434103+08:00"
           reason: case-changed
         update:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:30d41c07392e4ee10ed0547ad4d3f133531cf1c1604aa7be9bcdd0465e111d97
-          time: "2026-12-16T17:13:02.148924856+08:00"
+          fingerprint: sha256:638b21c30557ac5e4a6448b4a32d300f6ec354b4b99913c0ec4b7375cc296a0e
+          time: "2026-12-16T17:43:14.945434103+08:00"
           reason: case-changed
   agentrun:
     sandbox:
