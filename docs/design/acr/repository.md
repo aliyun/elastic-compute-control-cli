@@ -8,7 +8,7 @@
 
 规范资源 ID：`acr.repository`（顶层资源，实例以父引用 flag `--instance` 表达，参考 `ack nodepool --cluster`，不压平为 `acr.instance.repository`）
 
-API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，GET|POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@674230d8a80b7797a10cf5cebce4a5f529796577` 已含 `cr/2018-12-01`，与 OpenAPI Explorer 一致；本轮（2026-12-15）已对该 pin 离线核对 ListRepoTag/ListRepository/GetRepository 契约，并逐页读取官方文档交叉核对（见文末来源）。
+API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，GET|POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@8bf66d26550db93f246074b900baeab4a8fa83de` 已含 `cr/2018-12-01`，与 OpenAPI Explorer 一致；本轮（2026-12-15）已对初始 pin 674230d8a80b 离线核对 ListRepoTag/ListRepository/GetRepository 契约，并逐页读取官方文档交叉核对（见文末来源）；2026-12-17 rebase 后锁前移至 8bf66d26550d，经逐项比对三个 API 的请求必填项、分页与响应结构零变更（仅文档措辞与重要性评分更新）。
 
 kind：`regional`；identity.field：`id`（RepoId，前缀 `crr-`），同时支持 `namespace+name` 自然键；output_root：one=`repository`、many=`repositories`。
 
@@ -115,7 +115,7 @@ ListRepoTag 契约（官方文档与固定元数据逐项核对一致）：请�
 
 触发 flag：`--with-tags`（boolean，默认 false）。get workflow 在 detail probe 之后追加一个 `when: input.with_tags` 的 tags probe（`merge: true`），与 `specs/ecs/instance.yaml` 的 `with_tags` 先例同构。
 
-ListRepoTag 契约（官方文档与固定元数据 674230d8a80b 逐项核对一致）：请求 `InstanceId`（必填）、`RepoId`（必填）、`NextToken`/`MaxResults`（可选，优先级高于已 deprecated 的 `PageNo`/`PageSize`，PageSize ≤ 100）；响应 `Images[]`（Tag/Digest/ImageId/ImageSize/Status/ImageCreate/ImageUpdate）、`NextToken`、`TotalCount`（string）、`Code`、`IsSuccess`、`RequestId`。RAM 授权项 `cr:ListRepositoryTag`（操作名≠授权项）。
+ListRepoTag 契约（官方文档与固定元数据 674230d8a80b 逐项核对一致，8bf66d26550d 复核契约零变更）：请求 `InstanceId`（必填）、`RepoId`（必填）、`NextToken`/`MaxResults`（可选，优先级高于已 deprecated 的 `PageNo`/`PageSize`，PageSize ≤ 100）；响应 `Images[]`（Tag/Digest/ImageId/ImageSize/Status/ImageCreate/ImageUpdate）、`NextToken`、`TotalCount`（string）、`Code`、`IsSuccess`、`RequestId`。RAM 授权项 `cr:ListRepositoryTag`（操作名≠授权项）。
 
 RepoId 解析：tags probe 只接受 RepoId。get 的 detail probe 以 `as: repo` 捕获仓库视图，tags probe 用 `ids: [$context.repo.id]` 取回读到的 RepoId——位置参数与 name 对两条路径统一覆盖，**不新增 GetRepository 调用**（name 对解析已由 detail probe 完成）。
 
@@ -199,7 +199,7 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 
 - 新增 `with_tags` control（仅 get）、`tag` schema 字段与 list filter key、tags probe、get workflow 的 `as: repo` 捕获与条件 tags step、list probe after hook。未传 `--with-tags`/`--filter tag=` 时，get/list 的 API 调用、输出字段、分页与 total 行为逐字节不变；create/update/delete 完全不动，delete 空检查 hook 不改。
 - probe `hooks.after` 引擎扩展向后兼容：未声明 hooks 的 probe 走原路径；loader 对无 hooks 的 spec 校验不变。
-- 共享面：`specs/acr/repository.yaml`、`pkg/spec/catalog_generated.go`（`make generate`）、`pkg/spec/loader.go`+`specs/hooks.go`+`pkg/engine/probe.go`（新增扩展点，additive）、`e2e/coverage.yaml`、`drift-baseline.json` 增量、`docs/design/cli-design-rules.md` §7 登记、website repository en/zh 参考页（gen:reference 再生成）。与兄弟子项 `tag.image-version`（tag 产品，specs/tag/）无强依赖、可并行；共享 catalog/coverage/drift-baseline 以先合入者为基、后者 rebase 追加，仅追加本资源条目，避免重复修改已交付共享文件。本子项从最新 `origin/main`（当前 a1db29f）实施。
+- 共享面：`specs/acr/repository.yaml`、`pkg/spec/catalog_generated.go`（`make generate`）、`pkg/spec/loader.go`+`specs/hooks.go`+`pkg/engine/probe.go`（新增扩展点，additive）、`e2e/coverage.yaml`、`drift-baseline.json` 增量、`docs/design/cli-design-rules.md` §7 登记、website repository en/zh 参考页（gen:reference 再生成）。与兄弟子项 `tag.image-version`（tag 产品，specs/tag/）无强依赖、可并行；共享 catalog/coverage/drift-baseline 以先合入者为基、后者 rebase 追加，仅追加本资源条目，避免重复修改已交付共享文件。本子项从最新 `origin/main`（当前 2ff9036）实施。
 - ListRepoTag 已被 delete binding 的 `api_calls` 声明消费，本轮 probe hook 复用同一 API，drift 覆盖不新增未声明 API；probe `api_calls` 声明为留痕增量。
 
 ## 验证与清理
@@ -295,5 +295,5 @@ UpdateRepository 服务端 InternalError 跨 R1/R2 持续（cn-beijing 企业版
 - [DeleteInstanceEndpointAclPolicy](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteinstanceendpointaclpolicy)
 - [个人版与企业版差异（配额）](https://help.aliyun.com/zh/acr/product-overview/differences-between-personal-edition-instances-and-enterprise-edition-instances)
 - [保持容器镜像版本的不可变（TagImmutability）](https://help.aliyun.com/zh/acr/user-guide/turn-on-immutable-image-version)
-- 固定元数据锁 `aliyun/aliyun-openapi-meta@674230d8a80b7797a10cf5cebce4a5f529796577`（`cr/2018-12-01`；2026-12-15 经 `make metadata-prepare` 离线核对 ListRepoTag/ListRepository/GetRepository 请求必填项、分页优先级与响应字段）
+- 固定元数据锁 `aliyun/aliyun-openapi-meta@8bf66d26550db93f246074b900baeab4a8fa83de`（`cr/2018-12-01`；2026-12-15 经 `make metadata-prepare` 对初始 pin 674230d8a80b7797a10cf5cebce4a5f529796577 离线核对 ListRepoTag/ListRepository/GetRepository 请求必填项、分页优先级与响应字段；2026-12-17 rebase 锁前移，三个 API 契约逐项比对零结构变更）
 - 官方文档页 2026-12-15 经 waza:read 本地抓取逐页核对：ListRepoTag（InstanceId/RepoId 必填、NextToken/MaxResults 优先、RAM `cr:ListRepositoryTag`、Images 字段）、ListRepository（InstanceId 必填、无 tag 参数、RepoStatus 枚举）、GetRepository（RepoId 或 name 对二选一）
