@@ -19,7 +19,7 @@ description: "管理 ACR 企业版实例内 Chart 仓库下的 Helm Chart 版本
 ecctl acr repository release delete <release> [flags]
 ```
 
-删除单个 Chart 版本。未加 --force 时 CLI 逐页查询 ListChartRelease 确认目标 (chart, release) 存在，不存在时返回 NotFound。预检与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅存在才删」操作，检查与删除之间其他客户端重建的版本仍可能被服务端删除。删除前请暂停向该仓库推送的写入者。--force 跳过 CLI 存在性预检，结果由删除 API 决定；不改变精确删除单个版本的语义。
+删除单个 Chart 版本。未加 --force 时 CLI 逐页查询 ListChartRelease 确认目标 (chart, release) 存在：扫描穷尽确认版本不存在时返回 NotFound，页数守卫用尽仍无法确认不存在时返回 IncompletePagination。预检与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅存在才删」操作，检查与删除之间其他客户端重建的版本仍可能被服务端删除。删除前请暂停向该仓库推送的写入者。--force 跳过 CLI 存在性预检，结果由删除 API 决定；不改变精确删除单个版本的语义。
 
 - 类型：`mutation` · 风险：high
 - 同步：等待 `absent`（waiter `absent_after_delete`，超时 `300s`）；用 `--no-wait` 跳过等待。
@@ -28,7 +28,7 @@ ecctl acr repository release delete <release> [flags]
 |---|---|---|
 | `ListChartRelease` | `--force` 不等于 `true` 时 | 未加 --force 删除前，逐页确认目标 (chart, release) 存在。 |
 | `DeleteChartRelease` | 每次执行命令时 | 执行资源操作。 |
-| `ListChartRelease` | 未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
+| `ListChartRelease` | 未指定 `--no-wait` 时 | 跨页按 (chart, release) 二元组客户端精确匹配，等待目标版本不存在。（重复调用） |
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
