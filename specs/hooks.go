@@ -51,6 +51,13 @@ type WorkflowHookResult struct {
 // so every API invocation is recorded in actions.
 type WorkflowHook func(ctx context.Context, caller OperationCaller, input map[string]any, ids []string) (WorkflowHookResult, error)
 
+type AfterProbeResult struct {
+	Items    []map[string]any
+	Filtered bool
+}
+
+type AfterProbe func(ctx context.Context, caller OperationCaller, input map[string]any, items []map[string]any) (AfterProbeResult, error)
+
 type hookKey struct {
 	product  string
 	resource string
@@ -62,6 +69,7 @@ var (
 	beforeOperations = map[hookKey]BeforeOperation{}
 	afterErrors      = map[hookKey]AfterOperationError{}
 	workflowOps      = map[hookKey]WorkflowOperation{}
+	afterProbes      = map[hookKey]AfterProbe{}
 	fieldMappers     = map[hookKey]FieldMapper{}
 	itemNormalizers  = map[hookKey]BindingItemNormalizer{}
 	workflowHooks    = map[hookKey]WorkflowHook{}
@@ -107,6 +115,19 @@ func WorkflowOperationHook(product, resource, name string) (WorkflowOperation, b
 	mu.RLock()
 	defer mu.RUnlock()
 	hook, ok := workflowOps[hookKey{product: product, resource: resource, name: name}]
+	return hook, ok
+}
+
+func RegisterAfterProbe(product, resource, name string, hook AfterProbe) {
+	mu.Lock()
+	defer mu.Unlock()
+	afterProbes[hookKey{product: product, resource: resource, name: name}] = hook
+}
+
+func AfterProbeHook(product, resource, name string) (AfterProbe, bool) {
+	mu.RLock()
+	defer mu.RUnlock()
+	hook, ok := afterProbes[hookKey{product: product, resource: resource, name: name}]
 	return hook, ok
 }
 

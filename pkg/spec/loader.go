@@ -165,6 +165,13 @@ type Probe struct {
 	Request        map[string]any    `yaml:"request"`
 	Response       ProbeResponse     `yaml:"response"`
 	Errors         map[string]string `yaml:"errors"`
+	Hooks          ProbeHooks        `yaml:"hooks"`
+}
+
+type ProbeHooks struct {
+	After          []string      `yaml:"after"`
+	APICalls       []HookAPICall `yaml:"api_calls"`
+	RecordAPICalls bool          `yaml:"record_api_calls"`
 }
 
 type ProbeResponse struct {
@@ -1041,6 +1048,30 @@ func Validate(spec ResourceSpec) error {
 		}
 		if probe.Response.Items != "" && probe.Response.Item != "" {
 			return fmt.Errorf("probe %q cannot set both response.items and response.item", name)
+		}
+		attachedHooks := make(map[string]bool, len(probe.Hooks.After))
+		for _, hook := range probe.Hooks.After {
+			if strings.TrimSpace(hook) == "" {
+				return fmt.Errorf("probe %q after hook name is required", name)
+			}
+			attachedHooks[hook] = true
+		}
+		for i, call := range probe.Hooks.APICalls {
+			if call.Hook == "" {
+				return fmt.Errorf("probe %q hook api call %d hook is required", name, i)
+			}
+			if !attachedHooks[call.Hook] {
+				return fmt.Errorf("probe %q hook api call %d references unattached after hook %q", name, i, call.Hook)
+			}
+			if call.API == "" {
+				return fmt.Errorf("probe %q hook api call %d api is required", name, i)
+			}
+			if call.Phase != "derive" {
+				return fmt.Errorf("probe %q hook api call %d phase %q is not supported", name, i, call.Phase)
+			}
+			if len(call.Purpose) == 0 || strings.TrimSpace(call.Purpose.Text("en")) == "" {
+				return fmt.Errorf("probe %q hook api call %d purpose is required", name, i)
+			}
 		}
 		for fieldName, field := range probe.Response.Fields {
 			if err := validateProbeField(field); err != nil {

@@ -15,6 +15,135 @@ import (
 func init() {
 	spechooks.RegisterBeforeOperation("acr", "repository", "resolve_repo_id", resolveRepoID)
 	spechooks.RegisterBeforeOperation("acr", "repository", "ensure_repository_empty", ensureRepositoryEmpty)
+	spechooks.RegisterAfterProbe("acr", "repository", "filter_repositories_by_tag", filterRepositoriesByTag)
+	spechooks.RegisterAfterProbe("acr", "repository", "normalize_repository_tags_page", normalizeRepositoryTagsPage)
+	spechooks.RegisterFieldMapper("acr", "repository", "tags", normalizeRepositoryTags)
+	spechooks.RegisterFieldMapper("acr", "repository", "tag_count", normalizeRepositoryTagCount)
+}
+
+func normalizeRepositoryTagsPage(ctx context.Context, caller spechooks.OperationCaller, input map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {
+	for _, item := range items {
+		if stringValue(item["tags_next_token"]) == "" {
+			continue
+		}
+		count, ok := item["tag_count"].(int64)
+		if !ok {
+			continue
+		}
+		tags, ok := item["tags"].([]map[string]any)
+		if ok && int64(len(tags)) >= count {
+			delete(item, "tags_next_token")
+		}
+	}
+	return spechooks.AfterProbeResult{Items: items}, nil
+}
+
+func normalizeRepositoryTags(value any) any {
+	images, ok := value.([]map[string]any)
+	if !ok {
+		return value
+	}
+	for _, image := range images {
+		for _, field := range []string{"image_create", "image_update"} {
+			if text, ok := repositoryTimestampString(image[field]); ok {
+				image[field] = text
+			}
+		}
+	}
+	return images
+}
+
+func repositoryTimestampString(value any) (string, bool) {
+	switch typed := value.(type) {
+	case json.Number:
+		return typed.String(), true
+	case float64:
+		count := int64(typed)
+		if float64(count) == typed {
+			return strconv.FormatInt(count, 10), true
+		}
+	case int64:
+		return strconv.FormatInt(typed, 10), true
+	case int:
+		return strconv.FormatInt(int64(typed), 10), true
+	}
+	return "", false
+}
+
+func filterRepositoriesByTag(ctx context.Context, caller spechooks.OperationCaller, input map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {
+	tag := stringValue(input["tag"])
+	if tag == "" {
+		return spechooks.AfterProbeResult{Items: items}, nil
+	}
+	kept := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		repoID := stringValue(item["id"])
+		if repoID == "" {
+			return spechooks.AfterProbeResult{}, invalidRepositoryResponse(nil)
+		}
+		matched, err := repositoryHasTag(ctx, caller, input["instance"], repoID, tag)
+		if err != nil {
+			return spechooks.AfterProbeResult{}, err
+		}
+		if matched {
+			kept = append(kept, item)
+		}
+	}
+	return spechooks.AfterProbeResult{Items: kept, Filtered: true}, nil
+}
+
+func repositoryHasTag(ctx context.Context, caller spechooks.OperationCaller, instance any, repoID, tag string) (bool, error) {
+	seenTokens := map[string]bool{}
+	nextToken := ""
+	for page := 0; page < maxRepositoryTagPages; page++ {
+		query := map[string]any{
+			"InstanceId": instance,
+			"RepoId":     repoID,
+			"MaxResults": 100,
+		}
+		if nextToken != "" {
+			query["NextToken"] = nextToken
+		}
+		response, err := caller.CallRaw(ctx, "ListRepoTag", query)
+		if err != nil {
+			return false, ecerrors.WithActions(err, []ecerrors.Action{ecerrors.ActionFromError("ListRepoTag", err)})
+		}
+		if err := repositoryTagQueryError(response); err != nil {
+			return false, err
+		}
+		if rawImages, present := response["Images"]; present && rawImages != nil {
+			images, ok := rawImages.([]any)
+			if !ok {
+				return false, invalidRepositoryResponse(response)
+			}
+			for _, rawImage := range images {
+				image, ok := rawImage.(map[string]any)
+				if !ok {
+					return false, invalidRepositoryResponse(response)
+				}
+				if stringValue(image["Tag"]) == tag {
+					return true, nil
+				}
+			}
+		}
+		nextToken = stringValue(response["NextToken"])
+		if nextToken == "" {
+			return false, nil
+		}
+		if seenTokens[nextToken] || page+1 == maxRepositoryTagPages {
+			return false, ecerrors.Service("IncompletePagination", i18n.NewLocalizer("en").Message("IncompletePagination"), false)
+		}
+		seenTokens[nextToken] = true
+	}
+	return false, ecerrors.Service("IncompletePagination", i18n.NewLocalizer("en").Message("IncompletePagination"), false)
+}
+
+func normalizeRepositoryTagCount(value any) any {
+	count, ok := parseRepositoryTagCount(value)
+	if !ok || count <= 0 {
+		return nil
+	}
+	return count
 }
 
 func resolveRepoID(ctx context.Context, caller spechooks.OperationCaller, request map[string]any) (map[string]any, error) {

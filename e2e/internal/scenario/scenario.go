@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -99,8 +100,44 @@ type Step struct {
 	Expect                Expectations      `yaml:"expect"`
 	Assert                []string          `yaml:"assert"`  // expression escape hatch
 	Capture               map[string]string `yaml:"capture"` // var -> jsonpath (relative to At)
+	Poll                  *Poll             `yaml:"poll"`    // opt-in bounded assertion-level polling
 	Teardown              string            `yaml:"teardown"`
 	TeardownRegion        string            `yaml:"teardown_region"` // primary (default) or a named region role
+}
+
+// Poll bounds assertion-level retries for a read-only absence-style step.
+// The whole step command re-runs at a fixed interval until every expectation
+// passes or the timeout budget is exhausted. Caselint restricts poll to
+// read-only get/list run commands without teardown.
+type Poll struct {
+	Interval string `yaml:"interval"`
+	Timeout  string `yaml:"timeout"`
+}
+
+// MaxPollTimeout caps the cumulative polling budget of a single step.
+const MaxPollTimeout = 300 * time.Second
+
+// Durations parses and validates the polling budget:
+// 0 < interval <= timeout <= MaxPollTimeout.
+func (p Poll) Durations() (interval, timeout time.Duration, err error) {
+	interval, err = time.ParseDuration(strings.TrimSpace(p.Interval))
+	if err != nil {
+		return 0, 0, fmt.Errorf("poll.interval: %w", err)
+	}
+	timeout, err = time.ParseDuration(strings.TrimSpace(p.Timeout))
+	if err != nil {
+		return 0, 0, fmt.Errorf("poll.timeout: %w", err)
+	}
+	if interval <= 0 {
+		return 0, 0, fmt.Errorf("poll.interval must be positive")
+	}
+	if interval > timeout {
+		return 0, 0, fmt.Errorf("poll.interval must not exceed poll.timeout")
+	}
+	if timeout > MaxPollTimeout {
+		return 0, 0, fmt.Errorf("poll.timeout must not exceed %s", MaxPollTimeout)
+	}
+	return interval, timeout, nil
 }
 
 // LocalAction is a runner-owned operation that does not invoke a shell. The

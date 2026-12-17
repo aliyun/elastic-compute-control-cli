@@ -103,6 +103,7 @@ ecctl acr repository get <id> [flags]
 | API | 调用时机 | 用途 |
 |---|---|---|
 | `GetRepository` | 每次执行命令时 | 读取资源视图。 |
+| `ListRepoTag` | 指定 `--with-tags` 时 | 读取资源视图。 |
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -111,6 +112,7 @@ ecctl acr repository get <id> [flags]
 | `--fields` | string |  | 要包含的资源字段，使用逗号分隔 |
 | `--name` | string |  | 仓库名称（RepoName） |
 | `--namespace` | string |  | 仓库命名空间名称（RepoNamespaceName） |
+| `--with-tags` | boolean |  | 附带仓库的镜像版本（Tag）列表 |
 
 ## list
 

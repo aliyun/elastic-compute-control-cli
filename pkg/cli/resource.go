@@ -2612,6 +2612,8 @@ func outputExpression(expr string, ctx actionOutputContext) (any, bool) {
 		return ctx.result.Item, true
 	case expr == "$result.total":
 		return ctx.result.Total, true
+	case expr == "$result.has_total":
+		return ctx.result.HasTotal, true
 	case expr == "$result.pagination":
 		return operationPaginationPayload(ctx.operation, ctx.input, ctx.result), true
 	case expr == "$result.returned":

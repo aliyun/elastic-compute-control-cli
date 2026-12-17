@@ -65,6 +65,36 @@ func TestValidateRejectsMalformedWaiterAndResponseContracts(t *testing.T) {
 	}
 }
 
+func TestValidateRejectsMalformedProbeHooks(t *testing.T) {
+	validCall := HookAPICall{Hook: "derive", API: "ListThings", Phase: "derive", Purpose: LocalizedText{"en": "Derive the filtered items"}}
+	for _, tt := range []struct {
+		name, want string
+		hooks      ProbeHooks
+	}{
+		{"empty after name", "after hook name is required", ProbeHooks{After: []string{""}}},
+		{"blank after name", "after hook name is required", ProbeHooks{After: []string{" "}}},
+		{"missing call hook", "hook is required", ProbeHooks{After: []string{"derive"}, APICalls: []HookAPICall{{API: "ListThings", Phase: "derive", Purpose: LocalizedText{"en": "derive"}}}}},
+		{"unattached call hook", "unattached after hook", ProbeHooks{After: []string{"derive"}, APICalls: []HookAPICall{{Hook: "other", API: "ListThings", Phase: "derive", Purpose: LocalizedText{"en": "derive"}}}}},
+		{"missing call api", "api is required", ProbeHooks{After: []string{"derive"}, APICalls: []HookAPICall{{Hook: "derive", Phase: "derive", Purpose: LocalizedText{"en": "derive"}}}}},
+		{"unsupported phase", "is not supported", ProbeHooks{After: []string{"derive"}, APICalls: []HookAPICall{{Hook: "derive", API: "ListThings", Phase: "preflight", Purpose: LocalizedText{"en": "derive"}}}}},
+		{"missing purpose", "purpose is required", ProbeHooks{After: []string{"derive"}, APICalls: []HookAPICall{{Hook: "derive", API: "ListThings", Phase: "derive"}}}},
+		{"blank english purpose", "purpose is required", ProbeHooks{After: []string{"derive"}, APICalls: []HookAPICall{{Hook: "derive", API: "ListThings", Phase: "derive", Purpose: LocalizedText{"en": " "}}}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := validationFixture()
+			r.Probes["list"] = Probe{API: "ListThings", Hooks: tt.hooks}
+			if err := Validate(r); err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("invalid probe hooks = %v, want %q", err, tt.want)
+			}
+		})
+	}
+	r := validationFixture()
+	r.Probes["list"] = Probe{API: "ListThings", Hooks: ProbeHooks{After: []string{"derive"}, RecordAPICalls: true, APICalls: []HookAPICall{validCall}}}
+	if err := Validate(r); err != nil {
+		t.Fatalf("valid probe hooks rejected: %v", err)
+	}
+}
+
 func TestValidateRejectsMalformedOperationAndSchemaContracts(t *testing.T) {
 	for _, tt := range []struct {
 		name, want string

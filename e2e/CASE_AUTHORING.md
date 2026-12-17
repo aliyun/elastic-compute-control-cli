@@ -160,6 +160,30 @@ closure with each fixture's resource, mode, and lifetime.
 - A tautological list assertion is acceptable only when the resource exposes
   no mutations; mutation lifecycles must also assert resource identity or a
   state transition.
+- When a provider mutation completes asynchronously (for example a delete
+  that briefly reports a `DELETING` state before NotFound), declare bounded
+  assertion-level polling on the read-back step instead of weakening the
+  assertion:
+
+  ```yaml
+  - name: deleted repository is absent
+    run: ecctl acr repository get {{.repo_id}} --instance {{.instance_id}}
+    exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
+    expect:
+      $.error.kind: { eq: not_found }
+  ```
+
+  The whole step command re-runs every `interval` until exit/expect/assert all
+  pass or the budget is exhausted (at most `⌊timeout/interval⌋+1` attempts).
+  Captures and the report take the final attempt; a timeout failure reports
+  the last attempt's full diagnostics and the attempt count. `poll` is only
+  valid on read-only `get`/`list` run commands without teardown, and caselint
+  rejects it on mutations, `call`, local actions, or teardown-bearing steps.
+  Values must satisfy `0 < interval <= timeout <= 300s`. Steps without `poll`
+  keep the existing single-execution behavior.
 
 ## 6. Design cleanup before mutation
 
