@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "8bf66d26550db93f246074b900baeab4a8fa83de",
-  "index_sha256": "c71e2d67c94680ee23a1d2c0a9f891d2a2436c5925d6cd200b815b4a09603ba6",
+  "revision": "aeefa2238d97887bc998f6f446633e61ac87eeef",
+  "index_sha256": "a8fb33b562a0f5f97e74c266241b6298bcf010108593cb136bdfc799a1f1b9c3",
   "products": 364,
-  "operations": 27938,
-  "files": 28304,
-  "uncompressed_bytes": 201685384,
+  "operations": 27956,
+  "files": 28322,
+  "uncompressed_bytes": 201924393,
   "default_versions": [
     {
       "code": "acc",
@@ -432,7 +432,7 @@
       "code": "clickhouse",
       "canonical_code": "clickhouse",
       "version": "2023-05-22",
-      "operations": 71
+      "operations": 75
     },
     {
       "code": "cloud-siem",
@@ -1710,7 +1710,7 @@
       "code": "quickbi-public",
       "canonical_code": "quickbi-public",
       "version": "2022-01-01",
-      "operations": 145
+      "operations": 147
     },
     {
       "code": "quotas",
@@ -2106,7 +2106,7 @@
       "code": "Vpc",
       "canonical_code": "vpc",
       "version": "2016-04-28",
-      "operations": 411
+      "operations": 412
     },
     {
       "code": "VpcIpam",
@@ -2136,7 +2136,7 @@
       "code": "WebsiteBuild",
       "canonical_code": "websitebuild",
       "version": "2025-04-29",
-      "operations": 199
+      "operations": 209
     },
     {
       "code": "WinNexo",
@@ -2166,7 +2166,7 @@
       "code": "wyota",
       "canonical_code": "wyota",
       "version": "2021-04-20",
-      "operations": 35
+      "operations": 36
     },
     {
       "code": "xtee",
