@@ -127,6 +127,7 @@ ecctl acr repository list [flags]
 | API | 调用时机 | 用途 |
 |---|---|---|
 | `ListRepository` | 每次执行命令时 | 读取资源视图。 |
+| `ListRepoTag` | 指定 `--filter tag=` 时 | 对当前页每个仓库逐页调用 ListRepoTag，仅保留含有指定名称镜像版本的仓库。（重复调用） |
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|

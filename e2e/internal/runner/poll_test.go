@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	execpkg "github.com/aliyun/elastic-compute-control-cli/e2e/internal/exec"
 	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/report"
+	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/scenario"
 )
 
 func writePollFixture(t *testing.T, script, caseYAML string) (dir, fake, statePath string) {
@@ -198,5 +200,52 @@ func TestPollInvalidBudgetFailsBeforeExecution(t *testing.T) {
 	}
 	if calls := pollFakeCalls(t, statePath); calls != 0 {
 		t.Fatalf("calls = %d, want 0 before a valid budget", calls)
+	}
+}
+
+func TestPollCancelledContextReportsCancelledNotExhausted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	dir, fake, _ := writePollFixture(t, pollAlwaysDeletingFake, pollCaseYAML("    poll:\n      interval: 50ms\n      timeout: 5s\n"))
+	suites, err := scenario.LoadDir(filepath.Join(dir, "cases"))
+	if err != nil || len(suites) != 1 || len(suites[0].Steps) != 1 {
+		t.Fatalf("load poll fixture: %v %+v", err, suites)
+	}
+	step := suites[0].Steps[0]
+	for _, tc := range []struct {
+		name    string
+		context func() (context.Context, context.CancelFunc)
+		reason  string
+	}{
+		{"cancelled", func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx, cancel
+		}, "context canceled"},
+		{"deadline exceeded", func() (context.Context, context.CancelFunc) {
+			return context.WithTimeout(context.Background(), time.Nanosecond)
+		}, "context deadline exceeded"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := tc.context()
+			defer cancel()
+			cfg := execpkg.Config{Bin: fake, Region: "cn-test"}
+			cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, newOperationRuntime(1), true, "", report.CleanupJournal{}, func(string, ...any) {})
+			var scope []*cleanupItem
+			sr, ok := runStepWithPoll(ctx, Options{Logf: func(string, ...any) {}}, cfg, cl, &scope, map[string]any{}, step, 30*time.Second)
+			if ok {
+				t.Fatalf("cancelled poll unexpectedly passed: %+v", sr)
+			}
+			if !strings.Contains(sr.Error, "poll cancelled after 1 attempts (interval 50ms, timeout 5s)") || !strings.Contains(sr.Error, tc.reason) {
+				t.Fatalf("error = %q, want cancellation diagnostics", sr.Error)
+			}
+			if strings.Contains(sr.Error, "poll exhausted") {
+				t.Fatalf("error = %q, must not report exhaustion on cancellation", sr.Error)
+			}
+			if sr.PollAttempts != 1 {
+				t.Fatalf("poll_attempts = %d, want 1", sr.PollAttempts)
+			}
+		})
 	}
 }
