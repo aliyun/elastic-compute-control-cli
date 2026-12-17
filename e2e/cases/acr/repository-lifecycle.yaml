@@ -172,6 +172,9 @@ steps:
       ecctl acr repository get {{.repo_id}}
       --instance {{.prerequisites.acr.instance.instance_id}}
     exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
     expect:
       $.error.kind: { eq: not_found }
 
@@ -302,5 +305,8 @@ steps:
       ecctl acr repository get {{.repo_b_id}}
       --instance {{.prerequisites.acr.instance.instance_id}}
     exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
     expect:
       $.error.kind: { eq: not_found }

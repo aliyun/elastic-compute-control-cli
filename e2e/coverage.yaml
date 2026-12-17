@@ -649,32 +649,32 @@ resources:
         create:
           status: offline
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:4c45291d6520f2c9abd905aedddf1133a8c4f9a2e6bdb5c2b27c7368a276dd0c
-          time: "2026-12-15T23:19:57+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:17:40.324747465+08:00"
           reason: case-changed
         delete:
           status: offline
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:4c45291d6520f2c9abd905aedddf1133a8c4f9a2e6bdb5c2b27c7368a276dd0c
-          time: "2026-12-15T23:19:57+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:17:40.324747465+08:00"
           reason: case-changed
         get:
           status: offline
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:4c45291d6520f2c9abd905aedddf1133a8c4f9a2e6bdb5c2b27c7368a276dd0c
-          time: "2026-12-15T23:19:57+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:17:40.324747465+08:00"
           reason: case-changed
         list:
           status: offline
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:4c45291d6520f2c9abd905aedddf1133a8c4f9a2e6bdb5c2b27c7368a276dd0c
-          time: "2026-12-15T23:19:57+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:17:40.324747465+08:00"
           reason: case-changed
         update:
           status: offline
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:4c45291d6520f2c9abd905aedddf1133a8c4f9a2e6bdb5c2b27c7368a276dd0c
-          time: "2026-12-15T23:19:57+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:17:40.324747465+08:00"
           reason: case-changed
     rule:
       operations:

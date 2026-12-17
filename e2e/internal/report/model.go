@@ -227,6 +227,7 @@ type Step struct {
 	Stderr                string   `json:"stderr,omitempty"`
 	Checks                []Check  `json:"checks,omitempty"`
 	Error                 string   `json:"error,omitempty"`
+	PollAttempts          int      `json:"poll_attempts,omitempty"` // bounded poll tries, including the final one
 }
 
 // Check is one matcher/assert outcome.

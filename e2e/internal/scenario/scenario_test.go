@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, dir, name, content string) string {
@@ -44,6 +45,107 @@ steps:
 	}
 	if len(s.Steps[0].Expect) != 2 || s.Steps[0].Expect[0].Path != "id" {
 		t.Fatalf("expect order/parse wrong: %+v", s.Steps[0].Expect)
+	}
+}
+
+func TestLoadPollPolicy(t *testing.T) {
+	dir := t.TempDir()
+	p := write(t, dir, "poll.yaml", `
+resource: acr/repository
+steps:
+  - name: absent
+    run: ecctl acr repository get crr-1 --instance cri-1
+    exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
+    expect:
+      $.error.kind: { eq: not_found }
+`)
+	s, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll := s.Steps[0].Poll
+	if poll == nil {
+		t.Fatal("poll not parsed")
+	}
+	interval, timeout, err := poll.Durations()
+	if err != nil {
+		t.Fatalf("durations: %v", err)
+	}
+	if interval != 5*time.Second || timeout != 60*time.Second {
+		t.Fatalf("durations = %s/%s, want 5s/60s", interval, timeout)
+	}
+}
+
+func TestLoadWithoutPollKeepsNilPolicy(t *testing.T) {
+	dir := t.TempDir()
+	p := write(t, dir, "plain.yaml", `
+resource: acr/repository
+steps:
+  - name: get
+    run: ecctl acr repository get crr-1 --instance cri-1
+`)
+	s, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Steps[0].Poll != nil {
+		t.Fatalf("poll = %+v, want nil", s.Steps[0].Poll)
+	}
+}
+
+func TestLoadRejectsUnknownPollField(t *testing.T) {
+	dir := t.TempDir()
+	p := write(t, dir, "bad.yaml", `
+resource: acr/repository
+steps:
+  - name: absent
+    run: ecctl acr repository get crr-1 --instance cri-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      retries: 3
+`)
+	if _, err := Load(p); err == nil || !strings.Contains(err.Error(), "retries") {
+		t.Fatalf("err = %v, want unknown poll field rejection", err)
+	}
+}
+
+func TestPollDurationsValidation(t *testing.T) {
+	tests := []struct {
+		name     string
+		interval string
+		timeout  string
+		wantErr  string
+	}{
+		{name: "valid", interval: "5s", timeout: "60s"},
+		{name: "equal bounds", interval: "60s", timeout: "60s"},
+		{name: "max timeout", interval: "1s", timeout: "300s"},
+		{name: "bad interval", interval: "soon", timeout: "60s", wantErr: "poll.interval"},
+		{name: "bad timeout", interval: "5s", timeout: "later", wantErr: "poll.timeout"},
+		{name: "zero interval", interval: "0s", timeout: "60s", wantErr: "positive"},
+		{name: "negative interval", interval: "-5s", timeout: "60s", wantErr: "positive"},
+		{name: "interval above timeout", interval: "61s", timeout: "60s", wantErr: "must not exceed poll.timeout"},
+		{name: "timeout above cap", interval: "5s", timeout: "301s", wantErr: "must not exceed 5m0s"},
+		{name: "empty interval", interval: "", timeout: "60s", wantErr: "poll.interval"},
+		{name: "empty timeout", interval: "5s", timeout: "", wantErr: "poll.timeout"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			poll := Poll{Interval: test.interval, Timeout: test.timeout}
+			_, _, err := poll.Durations()
+			if test.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("err = %v, want containing %q", err, test.wantErr)
+			}
+		})
 	}
 }
 

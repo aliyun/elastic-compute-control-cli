@@ -537,6 +537,9 @@ func checkSuite(rep *Report, suite *scenario.Suite, inputsDir string, resources 
 		}
 		info := checkCommandShape(rep, suite, st, resources)
 		resource, verb := commandResourceVerb(info.Positionals, resources)
+		if st.Poll != nil {
+			checkPollPolicy(rep, suite, st, info, verb)
+		}
 		checkTemplateRefs(rep, suite.Path, st.Name, "run", st.Run, inputs, stepDefined, declaredGlobal, global, declaredParams, parameterPolicy, stackCaptures, regionPrerequisites)
 		if st.Local != nil {
 			checkTemplateRefs(rep, suite.Path, st.Name, "local.source", st.Local.Source, inputs, stepDefined, declaredGlobal, global, declaredParams, parameterPolicy, stackCaptures, regionPrerequisites)
@@ -891,6 +894,27 @@ func checkCommandShape(rep *Report, suite *scenario.Suite, st scenario.Step, res
 		}
 	}
 	return info
+}
+
+// checkPollPolicy enforces the safety boundary of assertion-level polling:
+// only read-only get/list run commands without teardown may retry, so a
+// failing assertion can never re-run a mutation or a runner-local action.
+func checkPollPolicy(rep *Report, suite *scenario.Suite, st scenario.Step, info commandInfo, verb string) {
+	if st.Local != nil || !info.Valid || info.Call {
+		rep.add(suite.Path, st.Name, "invalid_poll", "poll requires a parseable resource get/list run command")
+		return
+	}
+	if verb != "get" && verb != "list" {
+		rep.add(suite.Path, st.Name, "invalid_poll", fmt.Sprintf("poll is only allowed on read-only get/list commands, got %q", verb))
+		return
+	}
+	if strings.TrimSpace(st.Teardown) != "" || strings.TrimSpace(st.TeardownRegion) != "" {
+		rep.add(suite.Path, st.Name, "invalid_poll", "poll steps must not declare teardown")
+		return
+	}
+	if _, _, err := st.Poll.Durations(); err != nil {
+		rep.add(suite.Path, st.Name, "invalid_poll", err.Error())
+	}
 }
 
 func parseCommand(run string) commandInfo {
