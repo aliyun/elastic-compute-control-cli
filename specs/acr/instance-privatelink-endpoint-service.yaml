@@ -167,6 +167,7 @@ bindings:
     api: DeletePrivateLinkEndpointService
     hooks:
       before: [ensure_privatelink_endpoint_service_empty]
+      record_api_calls: true
       api_calls:
         - hook: ensure_privatelink_endpoint_service_empty
           api: ListPrivateLinkEndpoints

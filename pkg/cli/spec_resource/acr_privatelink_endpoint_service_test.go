@@ -210,6 +210,9 @@ func TestACRPrivateLinkEndpointServiceDeletePrechecksEmpty(t *testing.T) {
 	if out := decodeObject(t, stdout); out["deleted"] != true {
 		t.Fatalf("delete output missing deleted=true: %s", stdout)
 	}
+	if !hasAction(stdout, "ListPrivateLinkEndpoints") || !hasAction(stdout, "DeletePrivateLinkEndpointService") {
+		t.Fatalf("delete actions must record the preflight and the deletion: %s", stdout)
+	}
 }
 
 func TestACRPrivateLinkEndpointServiceDeleteRejectsNonEmpty(t *testing.T) {
@@ -229,6 +232,9 @@ func TestACRPrivateLinkEndpointServiceDeleteRejectsNonEmpty(t *testing.T) {
 	if len(fake.calls) != 1 || fake.calls[0].operation != "ListPrivateLinkEndpoints" {
 		t.Fatalf("non-empty delete must stop at preflight: %#v", fake.calls)
 	}
+	if !hasAction(stdout, "ListPrivateLinkEndpoints") || hasAction(stdout, "DeletePrivateLinkEndpointService") {
+		t.Fatalf("rejected delete actions must record only the preflight: %s", stdout)
+	}
 }
 
 func TestACRPrivateLinkEndpointServiceDeleteForceSkipsPrecheck(t *testing.T) {
@@ -247,6 +253,9 @@ func TestACRPrivateLinkEndpointServiceDeleteForceSkipsPrecheck(t *testing.T) {
 	}
 	if out := decodeObject(t, stdout); out["deleted"] != true {
 		t.Fatalf("delete output missing deleted=true: %s", stdout)
+	}
+	if hasAction(stdout, "ListPrivateLinkEndpoints") || !hasAction(stdout, "DeletePrivateLinkEndpointService") {
+		t.Fatalf("--force actions must record the deletion but not the skipped preflight: %s", stdout)
 	}
 }
 
@@ -270,5 +279,8 @@ func TestACRPrivateLinkEndpointServiceDeleteWaitsForAbsence(t *testing.T) {
 	}
 	if out := decodeObject(t, stdout); out["deleted"] != true {
 		t.Fatalf("delete output missing deleted=true: %s", stdout)
+	}
+	if !hasAction(stdout, "ListPrivateLinkEndpoints") || !hasAction(stdout, "DeletePrivateLinkEndpointService") {
+		t.Fatalf("delete actions must record the preflight and the deletion: %s", stdout)
 	}
 }
