@@ -516,6 +516,24 @@ func TestRepositoryTagFieldMappers(t *testing.T) {
 	if !ok || !reflect.DeepEqual(mapped, images) {
 		t.Fatalf("tags mapper must preserve image versions: %#v ok=%v", mapped, ok)
 	}
+	for _, test := range []struct {
+		value any
+		want  any
+	}{
+		{json.Number("1797473934000"), "1797473934000"},
+		{float64(1797473935000), "1797473935000"},
+		{int64(1797473936000), "1797473936000"},
+		{int(1797473937000), "1797473937000"},
+		{"1797473938000", "1797473938000"},
+		{float64(1.5), float64(1.5)},
+	} {
+		stamped := []map[string]any{{"tag": "v1", "image_create": test.value, "image_update": test.value}}
+		mapped, ok := spechooks.MapField("acr", "repository", "tags", stamped)
+		normalized, isImages := mapped.([]map[string]any)
+		if !ok || !isImages || len(normalized) != 1 || normalized[0]["image_create"] != test.want || normalized[0]["image_update"] != test.want {
+			t.Fatalf("timestamp %#v = %#v ok=%v, want %#v", test.value, mapped, ok, test.want)
+		}
+	}
 	for _, value := range []any{0, "0", float64(0), json.Number("0"), -1, "many", nil, true} {
 		if mapped, ok := spechooks.MapField("acr", "repository", "tag_count", value); !ok || mapped != nil {
 			t.Fatalf("tag_count %#v must be omitted: %#v ok=%v", value, mapped, ok)
@@ -529,6 +547,51 @@ func TestRepositoryTagFieldMappers(t *testing.T) {
 		if !ok || mapped != test.want {
 			t.Fatalf("tag_count %#v = %#v ok=%v, want %d", test.value, mapped, ok, test.want)
 		}
+	}
+}
+
+func TestNormalizeRepositoryTagsPage(t *testing.T) {
+	hook, ok := spechooks.AfterProbeHook("acr", "repository", "normalize_repository_tags_page")
+	if !ok {
+		t.Fatal("normalize_repository_tags_page hook is missing")
+	}
+	for _, test := range []struct {
+		name      string
+		item      map[string]any
+		wantToken bool
+	}{
+		{
+			name:      "covered page drops the trailing token",
+			item:      map[string]any{"tags": []map[string]any{{"tag": "v1"}, {"tag": "v2"}}, "tag_count": int64(2), "tags_next_token": "t-trailing"},
+			wantToken: false,
+		},
+		{
+			name:      "truncated page keeps the token",
+			item:      map[string]any{"tags": []map[string]any{{"tag": "v1"}}, "tag_count": int64(2), "tags_next_token": "t-next"},
+			wantToken: true,
+		},
+		{
+			name:      "missing count keeps the token",
+			item:      map[string]any{"tags": []map[string]any{}, "tags_next_token": "t-unknown"},
+			wantToken: true,
+		},
+		{
+			name:      "absent token stays absent",
+			item:      map[string]any{"tags": []map[string]any{{"tag": "v1"}}, "tag_count": int64(1)},
+			wantToken: false,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			caller := &pagedCaller{}
+			result, err := hook(context.Background(), caller, map[string]any{"with_tags": true}, []map[string]any{test.item})
+			if err != nil || result.Filtered || len(result.Items) != 1 || caller.calls != 0 {
+				t.Fatalf("result = %#v err = %v calls = %d", result, err, caller.calls)
+			}
+			token, present := test.item["tags_next_token"]
+			if present != test.wantToken || (present && token == "") {
+				t.Fatalf("tags_next_token present=%v token=%#v, want present=%v", present, token, test.wantToken)
+			}
+		})
 	}
 }
 
@@ -712,9 +775,11 @@ func TestRepositoryGetWithTagsWorkflow(t *testing.T) {
 	})
 
 	t.Run("truncated tag page surfaces tags_next_token", func(t *testing.T) {
+		page := tagPage("t-next", "v1")
+		page["TotalCount"] = "2"
 		caller := &repositoryWorkflowCaller{responses: map[string][]map[string]any{
 			"GetRepository": {repositoryDetailView()},
-			"ListRepoTag":   {tagPage("t-next", "v1")},
+			"ListRepoTag":   {page},
 		}}
 		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
 			Action:  "get",
@@ -726,6 +791,60 @@ func TestRepositoryGetWithTagsWorkflow(t *testing.T) {
 		}
 		if result.Item["tags_next_token"] != "t-next" || result.NextToken != "" {
 			t.Fatalf("item = %#v nextToken = %q", result.Item, result.NextToken)
+		}
+	})
+
+	t.Run("full page with a trailing token omits tags_next_token", func(t *testing.T) {
+		caller := &repositoryWorkflowCaller{responses: map[string][]map[string]any{
+			"GetRepository": {repositoryDetailView()},
+			"ListRepoTag":   {tagPage("t-trailing", "v1", "v2")},
+		}}
+		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
+			Action:  "get",
+			Input:   map[string]any{"id": "crr-1", "instance": "cri-1", "with_tags": true},
+			Context: map[string]any{"region": "cn-beijing"},
+		})
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if _, ok := result.Item["tags_next_token"]; ok {
+			t.Fatalf("trailing token on a covered page must be omitted: %#v", result.Item)
+		}
+		if result.Item["tag_count"] != int64(2) {
+			t.Fatalf("tag_count = %#v", result.Item["tag_count"])
+		}
+		if len(caller.calls) != 2 || caller.calls[0] != "GetRepository" || caller.calls[1] != "ListRepoTag" {
+			t.Fatalf("calls = %#v", caller.calls)
+		}
+	})
+
+	t.Run("numeric image timestamps are normalized to millisecond strings", func(t *testing.T) {
+		page := tagPage("", "v1")
+		page["Images"] = []any{map[string]any{
+			"Tag": "v1", "Digest": "sha256:v1", "ImageId": "img-v1", "ImageSize": float64(143), "Status": "NORMAL",
+			"ImageCreate": json.Number("1797473934000"), "ImageUpdate": float64(1797473935000),
+		}}
+		caller := &repositoryWorkflowCaller{responses: map[string][]map[string]any{
+			"GetRepository": {repositoryDetailView()},
+			"ListRepoTag":   {page},
+		}}
+		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
+			Action:  "get",
+			Input:   map[string]any{"id": "crr-1", "instance": "cri-1", "with_tags": true},
+			Context: map[string]any{"region": "cn-beijing"},
+		})
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		tags, ok := result.Item["tags"].([]map[string]any)
+		if !ok || len(tags) != 1 {
+			t.Fatalf("tags = %#v", result.Item["tags"])
+		}
+		if tags[0]["image_create"] != "1797473934000" || tags[0]["image_update"] != "1797473935000" {
+			t.Fatalf("tag fields = %#v", tags[0])
+		}
+		if tags[0]["image_size"] != float64(143) {
+			t.Fatalf("image_size must stay numeric: %#v", tags[0])
 		}
 	})
 

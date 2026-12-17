@@ -16,8 +16,58 @@ func init() {
 	spechooks.RegisterBeforeOperation("acr", "repository", "resolve_repo_id", resolveRepoID)
 	spechooks.RegisterBeforeOperation("acr", "repository", "ensure_repository_empty", ensureRepositoryEmpty)
 	spechooks.RegisterAfterProbe("acr", "repository", "filter_repositories_by_tag", filterRepositoriesByTag)
-	spechooks.RegisterFieldMapper("acr", "repository", "tags", func(value any) any { return value })
+	spechooks.RegisterAfterProbe("acr", "repository", "normalize_repository_tags_page", normalizeRepositoryTagsPage)
+	spechooks.RegisterFieldMapper("acr", "repository", "tags", normalizeRepositoryTags)
 	spechooks.RegisterFieldMapper("acr", "repository", "tag_count", normalizeRepositoryTagCount)
+}
+
+func normalizeRepositoryTagsPage(ctx context.Context, caller spechooks.OperationCaller, input map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {
+	for _, item := range items {
+		if stringValue(item["tags_next_token"]) == "" {
+			continue
+		}
+		count, ok := item["tag_count"].(int64)
+		if !ok {
+			continue
+		}
+		tags, ok := item["tags"].([]map[string]any)
+		if ok && int64(len(tags)) >= count {
+			delete(item, "tags_next_token")
+		}
+	}
+	return spechooks.AfterProbeResult{Items: items}, nil
+}
+
+func normalizeRepositoryTags(value any) any {
+	images, ok := value.([]map[string]any)
+	if !ok {
+		return value
+	}
+	for _, image := range images {
+		for _, field := range []string{"image_create", "image_update"} {
+			if text, ok := repositoryTimestampString(image[field]); ok {
+				image[field] = text
+			}
+		}
+	}
+	return images
+}
+
+func repositoryTimestampString(value any) (string, bool) {
+	switch typed := value.(type) {
+	case json.Number:
+		return typed.String(), true
+	case float64:
+		count := int64(typed)
+		if float64(count) == typed {
+			return strconv.FormatInt(count, 10), true
+		}
+	case int64:
+		return strconv.FormatInt(typed, 10), true
+	case int:
+		return strconv.FormatInt(int64(typed), 10), true
+	}
+	return "", false
 }
 
 func filterRepositoriesByTag(ctx context.Context, caller spechooks.OperationCaller, input map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {

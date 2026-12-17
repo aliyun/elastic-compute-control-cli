@@ -148,6 +148,8 @@ probes:
       InstanceId: $.instance
       RepoId: $.id
       MaxResults: 100
+    hooks:
+      after: [normalize_repository_tags_page]
     response:
       item: $
       request_id: $.RequestId
