@@ -11,6 +11,7 @@
 修订记录：
 - R1（2026-12-14）：维护者打回原 `acr.chart-repository.release` 设计（父资源设为独立的 `acr.chart-repository`），指示「父资源应该是 acr.repository，#234 的设计也需要重新做」。修订为父资源 `acr.repository`，artifact d8b30a78-2779-4982-b05e-6c181e53ac56 于 2026-12-15 获批准；原设计 artifact（55970288-ec79-47d8-88d2-b3bacdb7ec29）作为打回记录保留。
 - R2（2026-12-15）：事实性修订，资源建模、父资源、引用 flag、API 契约与验收断言不变。(1) 依赖对齐 main 实际交付：#233 已合入单资源 `acr.chart`（PR #261，提交 41fe119，`--chart-type namespace|repository` 管理 Chart 命名空间与仓库），#234 工作项已取消（并入 #233）；原稿「#234 重做并入 acr.repository 族」「ecctl acr chart-namespace create」等叙述更正为已合入的 `acr.chart` 命令。(2) 记录维护者 live 授权（2026-12-15，工作项 ce4a5594 提问 979dd521 回复 optA）：仅本次运行授权临时开启共享实例 Chart 公网端点并添加运行专属 IP 白名单，运行后恢复基线。(3) 纳入 #233 live 实证的 ListChartRelease absence 行为。
+- R3（2026-12-17）：#275 行为修正（resource_update，两条离线 fake-caller 单测验收），资源建模、父资源、引用 flag、预检与删除 API 请求形状均不变。(1) 删除后回读 waiter 的 absent 判定改为按 (chart, release) 二元组精确匹配（参照 acr.rule `find_rule` hook-waiter 模式）：服务端可能忽略 Chart 过滤，回读须客户端复核二元组，另一 Chart 的同版本号不再阻塞 absent 判定；目标 Chart 版本仍在则继续等待或超时。(2) 预检页数守卫上限用尽仍未见目标改报 `IncompletePagination`（对齐 acr.chart `ensureChartCollectionEmpty`），空页穷尽确不存在保留 `NotFound`。(3) 同步更新 cli-design-rules.md 第 7 节登记并重新人工评审（验收第 2 条显式要求）。兼容性结论：属维护者明确要求的语义修正而非不受控破坏——预检/删除请求形状与 flag 不变，空页 NotFound 保留，仅守卫用尽错误码与回读匹配精度变化。#235 的真实 Chart 版本 live 验收不在本轮范围（Chart 数据面 provisioning 阻塞；`acr/release` 已在 e2e/coverage.yaml 维护者批准 exclusions，版本依赖断言由离线单测覆盖）。
 
 API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，GET|POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@674230d8a80b7797a10cf5cebce4a5f529796577` 已含 `cr/2018-12-01`（120 操作），其中 `ListChartRelease`、`DeleteChartRelease` 均在锁内，与官方文档一致（2026-12-14 修订时再次本地核对锁内参数必填性）。
 
@@ -75,9 +76,9 @@ Chart 版本没有稳定 ID：`ListChartRelease` 返回项含 `Chart`（Chart �
 
 流程（同步默认）：
 
-1. 默认 `--force=false`：先经 ListChartRelease（InstanceId + RepoNamespaceName + RepoName + Chart=<chart>，逐页）确认目标 (chart, release) 存在；不存在则顶层 `error.code=NotFound`、exit 4，不调用 DeleteChartRelease。预检与删除是两次独立调用，存在竞态窗口（与 acr.namespace/repository 预检同性质）。
+1. 默认 `--force=false`：先经 ListChartRelease（InstanceId + RepoNamespaceName + RepoName + Chart=<chart>，逐页）确认目标 (chart, release) 存在；空页穷尽确不存在则顶层 `error.code=NotFound`、exit 4，页数守卫上限用尽仍未见目标则报 `IncompletePagination`（对齐 acr.chart），两者均不调用 DeleteChartRelease。预检与删除是两次独立调用，存在竞态窗口（与 acr.namespace/repository 预检同性质）。
 2. 调用 DeleteChartRelease 删除目标版本；原始 code/message/request_id 进入 `actions[]`。
-3. 删除后经 ListChartRelease 回读确认目标版本消失（同步默认），输出 `actions[]` 与 deleted 视图（回读不到即 deleted:true）。
+3. 删除后经 ListChartRelease 回读确认目标 (chart, release) 版本消失（同步默认）。回读按 (chart, release) 二元组做客户端精确匹配（服务端可能忽略 Chart 过滤，另一 Chart 的同版本号不阻塞 absent 判定；参照 acr.rule `find_rule` hook-waiter 模式），输出 `actions[]` 与 deleted 视图（目标二元组回读不到即 deleted:true）。
 4. `--force` 跳过第 1 步存在性预检，直接删除；不改变精确删除语义（API 本身只删一个版本，无级联）。
 
 RAM 授权（逐 API 对照官方「授权信息」表核实，本资源操作名与授权项一致）：
@@ -107,6 +108,8 @@ RAM 授权：`cr:ListChartRelease`，get，ChartRepository（同上）。
 ## 兼容性
 
 纯新增资源：不改动既有 acr instance/namespace/repository 的命令、spec 与输出；不改动既有 API 转译条目。`acr.repository` 的 Chart 类型仓库支持及其兼容性面由 #234 重做设计单独承载，不在本资源变更内。共享文件按上文合并顺序只做增量。新增 binding/probe 需同步 drift-baseline 增量与 internal/drift 相关测试（同产品 cr，无跨产品 api_product 路由）。用户可见文案全部走 spec localized text / pkg/i18n；断言精确文本的测试显式 `--lang en`。
+
+#275 更新（R3）兼容性：仅改 `acr.repository.release` delete 的回读 absent 匹配精度（版本号→(chart, release) 二元组）与预检守卫用尽错误码（NotFound→IncompletePagination，空页 NotFound 保留）。预检/删除请求形状、flag、list 操作、输出字段均不变；不改动其他资源。回读改 hook-waiter 属 spec 声明 + 资源专属 Go hook（二元组匹配为 spec schema 无法表达的归一，参照 acr.rule `find_rule`），新增 binding/probe 需同步 drift-baseline 增量。cli-design-rules.md 第 7 节登记同步更新并重新人工评审。
 
 ## E2E 验证与清理
 
