@@ -115,7 +115,6 @@ Update a rule of the selected --rule-type (sync rules cannot be updated; delete 
 | `UpdateChain` | When `--rule-type` equals `chain`. | Perform the resource operation. |
 | `UpdateArtifactSubscriptionRule` | When `--rule-type` equals `subscription`. | Perform the resource operation. |
 | `UpdateArtifactLifecycleRule` | When `--rule-type` equals `lifecycle`. | Perform the resource operation. |
-| `ListRepoSyncRule` | When `--rule-type` equals `sync`. | Perform the resource operation. |
 | `GetScanRule` | When `--rule-type` equals `scan`. | Read the resource view. |
 | `GetChain` | When `--rule-type` equals `chain`. | Read the resource view. |
 | `GetArtifactSubscriptionRule` | When `--rule-type` equals `subscription`. | Read the resource view. |
@@ -250,11 +249,10 @@ ecctl acr rule list [flags]
 
 List rules of the selected --rule-type
 
-- Kind: `mutation` · Risk: medium
+- Kind: `read` · Risk: low
 
 | API | When called | Purpose |
 |---|---|---|
-| `ListScanRule` | When `--rule-type` does not equal `scan` and `--filter scan-type=` is specified or `--rule-type` does not equal `lifecycle` and `--filter enable-delete-tag=` is specified or `--rule-type` does not equal `sync` and `--filter target-instance=` is specified or `--rule-type` does not equal `sync` and `--filter target-region=` is specified or `--rule-type` does not equal `chain` and `--rule-type` does not equal `sync` and `--filter namespace=` is specified or `--rule-type` does not equal `chain` and `--rule-type` does not equal `sync` and `--filter repo=` is specified. | Perform the resource operation. |
 | `ListRepoBuildRule` | When `--rule-type` equals `build`. | Read the resource view. |
 | `ListRepoTrigger` | When `--rule-type` equals `trigger`. | Read the resource view. |
 | `ListScanRule` | When `--rule-type` equals `scan`. | Read the resource view. |

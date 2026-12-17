@@ -358,7 +358,7 @@ func CommandForLanguageMode(name string, lang string, mode CommandSchemaMode) (C
 	if !ok {
 		return CommandSchema{}, false
 	}
-	kind := commandKind(operation)
+	kind := commandKind(resource, operation)
 	positionals := commandPositionals(resource, operation, lang, mode)
 	command := CommandSchema{
 		SchemaVersion: 1,
@@ -656,9 +656,9 @@ func orderedResourceActionNames(resource spec.ResourceSpec) []string {
 	return nil
 }
 
-func commandKind(operation spec.Operation) string {
+func commandKind(resource spec.ResourceSpec, operation spec.Operation) string {
 	for _, step := range operation.Workflow {
-		if step.Binding != "" {
+		if step.Binding != "" && !resource.Bindings[step.Binding].ClientReject {
 			return "mutation"
 		}
 	}
@@ -680,7 +680,7 @@ func commandRisk(action string, kind string) Risk {
 }
 
 func commandContract(resource spec.ResourceSpec, operation spec.Operation) *Contract {
-	if commandKind(operation) != "mutation" {
+	if commandKind(resource, operation) != "mutation" {
 		return nil
 	}
 	dryRun := dryRunContract(operation)

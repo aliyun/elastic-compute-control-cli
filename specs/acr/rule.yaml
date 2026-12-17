@@ -960,6 +960,7 @@ bindings:
     request_id_from: $.RequestId
   reject_sync_update:
     api: ListRepoSyncRule
+    client_reject: true
     hooks:
       before: [reject_sync_update]
     request:
@@ -1039,6 +1040,7 @@ bindings:
     request_id_from: $.RequestId
   reject_invalid_list_filter:
     api: ListScanRule
+    client_reject: true
     hooks:
       before: [reject_invalid_list_filter]
     request:

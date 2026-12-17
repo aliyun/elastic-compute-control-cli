@@ -1,10 +1,12 @@
 package spec_resource
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/aliyun/elastic-compute-control-cli/pkg/aliyun"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
 )
@@ -252,6 +254,59 @@ func TestACRRuleUpdateSyncUnsupported(t *testing.T) {
 		t.Fatalf("sync update must not call cloud: %#v", fake.calls)
 	}
 	if errorCode(t, stdout) != "SyncRuleUpdateUnsupported" {
+		t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
+	}
+}
+
+type acrRuleInputValidatingCaller struct {
+	*fakeSpecCaller
+}
+
+func (c acrRuleInputValidatingCaller) ValidateOperation(ctx context.Context, resource, action string, input map[string]any) error {
+	validator := &aliyun.OpenAPICaller{Product: "cr", Resource: "rule"}
+	return validator.ValidateOperation(ctx, resource, action, input)
+}
+
+func TestACRRuleCreateScanRejectsDryRun(t *testing.T) {
+	t.Parallel()
+	for _, dryRunFlag := range []string{"--dry-run", "--dry-run=false"} {
+		t.Run(dryRunFlag, func(t *testing.T) {
+			fake := &fakeSpecCaller{}
+			runCLI := withCaller(func(_ string, _ string, _ spec.ResourceSpec, _ string, _ func(string) string) (engine.Caller, error) {
+				return acrRuleInputValidatingCaller{fakeSpecCaller: fake}, nil
+			})
+			stdout, stderr, code := runCLI("acr", "rule", "create",
+				"--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "scan",
+				"--rule-name", "s1", "--scan-scope", "INSTANCE", "--trigger-type", "MANUAL", "--repo-tag-filter-pattern", ".*", dryRunFlag)
+			if code != 1 {
+				t.Fatalf("scan create %s exit %d stderr=%s stdout=%s", dryRunFlag, code, stderr, stdout)
+			}
+			if len(fake.calls) != 0 {
+				t.Fatalf("scan create %s must not call cloud: %#v", dryRunFlag, fake.calls)
+			}
+			if errorCode(t, stdout) != "RuleTypeFieldMismatch" {
+				t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
+			}
+		})
+	}
+}
+
+func TestACRRuleUpdateScanRejectsDryRun(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{}
+	runCLI := withCaller(func(_ string, _ string, _ spec.ResourceSpec, _ string, _ func(string) string) (engine.Caller, error) {
+		return acrRuleInputValidatingCaller{fakeSpecCaller: fake}, nil
+	})
+	stdout, stderr, code := runCLI("acr", "rule", "update", "crscnr-1",
+		"--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "scan",
+		"--rule-name", "s1", "--scan-scope", "INSTANCE", "--trigger-type", "MANUAL", "--repo-tag-filter-pattern", ".*", "--dry-run")
+	if code != 1 {
+		t.Fatalf("scan update --dry-run exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("scan update --dry-run must not call cloud: %#v", fake.calls)
+	}
+	if errorCode(t, stdout) != "RuleTypeFieldMismatch" {
 		t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
 	}
 }
