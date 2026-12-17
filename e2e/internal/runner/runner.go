@@ -1901,9 +1901,11 @@ var teamDeleteBeforeReplayLock = func() {}
 // runStepWithPoll applies the opt-in bounded assertion-level polling policy.
 // Steps without poll run exactly once through runStep. A poll step re-runs the
 // whole command at a fixed interval until every expectation passes or the
-// bounded budget is exhausted; the report carries the final attempt's full
-// diagnostics plus the attempt count. Caselint confines poll to read-only
-// get/list commands without teardown, so a retry never repeats a mutation.
+// bounded budget is exhausted. A run-context cancellation stops the retries
+// early and is reported as cancelled instead of exhausted. The report carries
+// the final attempt's full diagnostics plus the attempt count. Caselint
+// confines poll to read-only get/list commands without teardown, so a retry
+// never repeats a mutation.
 func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, cl *cleanup, scope *[]*cleanupItem, data map[string]any, st scenario.Step, timeout time.Duration) (report.Step, bool) {
 	if st.Poll == nil {
 		return runStep(ctx, opt, execCfg, cl, scope, data, st, timeout)
@@ -1917,6 +1919,7 @@ func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, c
 	var sr report.Step
 	var ok bool
 	attempt := 0
+	cancelled := false
 	for attempt = 1; attempt <= maxAttempts; attempt++ {
 		sr, ok = runStep(ctx, opt, execCfg, cl, scope, data, st, timeout)
 		if ok {
@@ -1926,7 +1929,11 @@ func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, c
 			return sr, true
 		}
 		sr.PollAttempts = attempt
-		if attempt == maxAttempts || time.Since(start) >= budget || ctx.Err() != nil {
+		if attempt == maxAttempts || time.Since(start) >= budget {
+			break
+		}
+		if ctx.Err() != nil {
+			cancelled = true
 			break
 		}
 		opt.Logf("step %q poll attempt %d/%d failed (%s); retrying in %s", st.Name, attempt, maxAttempts, report.Scrub(pollAttemptSummary(sr)), interval)
@@ -1935,14 +1942,18 @@ func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, c
 		case <-time.After(interval):
 		}
 		if ctx.Err() != nil {
+			cancelled = true
 			break
 		}
 	}
-	exhausted := fmt.Sprintf("poll exhausted after %d attempts (interval %s, timeout %s)", attempt, interval, budget)
+	outcome := fmt.Sprintf("poll exhausted after %d attempts (interval %s, timeout %s)", attempt, interval, budget)
+	if cancelled {
+		outcome = fmt.Sprintf("poll cancelled after %d attempts (interval %s, timeout %s): %s", attempt, interval, budget, ctx.Err())
+	}
 	if sr.Error != "" {
-		sr.Error += "; " + exhausted
+		sr.Error += "; " + outcome
 	} else {
-		sr.Error = exhausted
+		sr.Error = outcome
 	}
 	return sr, false
 }

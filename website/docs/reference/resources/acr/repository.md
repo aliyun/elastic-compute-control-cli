@@ -127,6 +127,7 @@ List repositories
 | API | When called | Purpose |
 |---|---|---|
 | `ListRepository` | Every time the command runs. | Read the resource view. |
+| `ListRepoTag` | When `--filter tag=` is specified. | Keep only repositories that hold an image tag with the requested name by paging ListRepoTag for each repository on the current page. (repeated) |
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

@@ -254,7 +254,7 @@ ecctl acr rule list [flags]
 
 | API | 调用时机 | 用途 |
 |---|---|---|
-| `ListScanRule` | `--rule-type` 不等于 `scan` 且指定 `--scan-type` 或 `--rule-type` 不等于 `lifecycle` 且指定 `--enable-delete-tag` 或 `--rule-type` 不等于 `sync` 且指定 `--target-instance` 或 `--rule-type` 不等于 `sync` 且指定 `--target-region` 或 `--rule-type` 不等于 `chain` 且 `--rule-type` 不等于 `sync` 且指定 `--namespace` 或 `--rule-type` 不等于 `chain` 且 `--rule-type` 不等于 `sync` 且指定 `--repo` 时 | 执行资源操作。 |
+| `ListScanRule` | `--rule-type` 不等于 `scan` 且指定 `--filter scan-type=` 或 `--rule-type` 不等于 `lifecycle` 且指定 `--filter enable-delete-tag=` 或 `--rule-type` 不等于 `sync` 且指定 `--filter target-instance=` 或 `--rule-type` 不等于 `sync` 且指定 `--filter target-region=` 或 `--rule-type` 不等于 `chain` 且 `--rule-type` 不等于 `sync` 且指定 `--filter namespace=` 或 `--rule-type` 不等于 `chain` 且 `--rule-type` 不等于 `sync` 且指定 `--filter repo=` 时 | 执行资源操作。 |
 | `ListRepoBuildRule` | `--rule-type` 等于 `build` 时 | 读取资源视图。 |
 | `ListRepoTrigger` | `--rule-type` 等于 `trigger` 时 | 读取资源视图。 |
 | `ListScanRule` | `--rule-type` 等于 `scan` 时 | 读取资源视图。 |

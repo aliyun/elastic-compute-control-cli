@@ -24,7 +24,7 @@ type apiCallCacheBranch struct {
 func operationAPICalls(resource spec.ResourceSpec, operation spec.Operation, lang string) []APICall {
 	localizer := i18n.NewLocalizer(lang)
 	if len(operation.Workflow) == 0 {
-		return describeAPICalls(resource, operation, probeAPICall(resource, operation.Call.Probe, "", localizer), lang)
+		return describeAPICalls(resource, operation, probeAPICall(resource, operation.Call.Probe, "", lang, localizer), lang)
 	}
 
 	calls := make([]APICall, 0)
@@ -116,6 +116,15 @@ func operationAPICalls(resource spec.ResourceSpec, operation spec.Operation, lan
 				Purpose:   localizer.Message(purposeID),
 				Cached:    cached,
 			})
+			for _, hookCall := range probe.Hooks.APICalls {
+				calls = append(calls, APICall{
+					API:       hookCall.API,
+					Phase:     hookCall.Phase,
+					Condition: combineAPIConditions(probeCondition, hookCall.Condition),
+					Purpose:   hookCall.Purpose.Text(lang),
+					Repeated:  true,
+				})
+			}
 			cache = &apiCallCache{probe: step.Probe, ids: ids, condition: probeCondition}
 		case step.Hook != "":
 			for _, hookCall := range step.APICalls {
@@ -142,17 +151,27 @@ func describeAPICalls(resource spec.ResourceSpec, operation spec.Operation, call
 	return calls
 }
 
-func probeAPICall(resource spec.ResourceSpec, name, condition string, localizer *i18n.Localizer) []APICall {
+func probeAPICall(resource spec.ResourceSpec, name, condition, lang string, localizer *i18n.Localizer) []APICall {
 	probe, ok := resource.Probes[name]
 	if !ok || probe.API == "" {
 		return nil
 	}
-	return []APICall{{
+	calls := []APICall{{
 		API:       probe.API,
 		Phase:     "readback",
 		Condition: condition,
 		Purpose:   localizer.Message("SchemaAPICallPurpose.Readback"),
 	}}
+	for _, hookCall := range probe.Hooks.APICalls {
+		calls = append(calls, APICall{
+			API:       hookCall.API,
+			Phase:     hookCall.Phase,
+			Condition: combineAPIConditions(condition, hookCall.Condition),
+			Purpose:   hookCall.Purpose.Text(lang),
+			Repeated:  true,
+		})
+	}
+	return calls
 }
 
 func waiterAPICall(resource spec.ResourceSpec, name, condition string, localizer *i18n.Localizer) (APICall, string, bool) {

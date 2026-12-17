@@ -254,7 +254,7 @@ List rules of the selected --rule-type
 
 | API | When called | Purpose |
 |---|---|---|
-| `ListScanRule` | When `--rule-type` does not equal `scan` and `--scan-type` is specified or `--rule-type` does not equal `lifecycle` and `--enable-delete-tag` is specified or `--rule-type` does not equal `sync` and `--target-instance` is specified or `--rule-type` does not equal `sync` and `--target-region` is specified or `--rule-type` does not equal `chain` and `--rule-type` does not equal `sync` and `--namespace` is specified or `--rule-type` does not equal `chain` and `--rule-type` does not equal `sync` and `--repo` is specified. | Perform the resource operation. |
+| `ListScanRule` | When `--rule-type` does not equal `scan` and `--filter scan-type=` is specified or `--rule-type` does not equal `lifecycle` and `--filter enable-delete-tag=` is specified or `--rule-type` does not equal `sync` and `--filter target-instance=` is specified or `--rule-type` does not equal `sync` and `--filter target-region=` is specified or `--rule-type` does not equal `chain` and `--rule-type` does not equal `sync` and `--filter namespace=` is specified or `--rule-type` does not equal `chain` and `--rule-type` does not equal `sync` and `--filter repo=` is specified. | Perform the resource operation. |
 | `ListRepoBuildRule` | When `--rule-type` equals `build`. | Read the resource view. |
 | `ListRepoTrigger` | When `--rule-type` equals `trigger`. | Read the resource view. |
 | `ListScanRule` | When `--rule-type` equals `scan`. | Read the resource view. |

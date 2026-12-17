@@ -57,6 +57,62 @@ func TestHookWorkflowStepsDescribeRepeatedReadbackCallsAndBreakProbeCache(t *tes
 	}
 }
 
+func TestProbeHookAPICallsDescribeDerivedFilterCalls(t *testing.T) {
+	resource := spec.ResourceSpec{
+		Probes: map[string]spec.Probe{"list": {
+			API: "ListRepository",
+			Hooks: spec.ProbeHooks{
+				After:          []string{"filter_repositories_by_tag"},
+				RecordAPICalls: true,
+				APICalls: []spec.HookAPICall{{
+					Hook:      "filter_repositories_by_tag",
+					API:       "ListRepoTag",
+					Phase:     "derive",
+					Condition: `input.tag != ""`,
+					Purpose: spec.LocalizedText{
+						"en":    "Keep only repositories that hold the requested tag.",
+						"zh-CN": "仅保留含有指定镜像版本的仓库。",
+					},
+				}},
+			},
+		}},
+	}
+	input := spec.OperationInput{Controls: spec.OperationFields{{Name: "filter"}}}
+	filters := map[string]spec.Filter{"tag": {Target: "tag"}}
+	operations := map[string]spec.Operation{
+		"workflow": {Input: input, Filters: filters, Workflow: []spec.WorkflowStep{{Probe: "list", Many: true}}},
+		"call":     {Input: input, Filters: filters, Call: spec.OperationCall{Probe: "list", Many: true}},
+	}
+	for name, operation := range operations {
+		for _, tc := range []struct {
+			lang        string
+			purpose     string
+			description string
+		}{
+			{"en", "Keep only repositories that hold the requested tag.", "When `--filter tag=` is specified."},
+			{"zh-CN", "仅保留含有指定镜像版本的仓库。", "指定 `--filter tag=` 时"},
+		} {
+			calls := operationAPICalls(resource, operation, tc.lang)
+			if len(calls) != 2 {
+				t.Fatalf("%s/%s probe hook api calls missing from trace: %+v", name, tc.lang, calls)
+			}
+			if calls[0].API != "ListRepository" || calls[0].Phase != "readback" || calls[0].Condition != "" {
+				t.Fatalf("%s/%s probe readback changed: %+v", name, tc.lang, calls[0])
+			}
+			derived := calls[1]
+			if derived.API != "ListRepoTag" || derived.Phase != "derive" || !derived.Repeated || derived.Cached {
+				t.Fatalf("%s/%s derived call = %+v", name, tc.lang, derived)
+			}
+			if derived.Condition != `input.tag != ""` || derived.ConditionDescription != tc.description {
+				t.Fatalf("%s/%s derived condition = %+v, want %q", name, tc.lang, derived, tc.description)
+			}
+			if derived.Purpose != tc.purpose {
+				t.Fatalf("%s/%s derived purpose = %q, want %q", name, tc.lang, derived.Purpose, tc.purpose)
+			}
+		}
+	}
+}
+
 func TestAPIConditionsPreserveQuotedDisjunctionsAndDryRunAlternatives(t *testing.T) {
 	for _, condition := range []string{`input.name == "escaped\" || still quoted"`, `input.name == 'escaped\' || still quoted'`} {
 		if apiConditionHasTopLevelDisjunction(condition) {
