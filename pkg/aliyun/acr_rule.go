@@ -41,7 +41,7 @@ var acrRuleStructuralFields = map[string]bool{
 
 var acrRuleControlFields = map[string]bool{
 	"limit": true, "page": true, "filter": true, "no_wait": true, "timeout": true,
-	"dry_run": true, "all": true, "next_token": true, "api_param": true,
+	"all": true, "next_token": true, "api_param": true,
 }
 
 func acrRuleFieldSet(names ...string) map[string]bool {

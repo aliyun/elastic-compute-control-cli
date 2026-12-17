@@ -1213,6 +1213,22 @@ steps:
       $.error.kind: { eq: client }
       $.error.code: { eq: RuleTypeFieldMismatch }
 
+  - name: scan create dry run is rejected
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type scan
+      --rule-name {{.resource_prefix}}-scan-dry
+      --scan-scope INSTANCE
+      --trigger-type MANUAL
+      --repo-tag-filter-pattern '.*'
+      --dry-run
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: RuleTypeFieldMismatch }
+
   - name: get missing rule type is rejected
     depends_on: [verify source instance advanced]
     run: >

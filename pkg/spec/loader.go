@@ -307,6 +307,7 @@ type Binding struct {
 	// expression resolved against the execution context. It does not change
 	// $context.region or any RegionId request parameter.
 	EndpointRegion    string            `yaml:"endpoint_region"`
+	ClientReject      bool              `yaml:"client_reject"`
 	Each              string            `yaml:"each"`
 	Capture           any               `yaml:"capture"`
 	Hooks             BindingHooks      `yaml:"hooks"`

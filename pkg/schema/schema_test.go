@@ -52,6 +52,36 @@ func TestProductSurfacesStayUnderAgentBudget(t *testing.T) {
 	}
 }
 
+func TestACRRuleClientRejectBindingsStayOutOfSchema(t *testing.T) {
+	list, ok := CommandForLanguageMode("acr.rule.list", "en", CommandSchemaFull)
+	if !ok {
+		t.Fatal("acr.rule.list schema not found")
+	}
+	if list.Kind != "read" || list.Risk.Level != "low" {
+		t.Fatalf("list kind/risk = %s/%s, want read/low", list.Kind, list.Risk.Level)
+	}
+	if list.Contract != nil {
+		t.Fatalf("read-only list must not carry a mutation contract: %#v", list.Contract)
+	}
+	for _, call := range list.APICalls {
+		if call.Phase == "operation" {
+			t.Fatalf("list must not declare a mutation api call: %#v", call)
+		}
+	}
+	update, ok := CommandForLanguageMode("acr.rule.update", "en", CommandSchemaFull)
+	if !ok {
+		t.Fatal("acr.rule.update schema not found")
+	}
+	if update.Kind != "mutation" {
+		t.Fatalf("update kind = %s, want mutation", update.Kind)
+	}
+	for _, call := range update.APICalls {
+		if call.Condition == "input.rule_type == sync" {
+			t.Fatalf("sync update must not declare cloud api calls: %#v", call)
+		}
+	}
+}
+
 func TestProductsReturnsSupportedSurfaces(t *testing.T) {
 	got := Products()
 	want := []string{"ack", "acr", "agentrun", "ecs", "lingjun", "rg", "sandbox", "tag", "vpc"}

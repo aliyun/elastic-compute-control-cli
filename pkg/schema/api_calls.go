@@ -37,7 +37,7 @@ func operationAPICalls(resource spec.ResourceSpec, operation spec.Operation, lan
 		case step.Binding != "":
 			previousCache := cache
 			binding, ok := resource.Bindings[step.Binding]
-			if !ok {
+			if !ok || binding.ClientReject {
 				cache = nil
 				continue
 			}

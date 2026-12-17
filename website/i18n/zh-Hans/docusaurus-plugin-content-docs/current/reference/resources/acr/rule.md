@@ -115,7 +115,6 @@ ecctl acr rule update <id> [flags]
 | `UpdateChain` | `--rule-type` 等于 `chain` 时 | 执行资源操作。 |
 | `UpdateArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 时 | 执行资源操作。 |
 | `UpdateArtifactLifecycleRule` | `--rule-type` 等于 `lifecycle` 时 | 执行资源操作。 |
-| `ListRepoSyncRule` | `--rule-type` 等于 `sync` 时 | 执行资源操作。 |
 | `GetScanRule` | `--rule-type` 等于 `scan` 时 | 读取资源视图。 |
 | `GetChain` | `--rule-type` 等于 `chain` 时 | 读取资源视图。 |
 | `GetArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 时 | 读取资源视图。 |
@@ -250,11 +249,10 @@ ecctl acr rule list [flags]
 
 列出所选 --rule-type 类型的规则
 
-- 类型：`mutation` · 风险：medium
+- 类型：`read` · 风险：low
 
 | API | 调用时机 | 用途 |
 |---|---|---|
-| `ListScanRule` | `--rule-type` 不等于 `scan` 且指定 `--filter scan-type=` 或 `--rule-type` 不等于 `lifecycle` 且指定 `--filter enable-delete-tag=` 或 `--rule-type` 不等于 `sync` 且指定 `--filter target-instance=` 或 `--rule-type` 不等于 `sync` 且指定 `--filter target-region=` 或 `--rule-type` 不等于 `chain` 且 `--rule-type` 不等于 `sync` 且指定 `--filter namespace=` 或 `--rule-type` 不等于 `chain` 且 `--rule-type` 不等于 `sync` 且指定 `--filter repo=` 时 | 执行资源操作。 |
 | `ListRepoBuildRule` | `--rule-type` 等于 `build` 时 | 读取资源视图。 |
 | `ListRepoTrigger` | `--rule-type` 等于 `trigger` 时 | 读取资源视图。 |
 | `ListScanRule` | `--rule-type` 等于 `scan` 时 | 读取资源视图。 |
