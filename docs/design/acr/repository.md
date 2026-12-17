@@ -96,7 +96,7 @@ RepoId（`crr-`）是稳定主键；`RepoNamespaceName+RepoName` 是实例内自
 
 ListRepoTag 契约（官方文档与固定元数据逐项核对一致）：请求 `InstanceId`（必填）、`RepoId`（必填）、`PageNo`/`PageSize`（可选，文档标 deprecated，PageSize ≤ 100）、`NextToken`/`MaxResults`（可选，优先级高于 PageNo/PageSize）；响应 `Images[]`（Tag/Digest/ImageId/ImageSize/Status/ImageCreate/ImageUpdate）、`NextToken`、`TotalCount`、`Code`、`IsSuccess`。文档错误码表列 500 SystemError、403 NoPrivilege，未列 HTTP200 业务码形态，后者以 R1 实测为准。
 
-实现落点：空检查是跨 API 派生，spec schema 无法表达，用 Go before-hook 替换现有 `validate_delete_force`；`pkg/i18n` 新增 `RepositoryNotEmpty` 消息（en/zh），旧 `RepositoryDeleteRequiresForce` 随旧语义退役；spec 中 `--force` 描述更新为「跳过空检查并确认级联删除全部镜像」。delete 不隐式删除命名空间或其他依赖资源；命名空间清理是独立操作（`ecctl acr namespace delete`）。删除是同步接口，删除后以 GetRepository 确认 NotFound（exit 4）作为消失断言。
+实现落点：空检查是跨 API 派生，spec schema 无法表达，用 Go before-hook 替换现有 `validate_delete_force`；`pkg/i18n` 新增 `RepositoryNotEmpty` 消息（en/zh），旧 `RepositoryDeleteRequiresForce` 随旧语义退役；spec 中 `--force` 描述更新为「跳过空检查并确认级联删除全部镜像」。delete 不隐式删除命名空间或其他依赖资源；命名空间清理是独立操作（`ecctl acr namespace delete`）。删除是异步接口：官方文档未声明同步/异步语义，2026-12-17 live R3 实证 DeleteRepository 返回 `deleted=true` 后短暂窗口内 GetRepository 仍返回 `RepoStatus=DELETING`（实测约 5s，空仓库 `--force` 删除同样存在该窗口），随后归一 `REPO_NOT_EXIST`（NotFound exit 4）；证据 RequestId `01A28210-7907-5079-B587-3137FFED9020`（DeleteRepository）→ 立即 get exit 0 DELETING → `01A28211-2FAF-586F-9A2C-25B3D48C64CF`（REPO_NOT_EXIST）。消失断言相应定义为「删除后以 GetRepository **有限轮询**确认 NotFound（exit 4）」：固定间隔+超时上限，DELETING 窗口内不判失败，超时仍未 NotFound 才判失败，不无限重试；CLI delete 的行为与输出不变（不加等待，见下文 runner 轮询扩展）。
 
 残余风险：预检与删除之间存在竞态窗口，窗口内其他客户端推送的镜像仍可能被级联删除；delete 参考页如实说明该非原子语义，并建议删除前暂停流水线与其他写入者。
 
@@ -199,7 +199,7 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 
 - 新增 `with_tags` control（仅 get）、`tag` schema 字段与 list filter key、tags probe、get workflow 的 `as: repo` 捕获与条件 tags step、list probe after hook。未传 `--with-tags`/`--filter tag=` 时，get/list 的 API 调用、输出字段、分页与 total 行为逐字节不变；create/update/delete 完全不动，delete 空检查 hook 不改。
 - probe `hooks.after` 引擎扩展向后兼容：未声明 hooks 的 probe 走原路径；loader 对无 hooks 的 spec 校验不变。
-- 共享面：`specs/acr/repository.yaml`、`pkg/spec/catalog_generated.go`（`make generate`）、`pkg/spec/loader.go`+`specs/hooks.go`+`pkg/engine/probe.go`（新增扩展点，additive）、`e2e/coverage.yaml`、`drift-baseline.json` 增量、`docs/design/cli-design-rules.md` §7 登记、website repository en/zh 参考页（gen:reference 再生成）。与兄弟子项 `tag.image-version`（tag 产品，specs/tag/）无强依赖、可并行；共享 catalog/coverage/drift-baseline 以先合入者为基、后者 rebase 追加，仅追加本资源条目，避免重复修改已交付共享文件。本子项从最新 `origin/main`（当前 2ff9036）实施。
+- 共享面：`specs/acr/repository.yaml`、`pkg/spec/catalog_generated.go`（`make generate`）、`pkg/spec/loader.go`+`specs/hooks.go`+`pkg/engine/probe.go`（新增扩展点，additive）、`e2e/internal/scenario`+`e2e/internal/runner`+`e2e/internal/caselint`+`e2e/CASE_AUTHORING.md`（opt-in `poll` 断言级有限轮询扩展，additive，未声明 poll 的用例行为与字节不变）、`e2e/coverage.yaml`、`drift-baseline.json` 增量、`docs/design/cli-design-rules.md` §7 登记、website repository en/zh 参考页（gen:reference 再生成）。与兄弟子项 `tag.image-version`（tag 产品，specs/tag/）无强依赖、可并行；共享 catalog/coverage/drift-baseline 以先合入者为基、后者 rebase 追加，仅追加本资源条目，避免重复修改已交付共享文件。本子项从最新 `origin/main`（当前 2ff9036）实施。
 - ListRepoTag 已被 delete binding 的 `api_calls` 声明消费，本轮 probe hook 复用同一 API，drift 覆盖不新增未声明 API；probe `api_calls` 声明为留痕增量。
 
 ## 验证与清理
@@ -218,7 +218,7 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 4. 客户端冲突：`list --filter tag=a --filter tag=b` → exit 1 `ConflictingParameters`，零 API 调用。
 5. 非空展示（fixture 步骤，`requires_prerequisites: [acr.repository_image]`）：`get <fixture-repo-id> --instance ... --with-tags` → `tags` 含 v1/v2（每项 tag/digest/image_size/status/image_create/image_update 非空断言）、`tag_count=2`、无 `tags_next_token`。
 6. 命中过滤（fixture）：`list --instance ... --filter repo-namespace=<fixture-ns> --filter tag=v1` → 含 fixture 仓库、无顶层 total；`--filter tag=ecctl-absent-<run-id>`（同 namespace 约束）→ 不含 fixture 仓库。
-7. 既有 delete 安全语义步骤（空检查、非空拒删、--force、name 对删除）原样保留；非空拒删步骤继续以 ListRepoTag `TotalCount>=1` 守卫。
+7. 既有 delete 安全语义步骤（空检查、非空拒删、--force、name 对删除）保留，非空拒删步骤继续以 ListRepoTag `TotalCount>=1` 守卫；仅两处消失断言（步骤 6/8 删除后的 get）由「立即 NotFound」改为「有限轮询 NotFound（exit 4）」，以匹配异步删除契约（见下文「消失断言的有限轮询」）。
 
 fixture 就绪前步骤 5/6 不进入 live 执行（与既有非空拒删步骤同一 gate）；展示/过滤的 live-pass 断言以 fixture 就绪为前提，不预设离线例外。
 
@@ -231,7 +231,7 @@ fixture 就绪前步骤 5/6 不进入 live 执行（与既有非空拒删步骤�
 - 除该条 ACL 外不对共享实例做任何变配；不删除/重建实例。
 - 若批准时未授权该 ACL 增删（打回或附条件批准），fixture 准备不执行，live 阶段就具体缺项走人工 Gate。
 
-### delete 安全语义的 E2E 覆盖（2026-11-30 轮已交付，原样保留）
+### delete 安全语义的 E2E 覆盖（2026-11-30 轮已交付；本轮仅两处消失断言改为有限轮询，其余原样保留）
 
 最小依赖与断言（run-id 前缀命名，public 面）：
 
@@ -240,10 +240,24 @@ fixture 就绪前步骤 5/6 不进入 live 执行（与既有非空拒删步骤�
 3. `ecctl acr repository get <repo_id> --instance ...` 与 name 对 `get --namespace <run-ns> --name <run-repo-a>` → 回读一致（自然键归一）。
 4. `ecctl acr repository list --instance ... --filter repo-namespace=<run-ns>` → 列表含本仓库。
 5. `ecctl acr repository update <repo_id> --instance ... --repo-type PUBLIC --summary <new-text> --tag-immutability false` → get 回读 repo-type=PUBLIC、summary 更新、tag-immutability=false。
-6. 空仓库无 `--force` 删除：`ecctl acr repository delete <repo_id> --instance ...`（run-scoped 仓库无镜像）→ 成功，`actions[]` 含 ListRepoTag 空检查证据；随后 get 断言 NotFound（exit 4）。
+6. 空仓库无 `--force` 删除：`ecctl acr repository delete <repo_id> --instance ...`（run-scoped 仓库无镜像）→ 成功，`actions[]` 含 ListRepoTag 空检查证据；随后 get 有限轮询断言 NotFound（exit 4）（`poll: {interval: 5s, timeout: 60s}`，容忍异步 DELETING 窗口）。
 7. 非空仓库阻止（专用 fixture，见下节）：先以辅助 `ecctl call cr ListRepoTag` 断言 fixture `TotalCount >= 1`（防止 fixture 意外为空时误删）；`ecctl acr repository delete <fixture-repo-id> --instance ...`（无 `--force`）→ 断言 exit 1、code `RepositoryNotEmpty`、未发生删除；随后 get 回读 fixture 仍存在、ListRepoTag `TotalCount` 不变。该步骤声明步骤级 `requires_prerequisites: [acr.repository_image]`。该前置当前为待完成前提（见下节），fixture 就绪前本步骤不进入 live 执行；非空拒删的验证目标保留。
-8. `--force` 跳过检查 + name 对删除：创建第二个 run-scoped 仓库 `<run-repo-b>` → `ecctl acr repository delete --instance ... --namespace <run-ns> --name <run-repo-b> --force` → 成功，`actions[]` 含 GetRepository 解析、不含 ListRepoTag（跳过证据）；随后 get 断言 NotFound。
+8. `--force` 跳过检查 + name 对删除：创建第二个 run-scoped 仓库 `<run-repo-b>` → `ecctl acr repository delete --instance ... --namespace <run-ns> --name <run-repo-b> --force` → 成功，`actions[]` 含 GetRepository 解析、不含 ListRepoTag（跳过证据）；随后 get 有限轮询断言 NotFound（exit 4）（poll 参数同步骤 6）。
 9. 离线单测（CallRaw 层 mock，补齐 live 无法构造的形态）：多页遍历后页出现镜像 → 阻止；中途页查询失败 → 阻止且无 DeleteRepository 调用；HTTP200 业务码失败 → 阻止；全部页为空 → 放行；`--force` 时有镜像也跳过检查；name 对 + 无 `--force` 先解析后检查；`REPO_NOT_EXIST` → NotFound exit 4。
+
+### 消失断言的有限轮询（runner opt-in 扩展，本轮新增）
+
+背景与根因：live R3（2026-12-17，候选 85dc9c0）整案唯一失败步为基线用例步骤 `force-deleted repository is absent`——force 删除返回 `deleted=true` 后立即 GetRepository，服务端在异步 DELETING 窗口内返回 exit 0，用例期望 exit 4 not_found（R2 同步通过属时序偶然）。runner 现状无断言级重试：`stepRetryDelays` 仅覆盖瞬态网络错误，Step schema 无 retry/poll 字段，`run` 直接 exec 非 shell，无法在用例内写轮询循环。修复必须扩展 runner 或调整断言语义，二者均涉验收决策，故随本设计重审。
+
+选定方案（A）：Step 新增 opt-in `poll` 字段（mapping，子字段 `interval`/`timeout`，Go duration 字符串如 `5s`/`60s`）。语义：执行步骤命令并评估 exit/expect/assert，任一不通过则等待 `interval` 后重跑整条步骤命令，直至全部通过或累计时间达到 `timeout`；通过时以该次尝试的输出为准（capture 取最终成功尝试）；超时失败时报告最后一次尝试的完整诊断与尝试次数。有界：尝试次数上限 = ⌊timeout/interval⌋+1，不无限重试；每次失败尝试记录尝试序号与失败摘要日志（RequestId 留痕）。既有瞬态网络错误重试保留为单次尝试内部行为，与 poll 正交、互不改变。
+
+安全边界（caselint 强制校验）：`poll` 仅允许用于 `run` 为只读查询命令（`get`/`list`）且无 `teardown` 的步骤；对 mutation 命令（create/update/delete 等）、`local` action 或带 teardown 的步骤一律拒绝，杜绝断言失败触发重跑变更操作。取值约束：`0 < interval ≤ timeout ≤ 300s`。未声明 `poll` 的步骤与用例行为、字节逐字不变。
+
+应用与参数：仅两处消失断言步骤 `deleted repository is absent` 与 `force-deleted repository is absent` 声明 `poll: {interval: 5s, timeout: 60s}`（实测 DELETING 窗口约 5s，60s 为 12 倍裕量，最多 13 次尝试）。验收目标「删除后 GetRepository NotFound（exit 4）、`$.error.kind=not_found`」不变，仅容忍异步窗口；仓库永不消失仍会在超时后失败，不弱化消失语义。
+
+落点与验证：`e2e/internal/scenario/scenario.go`（Step 字段与解析）、`e2e/internal/runner/runner.go`（poll 执行环）、`e2e/internal/caselint/lint.go`（安全边界与取值校验）、`e2e/CASE_AUTHORING.md` §5（轮询用法与边界）、对应单测：首尝即过（零额外调用）、DELETING→NotFound 转移后通过、超时失败报告最后一次尝试与尝试次数、caselint 各拒绝形态（mutation/local/teardown/非法 duration/interval>timeout/超上限）、无 poll 用例行为不变。用例文件变更 → case fingerprint 变化 → live 轮整案重跑 repository-lifecycle（R2 修复本就要求整案重跑，不新增轮次负担）。CLI 生产代码零变更、零新增 API 调用声明、零新增 RAM 权限与计费。
+
+已否决备选：B｜缺席断言放宽为接受 DELETING 或 not_found——改动最小但仓库永不消失也会通过，弱化「消失」验收语义，不采纳；C｜CLI delete 内加等待——违反 additive「不改既有 delete 行为/输出」约束，超出范围，不采纳。
 
 ### 专用非空 fixture（一次性准备，待完成前提）
 
