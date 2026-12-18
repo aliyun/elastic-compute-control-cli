@@ -228,6 +228,22 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 - [ListRepoBuildRecordLog](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepobuildrecordlog)：查询构建日志（InstanceId + BuildRecordId 必填，RepoId 可选，`--offset` 为日志行偏移）。
 
 注意事项：请求侧无 PageSize 参数，`--offset` 为行偏移游标（默认 0）；输出根 `build_record_logs`，`pagination{page,page_size,total}` 取自响应 PageNo/PageSize/TotalCount。详见 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
+## `ecctl acr repository artifact-build-rule create`
+
+调用 API：
+
+- [CreateArtifactBuildRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createartifactbuildrule)：为镜像仓库创建加速镜像构建规则，返回 `BuildRuleId`。
+- [GetArtifactBuildRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getartifactbuildrule)：创建后回读规则视图（同步默认）。
+
+注意事项：加速镜像构建规则是镜像仓库的附属对象，作为 `repository` 的 `artifact-build-rule` 子命令承载；`--instance`/`--repository` 定位仓库范围，`ScopeType=REPOSITORY` 与 `ArtifactType=ACCELERATED_IMAGE` 固定下发，`--parameters` 键归一与输出字段见独立批准的 [acr.repository.artifact-build-rule 中文资源设计](./repository-artifact-build-rule.md)。
+
+## `ecctl acr repository artifact-build-rule get`
+
+调用 API：
+
+- [GetArtifactBuildRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getartifactbuildrule)：按 InstanceId + ScopeType + ScopeId + ArtifactType + BuildRuleId 读取规则详情。
+
+注意事项：`--instance`、`--repository` 与位置参数 `<build-rule-id>` 必填；absence 业务码归一与输出视图见 [acr.repository.artifact-build-rule 中文资源设计](./repository-artifact-build-rule.md)。
 
 ## 权限与计费前提
 

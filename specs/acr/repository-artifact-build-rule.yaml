@@ -1,0 +1,170 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: artifact-build-rule
+parent: repository
+kind: regional
+aliases: [abr]
+display_name:
+  en: artifact build rule
+  zh-CN: 加速镜像构建规则
+description:
+  en: Manage repository-level accelerated image build rules in an ACR Enterprise Edition instance
+  zh-CN: 管理 ACR 企业版实例内镜像仓库的加速镜像构建规则
+examples:
+  - ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id>
+  - 'ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id> --parameters ''{"image_index_only":false,"priority":3}'''
+  - ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --repository <crr-id>
+
+identity:
+  field: id
+  prefix: crabr-
+  output_root:
+    one: build_rule
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: build rule ID (BuildRuleId)
+        zh-CN: 构建规则 ID（BuildRuleId）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    repository:
+      type: string
+      description:
+        en: repository ID that scopes the rule (ScopeId)
+        zh-CN: 规则作用域的仓库 ID（ScopeId）
+    scope_type:
+      type: string
+      enum: [REPOSITORY]
+      description:
+        en: scope in which the rule takes effect; currently only REPOSITORY
+        zh-CN: 规则生效范围；当前仅 REPOSITORY
+    scope_id:
+      type: string
+      description:
+        en: ID of the scope in which the rule takes effect (ScopeId)
+        zh-CN: 规则生效范围的 ID（ScopeId）
+    artifact_type:
+      type: string
+      enum: [ACCELERATED_IMAGE]
+      description:
+        en: artifact type; currently only ACCELERATED_IMAGE
+        zh-CN: 制品类型；当前仅 ACCELERATED_IMAGE
+    parameters:
+      type: object
+      description:
+        en: additional parameters as a JSON object or @file
+        zh-CN: 附加参数，JSON 对象或 @file
+      fields:
+        image_index_only:
+          type: boolean
+          description:
+            en: enable index-only mode
+            zh-CN: 是否开启仅索引模式
+        priority:
+          type: integer
+          min: 1
+          max: 5
+          description:
+            en: task priority, 1 to 5
+            zh-CN: 任务优先级，1 到 5
+        priority_file:
+          type: string
+          description:
+            en: Base64-encoded prefetch file list for the accelerated image, one absolute path per line
+            zh-CN: 加速镜像预取文件列表，每行一个绝对路径，Base64 编码
+
+probes:
+  detail:
+    api: GetArtifactBuildRule
+    request:
+      InstanceId: $.instance
+      ScopeType: REPOSITORY
+      ScopeId: $.repository
+      ArtifactType: ACCELERATED_IMAGE
+      BuildRuleId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.BuildRuleId
+      fields:
+        id: $.BuildRuleId
+        scope_type: $.ScopeType
+        scope_id: $.ScopeId
+        artifact_type: $.ArtifactType
+        parameters: $.Parameters
+
+bindings:
+  create_artifact_build_rule:
+    api: CreateArtifactBuildRule
+    hooks:
+      before: [normalize_artifact_build_rule_parameters]
+    request:
+      InstanceId: $.instance
+      ScopeType: REPOSITORY
+      ScopeId: $.repository
+      ArtifactType: ACCELERATED_IMAGE
+      Parameters: $.parameters
+    require_all:
+      - request: InstanceId
+      - request: ScopeType
+      - request: ScopeId
+      - request: ArtifactType
+    id_from: $.BuildRuleId
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    examples:
+      - ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id>
+      - 'ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id> --parameters ''{"image_index_only":false,"priority":3}'''
+    description:
+      en: Create an accelerated image build rule for a repository
+      zh-CN: 为镜像仓库创建加速镜像构建规则
+    help:
+      en: "The rule applies at repository scope: ScopeType=REPOSITORY and ArtifactType=ACCELERATED_IMAGE are fixed. Creating a rule requires an Enterprise Standard or Advanced instance; Financial Cloud and Government Cloud do not support it. --parameters accepts a JSON object or @file with snake_case keys (image_index_only, priority, priority_file) mapped to the API PascalCase members. After creation the command reads the rule back with GetArtifactBuildRule and fails when the rule is not found. There is no DeleteArtifactBuildRule API: the rule's lifetime follows its repository."
+      zh-CN: "规则作用于仓库范围：ScopeType=REPOSITORY、ArtifactType=ACCELERATED_IMAGE 固定下发。创建规则要求企业版标准版或高级版实例；金融云、政务云不支持。--parameters 接受 JSON 对象或 @file，键使用 snake_case（image_index_only、priority、priority_file），映射为 API 的 PascalCase 成员。创建后命令通过 GetArtifactBuildRule 回读规则视图，未命中时失败。该 API 无删除接口：规则生命周期随所属仓库。"
+    input:
+      fields:
+        - instance:
+            required: true
+        - repository:
+            required: true
+        - parameters
+    workflow:
+      - binding: create_artifact_build_rule
+      - probe: detail
+        ids:
+          - $context.id
+        as: final
+        not_found: error
+      - emit:
+          fields:
+            id: $context.id
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --repository <crr-id>
+    description:
+      en: Get an accelerated image build rule
+      zh-CN: 获取加速镜像构建规则
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - repository:
+            required: true
+    workflow:
+      - probe: detail
+        ids:
+          - $input.id
+        not_found: error

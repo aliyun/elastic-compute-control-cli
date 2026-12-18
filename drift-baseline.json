@@ -2045,6 +2045,26 @@
     },
     {
       "product": "acr",
+      "resource": "artifact-build-rule",
+      "binding": "create_artifact_build_rule",
+      "api": "CreateArtifactBuildRule",
+      "parameters": [
+        "ArtifactType",
+        "InstanceId",
+        "Parameters",
+        "ScopeId",
+        "ScopeType"
+      ],
+      "covered": [
+        "ArtifactType",
+        "InstanceId",
+        "Parameters",
+        "ScopeId",
+        "ScopeType"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "build-record",
       "binding": "cancel_build_record",
       "api": "CancelRepoBuildRecord",
@@ -6636,6 +6656,10 @@
         "NodeGroups.KeyPairName",
         "NodeGroups.LoginPassword",
         "NodeGroups.MachineType",
+        "NodeGroups.NetworkInterface.NetworkInterfaceTrafficMode",
+        "NodeGroups.NetworkInterface.NetworkInterfaceType",
+        "NodeGroups.NetworkInterface.QueuePairNumber",
+        "NodeGroups.NetworkOptions.EnableJumboFrame",
         "NodeGroups.NodeGroupDescription",
         "NodeGroups.NodeGroupName",
         "NodeGroups.Nodes.DataDisk.BurstingEnabled",
@@ -7417,6 +7441,10 @@
         "NodeGroup.KeyPairName",
         "NodeGroup.LoginPassword",
         "NodeGroup.MachineType",
+        "NodeGroup.NetworkInterface.NetworkInterfaceTrafficMode",
+        "NodeGroup.NetworkInterface.NetworkInterfaceType",
+        "NodeGroup.NetworkInterface.QueuePairNumber",
+        "NodeGroup.NetworkOptions.EnableJumboFrame",
         "NodeGroup.NodeGroupDescription",
         "NodeGroup.NodeGroupName",
         "NodeGroup.RamRoleName",

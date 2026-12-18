@@ -1,0 +1,94 @@
+# ACR accelerated image build rules live inside a repository of the shared
+# Enterprise Edition instance (acr.instance lookup prerequisite). The rule has
+# no delete API: it expires with its repository. The repository is fixture-owned
+# (acr_repository) and the run-scoped namespace comes from acr_namespace. The
+# case deletes the repository explicitly to verify the rule disappears with it;
+# cleanup order is repository then namespace, and the shared instance is never
+# created, deleted, or reconfigured.
+resource: acr/artifact-build-rule
+execution: dag
+needs: [acr_repository]
+requires_prerequisites: [acr.instance]
+serial: true
+
+steps:
+  - name: get absent build rule
+    run: >
+      ecctl acr repository artifact-build-rule get crabr-ecctl-e2e-absent-{{.run_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.stack.acr_repository_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  - name: create
+    depends_on: [get absent build rule]
+    run: >
+      ecctl acr repository artifact-build-rule create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.stack.acr_repository_id}}
+      --parameters '{"image_index_only":false,"priority":3}'
+    at: $.build_rule
+    expect:
+      id: { type: string, prefix: "crabr-" }
+      scope_type: { eq: REPOSITORY }
+      scope_id: { eq: "{{.stack.acr_repository_id}}" }
+      artifact_type: { eq: ACCELERATED_IMAGE }
+      parameters.image_index_only: { eq: false }
+      parameters.priority: { eq: 3 }
+    assert:
+      - len($.actions[?(@.action_name == "CreateArtifactBuildRule")]) >= 1
+      - len($.actions[?(@.action_name == "GetArtifactBuildRule")]) >= 1
+    capture:
+      build_rule_id: id
+
+  - name: get
+    depends_on: [create]
+    run: >
+      ecctl acr repository artifact-build-rule get {{.build_rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.stack.acr_repository_id}}
+    at: $.build_rule
+    expect:
+      id: { eq: "{{.build_rule_id}}" }
+      scope_type: { eq: REPOSITORY }
+      scope_id: { eq: "{{.stack.acr_repository_id}}" }
+      artifact_type: { eq: ACCELERATED_IMAGE }
+      parameters.image_index_only: { eq: false }
+      parameters.priority: { eq: 3 }
+      $.actions: { exists: false }
+
+  - name: delete repository
+    depends_on: [get]
+    run: >
+      ecctl acr repository delete {{.stack.acr_repository_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - len($.actions[?(@.action_name == "DeleteRepository")]) >= 1
+
+  - name: deleted repository is absent
+    depends_on: [delete repository]
+    run: >
+      ecctl acr repository get {{.stack.acr_repository_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
+    expect:
+      $.error.kind: { eq: not_found }
+
+  - name: deleted build rule is absent
+    depends_on: [deleted repository is absent]
+    run: >
+      ecctl acr repository artifact-build-rule get {{.build_rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.stack.acr_repository_id}}
+    exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
+    expect:
+      $.error.kind: { eq: not_found }

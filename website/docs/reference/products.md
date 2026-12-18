@@ -45,10 +45,11 @@ Manage Container Service for Kubernetes (ACK) clusters across their full lifecyc
 
 Manage Container Registry enterprise edition resources
 
-**10 resources**
+**11 resources**
 
 | Resource | Description |
 |---|---|
+| [repository artifact-build-rule](./resources/acr/repository-artifact-build-rule.md) | Manage repository-level accelerated image build rules in an ACR Enterprise Edition instance |
 | [repository build-record](./resources/acr/repository-build-record.md) | Manage image build executions (build records) of a repository in an ACR Enterprise Edition instance |
 | [chart](./resources/acr/chart.md) | Manage Helm Chart namespaces and repositories in an ACR Enterprise Edition instance |
 | [instance custom-domain](./resources/acr/instance-custom-domain.md) | Manage custom access domains and SSL certificate bindings for an ACR Enterprise Edition instance |

@@ -66,6 +66,9 @@ func (c *OpenAPICaller) resourceResponseError(req *openAPIRequest, response map[
 	if c.isACRCustomDomain() {
 		return c.acrCustomDomainResponseError(req, response)
 	}
+	if c.isACRArtifactBuildRule() {
+		return c.acrArtifactBuildRuleResponseError(req, response)
+	}
 	if c.isACRRule() {
 		return c.acrRuleResponseError(req, response)
 	}
