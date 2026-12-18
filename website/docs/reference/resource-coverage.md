@@ -66,6 +66,7 @@ ecctl schema --list acr
 | Resource | Actions |
 |---|---|
 | `artifact-build-task` | `get`, `cancel`, `logs` |
+| `artifact-subscription-task` | `create`, `get`, `list` |
 | `chart` | `list`, `get`, `create`, `update`, `delete` |
 | `instance custom-domain` | `create`, `update`, `delete`, `get` |
 | `instance` | `list`, `get`, `create`, `delete` |

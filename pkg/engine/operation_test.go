@@ -799,6 +799,42 @@ func TestWorkflowHookStepUnknownHookFails(t *testing.T) {
 	}
 }
 
+func TestWaiterFailureAndTimeoutKeepDetailField(t *testing.T) {
+	resource := spec.ResourceSpec{
+		Waiters: map[string]spec.Waiter{"wait": {
+			Probe: "detail", Target: "READY", Interval: "1s", Timeout: "1s",
+			Failure: spec.WaiterFailure{States: []string{"FAILED"}, DetailField: "id"},
+		}},
+		Probes: map[string]spec.Probe{"detail": {API: "GetWidget", Response: spec.ProbeResponse{
+			Item: "$", RequestID: "$.RequestId", ID: "$.WidgetId", State: "$.Status",
+		}}},
+	}
+	for _, tc := range []struct {
+		name  string
+		state string
+		code  string
+	}{
+		{"failure", "FAILED", "WaitFailed"},
+		{"timeout", "RUNNING", "WaitTimeout"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			restore := SetTimeScaleForTest(0.01)
+			defer restore()
+			observation := map[string]any{"RequestId": "req-get", "WidgetId": "w-1", "Status": tc.state}
+			caller := &fakeCaller{responses: []map[string]any{observation, observation, observation}}
+			_, err := NewExecutor(resource, caller).wait(context.Background(), Request{}, "wait", ExecutionContext{}, []string{"w-1"})
+			var app *ecerrors.AppError
+			if !errors.As(err, &app) || app.Payload().Code != tc.code || app.Payload().Detail != "w-1" {
+				t.Fatalf("err = %#v, want %s with detail w-1", err, tc.code)
+			}
+			actions := app.Actions()
+			if len(actions) == 0 || actions[0].ActionName != "GetWidget" || actions[0].RequestID != "req-get" {
+				t.Fatalf("actions = %#v, want GetWidget req-get", actions)
+			}
+		})
+	}
+}
+
 func TestWorkflowHookStepErrorPreservesResultAndActions(t *testing.T) {
 	spechooks.RegisterWorkflowOperation("engine-test", "hook-fail", "derive", func(_ context.Context, caller spechooks.OperationCaller, _ map[string]any) (map[string]any, error) {
 		if _, err := caller.CallRaw(context.Background(), "Describe", map[string]any{}); err != nil {

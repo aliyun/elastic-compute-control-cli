@@ -43,6 +43,17 @@ ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id>
 ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> --no-wait
 ```
 
+## acr artifact-subscription-task
+
+触发并追踪 ACR 企业版实例的制品订阅任务
+
+```bash
+ecctl acr artifact-subscription-task create --instance <cri-id> --rule <crasr-id>
+ecctl acr artifact-subscription-task get <crast-id> --instance <cri-id>
+ecctl acr artifact-subscription-task get <crast-id> --instance <cri-id> --with-results
+ecctl acr artifact-subscription-task list --instance <cri-id>
+```
+
 ## acr repository build-record
 
 管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录）
