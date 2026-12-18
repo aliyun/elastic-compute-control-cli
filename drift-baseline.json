@@ -2472,6 +2472,44 @@
     },
     {
       "product": "acr",
+      "resource": "privatelink-endpoint",
+      "binding": "create_endpoint",
+      "api": "CreatePrivateLinkEndpoint",
+      "parameters": [
+        "InstanceId",
+        "SecurityGroupId",
+        "ServiceId",
+        "VpcId",
+        "Zones.VswitchId",
+        "Zones.ZoneId"
+      ],
+      "covered": [
+        "InstanceId",
+        "SecurityGroupId",
+        "ServiceId",
+        "VpcId",
+        "Zones.VswitchId",
+        "Zones.ZoneId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "privatelink-endpoint",
+      "binding": "delete_endpoint",
+      "api": "DeletePrivateLinkEndpoint",
+      "parameters": [
+        "EndpointId",
+        "InstanceId",
+        "ServiceId"
+      ],
+      "covered": [
+        "EndpointId",
+        "InstanceId",
+        "ServiceId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "privatelink-endpoint-service",
       "binding": "create_privatelink_endpoint_service",
       "api": "CreatePrivateLinkEndpointService",
@@ -6588,6 +6626,9 @@
         "NodeGroups.KeyPairName",
         "NodeGroups.LoginPassword",
         "NodeGroups.MachineType",
+        "NodeGroups.NetworkInterface.NetworkInterfaceTrafficMode",
+        "NodeGroups.NetworkInterface.NetworkInterfaceType",
+        "NodeGroups.NetworkInterface.QueuePairNumber",
         "NodeGroups.NodeGroupDescription",
         "NodeGroups.NodeGroupName",
         "NodeGroups.Nodes.DataDisk.BurstingEnabled",
@@ -7369,6 +7410,9 @@
         "NodeGroup.KeyPairName",
         "NodeGroup.LoginPassword",
         "NodeGroup.MachineType",
+        "NodeGroup.NetworkInterface.NetworkInterfaceTrafficMode",
+        "NodeGroup.NetworkInterface.NetworkInterfaceType",
+        "NodeGroup.NetworkInterface.QueuePairNumber",
         "NodeGroup.NodeGroupDescription",
         "NodeGroup.NodeGroupName",
         "NodeGroup.RamRoleName",

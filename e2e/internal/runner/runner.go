@@ -1376,6 +1376,14 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 		if captureFailed {
 			continue
 		}
+		if ps.Wait != nil {
+			if err := waitFixtureReady(ctx, opt, execCfg, ps, data); err != nil {
+				sc.Steps[len(sc.Steps)-1].Status = report.StatusFail
+				sc.Steps[len(sc.Steps)-1].Error = err.Error()
+				failures[ps.ID] = err.Error()
+				continue
+			}
+		}
 		if ps.ID == "volume_oss_bucket_info" {
 			if err := validVolumeFixtureBucketInfo(cl, stackVars, res); err != nil {
 				sc.Steps[len(sc.Steps)-1].Status = report.StatusFail
@@ -1433,6 +1441,48 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 		}
 	}
 	return failures
+}
+
+// waitFixtureReady polls the provision step's read-only readiness probe until
+// the observed field equals the target value or the budget is exhausted. The
+// create command itself is never re-run; teardown is already registered, so a
+// timeout still cleans the accepted resource up.
+func waitFixtureReady(ctx context.Context, opt Options, execCfg execpkg.Config, ps ProvisionStep, data map[string]any) error {
+	interval, budget, err := ps.Wait.Durations()
+	if err != nil {
+		return err
+	}
+	deadline := time.Now().Add(budget)
+	last := "no probe result"
+	for {
+		cmd, err := vars.Render(ps.Wait.Run, data)
+		if err != nil {
+			return fmt.Errorf("wait render: %w", err)
+		}
+		sctx, cancel := context.WithTimeout(ctx, opt.StepTimeout)
+		res := execpkg.Run(sctx, execCfg, cmd)
+		cancel()
+		if res.Err == nil && res.Exit == 0 {
+			if val, ok := captureValue(res.JSON, ps.Wait.At, ps.Wait.Field); ok {
+				if fmt.Sprintf("%v", val) == ps.Wait.Equals {
+					return nil
+				}
+				last = fmt.Sprintf("%s=%v", ps.Wait.Field, val)
+			} else {
+				last = fmt.Sprintf("path %q not found", ps.Wait.Field)
+			}
+		} else {
+			last = failureDetail(res)
+		}
+		if !time.Now().Add(interval).Before(deadline) {
+			return fmt.Errorf("wait timeout after %s: %s", budget, last)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(interval):
+		}
+	}
 }
 
 func directFailedDependency(step ProvisionStep, failures map[string]string) string {

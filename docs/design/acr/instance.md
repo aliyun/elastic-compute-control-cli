@@ -329,6 +329,36 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 
 - [ListPrivateLinkEndpointServices](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listprivatelinkendpointservices)：列出实例的终端节点服务（token 分页）。
 
+## 嵌套资源 `instance privatelink-endpoint`
+
+PrivateLink 终端节点连接作为 `instance` 的嵌套子资源交付（#240，规范资源 ID `acr.instance.privatelink-endpoint`），完整设计见 [docs/design/acr/instance-privatelink-endpoint.md](./instance-privatelink-endpoint.md)。三元组 `(InstanceId, ServiceId, EndpointId)` 定位，EndpointId 云生成（`crep-` 前缀）；命令面 `ecctl acr instance privatelink-endpoint create/delete/get/list`，无 update API。依赖含 ACR PrivateLink 接口的元数据批次（#256）与 RUNNING 状态的终端节点服务（#239 接口族，仅作 E2E 前置，不新增命令）。以下按操作登记其 API 契约，细节以该设计卡为准。
+
+## `ecctl acr instance privatelink-endpoint create`
+
+调用 API：
+
+- [CreatePrivateLinkEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createprivatelinkendpoint)：在客户端 VPC 创建接口终端节点。InstanceId/ServiceId/SecurityGroupId/VpcId/Zones 全部必填；Zones 为 JSON 对象数组，按设计规则以可重复自然单数 flag 内联 `--zone zone-id=…,vswitch=…`；无 ClientToken 幂等参数。
+- [GetPrivateLinkEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getprivatelinkendpoint)：创建后轮询至 RUNNING（PENDING/CREATING 为 pending，FAILED 为失败终态；默认 5s 间隔 / 300s 超时，`--timeout` 可覆盖；`--no-wait` 仅返回 id/status）。
+
+## `ecctl acr instance privatelink-endpoint delete`
+
+调用 API：
+
+- [DeletePrivateLinkEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteprivatelinkendpoint)：异步受理删除（响应仅 Code/Success/RequestId）。
+- [GetPrivateLinkEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getprivatelinkendpoint)：删除后轮询直至 absent（NotFound 归一 exit 4）。叶子资源无级联子资源、无预检，不提供 `--force`。
+
+## `ecctl acr instance privatelink-endpoint get`
+
+调用 API：
+
+- [GetPrivateLinkEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getprivatelinkendpoint)：按三元组查询；输出 id/status/vpc/security_group/service/instance/zones[]（zone_id/vswitch/ip）/owner_user_id/create_time/modify_time。HTTP 200 业务码 absence（预期形如 ENDPOINT_NOT_EXIST）经 per-product caller hook 显式归一 NotFound，真实码以 live 裸调实证为准；HTTP 404 Endpoint.NotFound 走通用归一。
+
+## `ecctl acr instance privatelink-endpoint list`
+
+调用 API：
+
+- [ListPrivateLinkEndpoints](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listprivatelinkendpoints)：InstanceId 必填，ServiceId 可选过滤（`--filter service=<creps-id>`）。仅 token 分页（`--limit` 1~30 默认 30、`--next-token`），输出 `pagination.next_token` 与 `total`；列表项无 security_group/zones。
+
 ## 暂不进入主命令面的 API
 
 - `GetInstanceUsage`：后续 `get --with-usage` 扩展。`GetInstanceEndpoint`/`ListInstanceEndpoint`/`GetInstanceVpcEndpoint` 已由子资源 `acr.instance.endpoint` 承载（见 [instance-endpoint.md](instance-endpoint.md)）。

@@ -76,6 +76,17 @@ ecctl acr namespace create --instance <cri-id> --name <namespace-name>
 ecctl acr namespace delete <namespace-name> --instance <cri-id>
 ```
 
+## acr instance privatelink-endpoint
+
+管理经 PrivateLink 终端节点服务私网访问 ACR 企业版实例的终端节点连接
+
+```bash
+ecctl acr instance privatelink-endpoint create --instance <cri-id> --service <creps-id> --vpc <vpc-id> --sg <sg-id> --zone zone-id=<zone-id>,vswitch=<vsw-id>
+ecctl acr instance privatelink-endpoint get <crep-id> --instance <cri-id> --service <creps-id>
+ecctl acr instance privatelink-endpoint list --instance <cri-id> --filter service=<creps-id>
+ecctl acr instance privatelink-endpoint delete <crep-id> --instance <cri-id> --service <creps-id>
+```
+
 ## acr instance privatelink-endpoint-service
 
 管理容器镜像服务企业版实例的 PrivateLink 终端节点服务
