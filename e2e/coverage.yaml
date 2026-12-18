@@ -649,26 +649,26 @@ resources:
         create:
           status: offline
           case: cases/acr/privatelink-endpoint-lifecycle.yaml
-          fingerprint: sha256:b647006342597a4b9ebf9e5e1983eed702c8a8ac7a22ca7b8e611ab70ddc393f
-          time: "2026-12-18T14:42:37.880852939+08:00"
+          fingerprint: sha256:0287456ecb8405ea0f772fa90aeb64ff24cdc1063c6f91eda24ef0fdbd170665
+          time: "2026-12-18T15:43:38.813485815+08:00"
           reason: case-changed
         delete:
           status: offline
           case: cases/acr/privatelink-endpoint-lifecycle.yaml
-          fingerprint: sha256:b647006342597a4b9ebf9e5e1983eed702c8a8ac7a22ca7b8e611ab70ddc393f
-          time: "2026-12-18T14:42:37.880852939+08:00"
+          fingerprint: sha256:0287456ecb8405ea0f772fa90aeb64ff24cdc1063c6f91eda24ef0fdbd170665
+          time: "2026-12-18T15:43:38.813485815+08:00"
           reason: case-changed
         get:
           status: offline
           case: cases/acr/privatelink-endpoint-lifecycle.yaml
-          fingerprint: sha256:b647006342597a4b9ebf9e5e1983eed702c8a8ac7a22ca7b8e611ab70ddc393f
-          time: "2026-12-18T14:42:37.880852939+08:00"
+          fingerprint: sha256:0287456ecb8405ea0f772fa90aeb64ff24cdc1063c6f91eda24ef0fdbd170665
+          time: "2026-12-18T15:43:38.813485815+08:00"
           reason: case-changed
         list:
           status: offline
           case: cases/acr/privatelink-endpoint-lifecycle.yaml
-          fingerprint: sha256:b647006342597a4b9ebf9e5e1983eed702c8a8ac7a22ca7b8e611ab70ddc393f
-          time: "2026-12-18T14:42:37.880852939+08:00"
+          fingerprint: sha256:0287456ecb8405ea0f772fa90aeb64ff24cdc1063c6f91eda24ef0fdbd170665
+          time: "2026-12-18T15:43:38.813485815+08:00"
           reason: case-changed
     privatelink-endpoint-service:
       operations:
