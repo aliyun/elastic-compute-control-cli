@@ -513,6 +513,7 @@ func (e *Executor) runSingleBinding(ctx context.Context, req Request, step spec.
 			if stderrors.As(err, &appErr) {
 				actions = append(actions, appErr.Actions()...)
 			}
+			actions = dedupeActions(actions)
 			if len(actions) == 0 {
 				actions = actionsFromError(err, transition.Call)
 			}
