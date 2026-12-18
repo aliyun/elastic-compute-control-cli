@@ -788,6 +788,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/custom-domain" ||
 		resource == "acr/rule" ||
 		resource == "acr/instance" ||
+		resource == "acr/privatelink-endpoint-service" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||

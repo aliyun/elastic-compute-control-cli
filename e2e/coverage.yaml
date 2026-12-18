@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 74
-  operations: 348
+  resources: 75
+  operations: 352
   missing_cases: 2
-  passed: 327
+  passed: 331
   not_passed: 19
 exclusions:
   - resource: acr/release
@@ -643,6 +643,32 @@ resources:
           case: cases/acr/namespace-lifecycle.yaml
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
           time: "2026-11-30T11:08:39+08:00"
+          reason: live-verified
+    privatelink-endpoint-service:
+      operations:
+        create:
+          status: live-pass
+          case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
+          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
+          time: "2026-12-17T18:29:45+08:00"
+          reason: live-verified
+        delete:
+          status: live-pass
+          case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
+          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
+          time: "2026-12-17T18:29:45+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
+          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
+          time: "2026-12-17T18:29:45+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
+          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
+          time: "2026-12-17T18:29:45+08:00"
           reason: live-verified
     repository:
       operations:

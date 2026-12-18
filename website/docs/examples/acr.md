@@ -76,6 +76,17 @@ ecctl acr namespace create --instance <cri-id> --name <namespace-name>
 ecctl acr namespace delete <namespace-name> --instance <cri-id>
 ```
 
+## acr instance privatelink-endpoint-service
+
+Manage PrivateLink endpoint services of Container Registry enterprise edition instances
+
+```bash
+ecctl acr instance privatelink-endpoint-service list --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service get <service-id> --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service create --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service delete <service-id> --instance <cri-id>
+```
+
 ## acr repository release
 
 Manage Helm Chart releases (versions) in a Chart repository of an ACR Enterprise Edition instance

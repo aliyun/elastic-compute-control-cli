@@ -2472,6 +2472,48 @@
     },
     {
       "product": "acr",
+      "resource": "privatelink-endpoint-service",
+      "binding": "create_privatelink_endpoint_service",
+      "api": "CreatePrivateLinkEndpointService",
+      "parameters": [
+        "InstanceId",
+        "ModuleName"
+      ],
+      "covered": [
+        "InstanceId",
+        "ModuleName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "privatelink-endpoint-service",
+      "binding": "delete_privatelink_endpoint_service",
+      "api": "DeletePrivateLinkEndpointService",
+      "parameters": [
+        "InstanceId",
+        "ServiceId"
+      ],
+      "covered": [
+        "InstanceId",
+        "ServiceId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "privatelink-endpoint-service",
+      "binding": "delete_privatelink_endpoint_service_force",
+      "api": "DeletePrivateLinkEndpointService",
+      "parameters": [
+        "InstanceId",
+        "ServiceId"
+      ],
+      "covered": [
+        "InstanceId",
+        "ServiceId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "release",
       "binding": "delete_chart_release",
       "api": "DeleteChartRelease",

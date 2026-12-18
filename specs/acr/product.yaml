@@ -8,6 +8,7 @@ resources:
   - chart
   - instance-custom-domain
   - instance-endpoint
+  - instance-privatelink-endpoint-service
   - repository-release
   - rule
 description:

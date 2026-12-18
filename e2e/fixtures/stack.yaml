@@ -462,3 +462,23 @@ provision:
     teardown: >
       ecctl acr instance delete {{.acr_custom_domain_instance}}
       --site cn --region ap-southeast-1
+
+  # PrivateLink endpoint services live inside an Enterprise Edition instance.
+  # Per the maintainer's 2026-12-15 direction the endpoint-service case reuses
+  # no existing resource: this run-owned, execution-scoped instance is created
+  # for the case and refunded (RefundInstance) on teardown. The instance is not
+  # taggable; ownership is the run-unique name and the cleanup journal. Creating
+  # it places a paid Enterprise_Basic subscription order; teardown refunds the
+  # actually paid amount. RefundInstance requires a direct-sales account.
+  - id: acr_instance_privatelink
+    resource: acr/instance
+    mode: create
+    lifetime: execution
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-pls
+      --spec basic --period 1 --site cn
+    at: $.instance
+    capture:
+      acr_instance_privatelink: id
+    teardown: ecctl acr instance delete {{.acr_instance_privatelink}} --site cn
