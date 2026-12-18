@@ -102,6 +102,9 @@ func (c *OpenAPICaller) resourceResponseError(req *openAPIRequest, response map[
 	if c.isACREventRule() {
 		return c.acrEventRuleResponseError(req, response)
 	}
+	if c.isACRPrivatelinkEndpoint() {
+		return c.acrPrivatelinkEndpointResponseError(req, response)
+	}
 	if !c.isFCSandboxTeam() {
 		return openAPIBusinessError(response)
 	}
