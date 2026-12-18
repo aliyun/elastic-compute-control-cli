@@ -179,7 +179,7 @@ steps:
       --region cn-beijing
     expect:
       $.deleted: { eq: true }
-      $.id: { eq: "{{.ple_id}}" }
+      $.privatelink_endpoint.id: { eq: "{{.ple_id}}" }
     assert:
       - 'len($.actions[?(@.action_name == "DeletePrivateLinkEndpoint")]) == 1'
 
