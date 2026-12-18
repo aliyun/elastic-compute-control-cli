@@ -1004,6 +1004,39 @@ func recordAction(actions *[]ecerrors.Action, action ecerrors.Action) {
 	*actions = append(*actions, action)
 }
 
+func dedupeActions(actions []ecerrors.Action) []ecerrors.Action {
+	type actionKey struct {
+		requestID        string
+		actionName       string
+		code             string
+		message          string
+		providerVerified bool
+		hasTarget        bool
+		target           ecerrors.ActionTarget
+	}
+	seen := make(map[actionKey]struct{}, len(actions))
+	deduped := make([]ecerrors.Action, 0, len(actions))
+	for _, action := range actions {
+		key := actionKey{
+			requestID:        action.RequestID,
+			actionName:       action.ActionName,
+			code:             action.Code,
+			message:          action.Message,
+			providerVerified: action.ProviderVerified,
+		}
+		if action.Target != nil {
+			key.hasTarget = true
+			key.target = *action.Target
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		deduped = append(deduped, action)
+	}
+	return deduped
+}
+
 func actionsFromError(err error, fallbackAction string) []ecerrors.Action {
 	var appErr *ecerrors.AppError
 	if stderrors.As(err, &appErr) {

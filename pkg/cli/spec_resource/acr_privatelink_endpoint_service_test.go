@@ -235,6 +235,9 @@ func TestACRPrivateLinkEndpointServiceDeleteRejectsNonEmpty(t *testing.T) {
 	if !hasAction(stdout, "ListPrivateLinkEndpoints") || hasAction(stdout, "DeletePrivateLinkEndpointService") {
 		t.Fatalf("rejected delete actions must record only the preflight: %s", stdout)
 	}
+	if got := actionCount(stdout, "ListPrivateLinkEndpoints"); got != 1 {
+		t.Fatalf("rejected delete actions must record the preflight exactly once, got %d: %s", got, stdout)
+	}
 }
 
 func TestACRPrivateLinkEndpointServiceDeleteForceSkipsPrecheck(t *testing.T) {

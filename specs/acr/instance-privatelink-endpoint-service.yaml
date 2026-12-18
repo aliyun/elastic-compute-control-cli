@@ -80,8 +80,8 @@ controls:
   timeout:
     type: duration
     description:
-      en: wait timeout; defaults to the operation's waiter timeout (create 600s, delete 300s)
-      zh-CN: 等待超时时间；默认取操作 waiter 的超时（create 600s、delete 300s）
+      en: wait timeout; defaults to the operation's waiter timeout (create 1200s, delete 300s)
+      zh-CN: 等待超时时间；默认取操作 waiter 的超时（create 1200s、delete 300s）
   limit:
     type: integer
     default: 30
@@ -140,7 +140,7 @@ waiters:
     probe: detail
     target: RUNNING
     interval: 5s
-    timeout: 600s
+    timeout: 1200s
     pending:
       - field: status
         values: [PENDING, CREATING, VERIFYING]

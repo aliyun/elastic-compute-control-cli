@@ -133,6 +133,19 @@ func TestWaiterCollectionMatchingAndLegacyEmitsPreserveContracts(t *testing.T) {
 	if len(actions) != 0 || len(appendCapability(nil, "")) != 0 {
 		t.Fatal("empty evidence recorded")
 	}
+	firstTarget := ecerrors.ActionTarget{RoleName: "role"}
+	equalTarget := ecerrors.ActionTarget{RoleName: "role"}
+	deduped := dedupeActions([]ecerrors.Action{
+		{ActionName: "ListPrivateLinkEndpoints", RequestID: "req-1"},
+		{ActionName: "ListPrivateLinkEndpoints", RequestID: "req-1"},
+		{ActionName: "ListPrivateLinkEndpoints", RequestID: "req-2"},
+		{ActionName: "AttachRole", Target: &firstTarget},
+		{ActionName: "AttachRole", Target: &equalTarget},
+		{ActionName: "AttachRole"},
+	})
+	if len(deduped) != 4 || deduped[0].RequestID != "req-1" || deduped[1].RequestID != "req-2" || deduped[2].Target == nil || deduped[3].Target != nil {
+		t.Fatalf("dedupeActions must keep the first occurrence of each full action value: %#v", deduped)
+	}
 	if !strings.Contains(jsonObjectString(map[string]any{}, map[string]any{"value": "one"}), "value") {
 		t.Fatal("valid object lost")
 	}

@@ -649,26 +649,26 @@ resources:
         create:
           status: live-pass
           case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
-          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
-          time: "2026-12-17T18:29:45+08:00"
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:44:45+08:00"
           reason: live-verified
         delete:
           status: live-pass
           case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
-          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
-          time: "2026-12-17T18:29:45+08:00"
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:44:45+08:00"
           reason: live-verified
         get:
           status: live-pass
           case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
-          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
-          time: "2026-12-17T18:29:45+08:00"
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:44:45+08:00"
           reason: live-verified
         list:
           status: live-pass
           case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
-          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
-          time: "2026-12-17T18:29:45+08:00"
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:44:45+08:00"
           reason: live-verified
     repository:
       operations:

@@ -298,6 +298,7 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 - [GetInstanceEndpoint](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceendpoint)：回读确认 Enable=false 且 Status 缺失。
 
 注意事项：仅公网入口支持状态开关；waiter 稳态等待 Enable=false 且 Status 缺失（默认 300s 超时 / 2s 间隔），`--no-wait`/`--timeout` 控制等待。完整契约见 [instance-endpoint.md](instance-endpoint.md)。
+
 ## `ecctl acr instance privatelink-endpoint-service create`
 
 调用 API：

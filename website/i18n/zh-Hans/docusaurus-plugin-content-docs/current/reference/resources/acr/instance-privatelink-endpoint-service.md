@@ -22,7 +22,7 @@ ecctl acr instance privatelink-endpoint-service create [flags]
 开通实例的终端节点访问控制，创建 PrivateLink 终端节点服务
 
 - 类型：`mutation` · 风险：medium
-- 同步：等待 `RUNNING`（waiter `running_after_create`，超时 `600s`）；用 `--no-wait` 跳过等待。
+- 同步：等待 `RUNNING`（waiter `running_after_create`，超时 `1200s`）；用 `--no-wait` 跳过等待。
 
 | API | 调用时机 | 用途 |
 |---|---|---|
