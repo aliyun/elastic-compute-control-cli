@@ -1,0 +1,448 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: build-record
+parent: repository
+kind: regional
+aliases: [br]
+display_name:
+  en: repository build record
+  zh-CN: 镜像构建记录
+description:
+  en: Manage image build executions (build records) of a repository in an ACR Enterprise Edition instance
+  zh-CN: 管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录）
+examples:
+  - ecctl acr repository build-record create --instance <cri-id> --repository <crr-id> --rule <crbr-id>
+  - ecctl acr repository build-record get <build-record-id> --instance <cri-id> --with-status --repository <crr-id>
+  - ecctl acr repository build-record list --instance <cri-id> --repository <crr-id> --page 1 --limit 100
+  - ecctl acr repository build-record logs <build-record-id> --instance <cri-id> --offset 0
+
+identity:
+  field: id
+  output_root:
+    one: build_record
+    many: build_records
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: build record ID (BuildRecordId, UUID form without a stable prefix)
+        zh-CN: 构建记录 ID（BuildRecordId，UUID 形态、无稳定前缀）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    repository:
+      type: string
+      description:
+        en: image repository ID (RepoId)
+        zh-CN: 镜像仓库 ID（RepoId）
+    rule:
+      type: string
+      description:
+        en: build rule ID that triggers the build (BuildRuleId)
+        zh-CN: 触发构建的构建规则 ID（BuildRuleId）
+    from_record:
+      type: string
+      description:
+        en: source build record ID to rerun (BuildRecordId)
+        zh-CN: 重跑来源构建记录 ID（BuildRecordId）
+    build_status:
+      type: string
+      description:
+        en: authoritative build status reported by GetRepoBuildRecordStatus (BuildStatus)
+        zh-CN: GetRepoBuildRecordStatus 返回的权威构建状态（BuildStatus）
+    status:
+      type: string
+      description:
+        en: build record status reported by GetRepoBuildRecord (Status)
+        zh-CN: GetRepoBuildRecord 返回的构建记录状态（Status）
+    start_time:
+      type: integer
+      description:
+        en: build start time (UNIX timestamp in milliseconds)
+        zh-CN: 构建开始时间（UNIX 毫秒时间戳）
+    end_time:
+      type: integer
+      description:
+        en: build end time (UNIX timestamp in milliseconds)
+        zh-CN: 构建结束时间（UNIX 毫秒时间戳）
+    image:
+      type: object
+      description:
+        en: built image information (Image)
+        zh-CN: 构建产出的镜像信息（Image）
+      fields:
+        repo_namespace_name:
+          type: string
+          description:
+            en: namespace name of the image repository
+            zh-CN: 镜像仓库命名空间名称
+        repo_name:
+          type: string
+          description:
+            en: image repository name
+            zh-CN: 镜像仓库名称
+        image_tag:
+          type: string
+          description:
+            en: image tag produced by the build
+            zh-CN: 构建产出的镜像版本
+    line_number:
+      type: integer
+      description:
+        en: log line number within the build record
+        zh-CN: 日志在构建记录内的行号
+    message:
+      type: string
+      description:
+        en: build log content
+        zh-CN: 构建日志内容
+    build_stage:
+      type: string
+      description:
+        en: build stage the log entry belongs to
+        zh-CN: 日志所在的构建阶段
+
+controls:
+  with_status:
+    type: boolean
+    description:
+      en: attach the authoritative build status from GetRepoBuildRecordStatus (requires --repository)
+      zh-CN: 附加 GetRepoBuildRecordStatus 返回的权威构建状态（需要 --repository）
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    description:
+      en: wait timeout (create defaults to 10m, cancel defaults to 5m)
+      zh-CN: 等待超时时间（create 默认 10m，cancel 默认 5m）
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum build records to return per page
+      zh-CN: 每页最多返回的构建记录数量
+  page:
+    type: integer
+    default: 1
+    description:
+      en: results page to return
+      zh-CN: 返回结果页码
+  offset:
+    type: integer
+    default: 0
+    min: 0
+    description:
+      en: log line offset to start from (forward paging uses the previous offset plus the returned page size)
+      zh-CN: 日志起始行偏移量（向后翻页使用上次偏移量加上返回的每页行数）
+
+probes:
+  detail:
+    api: GetRepoBuildRecord
+    request:
+      InstanceId: $.instance
+      BuildRecordId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.BuildRecordId
+      fields:
+        id: $.BuildRecordId
+        status: $.Status
+        start_time:
+          int: $.StartTime
+        end_time:
+          int: $.EndTime
+        image: $.Image
+  status:
+    api: GetRepoBuildRecordStatus
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      BuildRecordId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      fields:
+        build_status: $.BuildStatus
+  wait_status:
+    api: GetRepoBuildRecordStatus
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      BuildRecordId: $.id
+    hooks:
+      after: [normalize_build_record_wait_status]
+    response:
+      item: $
+      request_id: $.RequestId
+      fields:
+        build_status: $.BuildStatus
+  list:
+    api: ListRepoBuildRecord
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      PageNo: $.page
+      PageSize: $.limit
+    response:
+      items: $.BuildRecords
+      total: $.TotalCount
+      request_id: $.RequestId
+      extra_fields:
+        page:
+          int: $.PageNo
+        page_size:
+          int: $.PageSize
+      fields:
+        id: $.BuildRecordId
+        build_status: $.BuildStatus
+        start_time:
+          int: $.StartTime
+        end_time:
+          int: $.EndTime
+        image: $.Image
+  logs:
+    api: ListRepoBuildRecordLog
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      BuildRecordId: $.id
+      Offset: $.offset
+    response:
+      items: $.BuildRecordLogs
+      request_id: $.RequestId
+      extra_fields:
+        page:
+          int: $.PageNo
+        page_size:
+          int: $.PageSize
+        total_count:
+          int: $.TotalCount
+      fields:
+        line_number:
+          int: $.LineNumber
+        message: $.Message
+        build_stage: $.BuildStage
+
+waiters:
+  terminal_after_create:
+    probe: wait_status
+    target: terminal
+    match:
+      state_only: true
+    interval: 5s
+    timeout: 600s
+  canceled_after_cancel:
+    probe: wait_status
+    target: terminal
+    match:
+      state_only: true
+    interval: 5s
+    timeout: 300s
+
+bindings:
+  create_by_rule:
+    api: CreateBuildRecordByRule
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      BuildRuleId: $.rule
+    id_from: $.BuildRecordId
+    request_id_from: $.RequestId
+  create_by_record:
+    api: CreateBuildRecordByRecord
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      BuildRecordId: $.from_record
+    id_from: $.BuildRecordId
+    request_id_from: $.RequestId
+  cancel_build_record:
+    api: CancelRepoBuildRecord
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      BuildRecordId: $.id
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    examples:
+      - ecctl acr repository build-record create --instance <cri-id> --repository <crr-id> --rule <crbr-id>
+      - ecctl acr repository build-record create --instance <cri-id> --repository <crr-id> --from-record <build-record-id>
+    description:
+      en: Trigger an image build by build rule (--rule) or rerun an existing build record (--from-record); by default wait for a terminal build status and read the record back
+      zh-CN: 按构建规则（--rule）触发镜像构建，或按已有构建记录（--from-record）重跑；默认等待构建进入终态并回读记录
+    input:
+      fields:
+        - instance:
+            required: true
+        - repository:
+            required: true
+        - rule
+        - from_record
+      controls:
+        - no_wait
+        - timeout
+    require_any:
+      - raw: $.rule
+      - raw: $.from_record
+    conflicts:
+      - any: [rule]
+        with_any: [from_record]
+    workflow:
+      - binding: create_by_rule
+        when: input.rule != ""
+      - binding: create_by_record
+        when: input.from_record != ""
+      - wait: terminal_after_create
+        ids:
+          - $context.id
+        unless: input.no_wait
+      - probe: detail
+        ids:
+          - $context.id
+        merge: true
+        not_found: error
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $context.id
+        when: input.no_wait
+    output:
+      fields:
+        actions: $result.actions
+        build_record: $result.item
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr repository build-record get <build-record-id> --instance <cri-id>
+      - ecctl acr repository build-record get <build-record-id> --instance <cri-id> --with-status --repository <crr-id>
+    description:
+      en: Get a build record; --with-status additionally attaches the authoritative build status
+      zh-CN: 获取构建记录详情；--with-status 附加权威构建状态
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - repository
+      controls:
+        - with_status
+    require_when:
+      - when_any: [with_status=true]
+        require_any: [repository]
+    workflow:
+      - probe: detail
+        ids:
+          - $input.id
+        not_found: error
+      - probe: status
+        ids:
+          - $input.id
+        when: input.with_status
+        merge: true
+        not_found: error
+  list:
+    examples:
+      - ecctl acr repository build-record list --instance <cri-id> --repository <crr-id>
+      - ecctl acr repository build-record list --instance <cri-id> --repository <crr-id> --page 2 --limit 1
+    description:
+      en: List build records of a repository with page-number pagination
+      zh-CN: 按页码分页列出仓库下的构建记录
+    input:
+      fields:
+        - instance:
+            required: true
+        - repository:
+            required: true
+      controls:
+        - limit
+        - page
+    workflow:
+      - probe: list
+        many: true
+    output:
+      fields:
+        build_records: $result.items
+        total: $result.total
+        pagination:
+          page: $result.extra.page
+          page_size: $result.extra.page_size
+  cancel:
+    examples:
+      - ecctl acr repository build-record cancel <build-record-id> --instance <cri-id> --repository <crr-id>
+    description:
+      en: Cancel a running build; by default wait for a terminal build status and read the record back
+      zh-CN: 取消运行中的构建；默认等待构建进入终态并回读记录
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - repository:
+            required: true
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: cancel_build_record
+      - wait: canceled_after_cancel
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - probe: detail
+        ids:
+          - $input.id
+        merge: true
+        not_found: error
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $input.id
+        when: input.no_wait
+    output:
+      fields:
+        actions: $result.actions
+        build_record: $result.item
+  logs:
+    examples:
+      - ecctl acr repository build-record logs <build-record-id> --instance <cri-id> --offset 0
+    description:
+      en: Read build logs of a build record with line-offset paging
+      zh-CN: 按行偏移分页读取构建记录的构建日志
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - repository
+      controls:
+        - offset
+    workflow:
+      - probe: logs
+        ids:
+          - $input.id
+        many: true
+    output:
+      fields:
+        build_record_logs: $result.items
+        pagination:
+          page: $result.extra.page
+          page_size: $result.extra.page_size
+          total: $result.extra.total_count

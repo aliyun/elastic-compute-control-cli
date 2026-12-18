@@ -183,6 +183,52 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 
 注意事项：Chart 版本是 Chart 仓库的附属对象，作为 `repository` 的 `release` 子命令承载；分页（`--page`/`--limit` 映射 PageNo/PageSize）、`--filter chart` 语义与输出字段见 [acr.repository.release 中文资源设计](./repository-release.md)。
 
+## `ecctl acr repository build-record create`
+
+调用 API：
+
+- [CreateBuildRecordByRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createbuildrecordbyrule)：按构建规则（`--rule`，BuildRuleId）触发一次镜像构建。
+- [CreateBuildRecordByRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createbuildrecordbyrecord)：按已有构建记录（`--from-record`，BuildRecordId）重跑构建。
+- [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)：默认终态等待的探针。
+- [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)：等待后回读资源视图。
+
+注意事项：`--rule` 与 `--from-record` 互斥且必居其一（同时传或都不传为客户端错误 exit 1，无云调用）；默认等待构建进入终态（SUCCESS/FAILED/CANCELED，timeout 10m，支持 `--no-wait`/`--timeout`），创建成功即 exit 0。资源建模、参数契约与验收断言见独立批准的 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
+
+## `ecctl acr repository build-record get`
+
+调用 API：
+
+- [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)：查询构建记录详情（InstanceId + BuildRecordId，不发送 RepoId）。
+- [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)：`--with-status`（条件必填 `--repository`）附加权威构建状态。
+
+注意事项：输出根 `build_record`，读路径不产生 mutation `actions[]`；`--with-status` 缺少 `--repository` 为客户端错误 exit 1。字段与错误归一见 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
+
+## `ecctl acr repository build-record list`
+
+调用 API：
+
+- [ListRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepobuildrecord)：按仓库分页查询构建记录（InstanceId + RepoId 必填，PageNo/PageSize 页码分页）。
+
+注意事项：仅页码分页（`--page`/`--limit`，不暴露 `--next-token`/`--filter`）；输出根 `build_records`，`TotalCount` 转整数为顶层 `total`，PageNo/PageSize 映射为 `pagination.page/page_size`。详见 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
+
+## `ecctl acr repository build-record cancel`
+
+调用 API：
+
+- [CancelRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-cancelrepobuildrecord)：取消运行中的构建（InstanceId + RepoId + BuildRecordId 全必填）。
+- [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)：默认终态等待的探针。
+- [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)：等待后回读最终状态。
+
+注意事项：对已终态记录的取消由云侧业务码拒绝并透传 exit 2；默认等待终态（timeout 5m，支持 `--no-wait`/`--timeout`），输出 `build_record` 与 `actions[]`。详见 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
+
+## `ecctl acr repository build-record logs`
+
+调用 API：
+
+- [ListRepoBuildRecordLog](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepobuildrecordlog)：查询构建日志（InstanceId + BuildRecordId 必填，RepoId 可选，`--offset` 为日志行偏移）。
+
+注意事项：请求侧无 PageSize 参数，`--offset` 为行偏移游标（默认 0）；输出根 `build_record_logs`，`pagination{page,page_size,total}` 取自响应 PageNo/PageSize/TotalCount。详见 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
+
 ## 权限与计费前提
 
 - RAM 权限：`cr:CreateRepository`、`cr:GetRepository`、`cr:ListRepository`、`cr:UpdateRepository`、`cr:DeleteRepository`、`cr:ListRepositoryTag`（delete 空检查、`get --with-tags`、`list --filter tag=` 派生过滤；OpenAPI 操作名仍为 `ListRepoTag`，RAM 授权项以官方文档「授权信息」表为准是 `cr:ListRepositoryTag`，访问级别 get；资源类型 `Repository`，按实例/仓库资源级授权）。本轮不新增任何权限点。E2E 身份已实证持有 AdministratorAccess，覆盖上述权限。一次性非空 fixture 准备另需 `cr:GetAuthorizationToken`、`cr:CreateInstanceEndpointAclPolicy`、`cr:DeleteInstanceEndpointAclPolicy`（同样被 AdministratorAccess 覆盖）。

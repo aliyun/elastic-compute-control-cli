@@ -45,10 +45,11 @@ Manage Container Service for Kubernetes (ACK) clusters across their full lifecyc
 
 Manage Container Registry enterprise edition resources
 
-**9 resources**
+**10 resources**
 
 | Resource | Description |
 |---|---|
+| [repository build-record](./resources/acr/repository-build-record.md) | Manage image build executions (build records) of a repository in an ACR Enterprise Edition instance |
 | [chart](./resources/acr/chart.md) | Manage Helm Chart namespaces and repositories in an ACR Enterprise Edition instance |
 | [instance custom-domain](./resources/acr/instance-custom-domain.md) | Manage custom access domains and SSL certificate bindings for an ACR Enterprise Edition instance |
 | [instance endpoint](./resources/acr/instance-endpoint.md) | Manage network access endpoints (internet / VPC) of an ACR Enterprise Edition instance |

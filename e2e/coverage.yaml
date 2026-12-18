@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 75
-  operations: 352
+  resources: 76
+  operations: 357
   missing_cases: 2
   passed: 331
-  not_passed: 19
+  not_passed: 24
 exclusions:
   - resource: acr/release
     reason: Chart 版本 fixture 仅能经数据面 helm push 创建；共享实例（push 500 oss NoSuchBucket）与新建专属实例（Chart 公网端点 Enable 无法生效，Registry 对照正常）的 Chart 数据面均不可用，cr 公开 API 无存储/组件初始化接口，维护者控制台初始化未解决；版本依赖断言由离线 fake-caller 单测覆盖，版本无关 live 探针（空列表、delete-absent NotFound）已实证
@@ -496,6 +496,38 @@ resources:
           time: "2026-07-28T18:10:09.278946+08:00"
           reason: live-verified
   acr:
+    build-record:
+      operations:
+        cancel:
+          status: offline
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
+          time: "2026-12-18T19:23:23.006051723+08:00"
+          reason: not-run
+        create:
+          status: offline
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
+          time: "2026-12-18T19:23:23.006051723+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
+          time: "2026-12-18T19:23:23.006051723+08:00"
+          reason: not-run
+        list:
+          status: offline
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
+          time: "2026-12-18T19:23:23.006051723+08:00"
+          reason: not-run
+        logs:
+          status: offline
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
+          time: "2026-12-18T19:23:23.006051723+08:00"
+          reason: not-run
     chart:
       operations:
         create:
