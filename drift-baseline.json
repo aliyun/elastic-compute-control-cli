@@ -7411,6 +7411,7 @@
         "ImageId",
         "KeyPairName",
         "LoginPassword",
+        "NetworkOptions.EnableJumboFrame",
         "NewNodeGroupName",
         "NodeGroupId",
         "RamRoleName",
