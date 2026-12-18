@@ -7,8 +7,8 @@ summary:
   resources: 76
   operations: 356
   missing_cases: 2
-  passed: 331
-  not_passed: 23
+  passed: 335
+  not_passed: 19
 exclusions:
   - resource: acr/release
     reason: Chart 版本 fixture 仅能经数据面 helm push 创建；共享实例（push 500 oss NoSuchBucket）与新建专属实例（Chart 公网端点 Enable 无法生效，Registry 对照正常）的 Chart 数据面均不可用，cr 公开 API 无存储/组件初始化接口，维护者控制台初始化未解决；版本依赖断言由离线 fake-caller 单测覆盖，版本无关 live 探针（空列表、delete-absent NotFound）已实证
@@ -647,29 +647,29 @@ resources:
     privatelink-endpoint:
       operations:
         create:
-          status: offline
+          status: live-pass
           case: cases/acr/privatelink-endpoint-lifecycle.yaml
           fingerprint: sha256:9a25f9feaeb55da6a2d29c1fc80337a7fa91761bb9d97955741fe20c29504db2
-          time: "2026-12-18T17:44:25.787169677+08:00"
-          reason: case-changed
+          time: "2026-12-18T18:32:40+08:00"
+          reason: live-verified
         delete:
-          status: offline
+          status: live-pass
           case: cases/acr/privatelink-endpoint-lifecycle.yaml
           fingerprint: sha256:9a25f9feaeb55da6a2d29c1fc80337a7fa91761bb9d97955741fe20c29504db2
-          time: "2026-12-18T17:44:25.787169677+08:00"
-          reason: case-changed
+          time: "2026-12-18T18:32:40+08:00"
+          reason: live-verified
         get:
-          status: offline
+          status: live-pass
           case: cases/acr/privatelink-endpoint-lifecycle.yaml
           fingerprint: sha256:9a25f9feaeb55da6a2d29c1fc80337a7fa91761bb9d97955741fe20c29504db2
-          time: "2026-12-18T17:44:25.787169677+08:00"
-          reason: case-changed
+          time: "2026-12-18T18:32:40+08:00"
+          reason: live-verified
         list:
-          status: offline
+          status: live-pass
           case: cases/acr/privatelink-endpoint-lifecycle.yaml
           fingerprint: sha256:9a25f9feaeb55da6a2d29c1fc80337a7fa91761bb9d97955741fe20c29504db2
-          time: "2026-12-18T17:44:25.787169677+08:00"
-          reason: case-changed
+          time: "2026-12-18T18:32:40+08:00"
+          reason: live-verified
     privatelink-endpoint-service:
       operations:
         create:
