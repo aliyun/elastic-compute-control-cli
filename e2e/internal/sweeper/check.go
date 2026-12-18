@@ -40,6 +40,7 @@ var canonicalResourceAliases = map[string]string{
 	"ack/inspect-report":                        "ack/report",
 	"ack/policy-instance":                       "ack/instance",
 	"acr/instance-custom-domain":                "acr/custom-domain",
+	"acr/instance-privatelink-endpoint":         "acr/privatelink-endpoint",
 	"acr/instance-privatelink-endpoint-service": "acr/privatelink-endpoint-service",
 	"rg/policy-version":                         "rg/version",
 }

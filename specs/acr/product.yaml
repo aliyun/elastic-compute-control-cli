@@ -11,6 +11,7 @@ resources:
   - instance-privatelink-endpoint-service
   - repository-release
   - rule
+  - instance-privatelink-endpoint
 description:
   en: Manage Container Registry enterprise edition resources
   zh-CN: 管理容器镜像服务企业版资源

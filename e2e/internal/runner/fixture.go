@@ -5,8 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/scenario"
+	"github.com/google/shlex"
 
 	"gopkg.in/yaml.v3"
 )
@@ -35,7 +37,97 @@ type ProvisionStep struct {
 	Run                   string            `yaml:"run"`
 	At                    string            `yaml:"at"`
 	Capture               map[string]string `yaml:"capture"`
+	Wait                  *ProvisionWait    `yaml:"wait"`
 	Teardown              string            `yaml:"teardown"`
+}
+
+// ProvisionWait polls a read-only probe until the provisioned resource is
+// ready. It bounds assertion-level retries for asynchronous cloud acceptance
+// (for example a PrivateLink endpoint service leaving VERIFYING) without
+// re-running the create command.
+type ProvisionWait struct {
+	Run      string `yaml:"run"`
+	At       string `yaml:"at"`
+	Field    string `yaml:"field"`
+	Equals   string `yaml:"equals"`
+	Interval string `yaml:"interval"`
+	Timeout  string `yaml:"timeout"`
+}
+
+// MaxFixtureWaitTimeout caps the readiness budget of one provision step.
+const MaxFixtureWaitTimeout = 15 * time.Minute
+
+// Durations parses and validates the readiness budget:
+// 0 < interval <= timeout <= MaxFixtureWaitTimeout.
+func (w ProvisionWait) Durations() (interval, timeout time.Duration, err error) {
+	interval, err = time.ParseDuration(strings.TrimSpace(w.Interval))
+	if err != nil {
+		return 0, 0, fmt.Errorf("wait.interval: %w", err)
+	}
+	timeout, err = time.ParseDuration(strings.TrimSpace(w.Timeout))
+	if err != nil {
+		return 0, 0, fmt.Errorf("wait.timeout: %w", err)
+	}
+	if interval <= 0 {
+		return 0, 0, fmt.Errorf("wait.interval must be positive")
+	}
+	if interval > timeout {
+		return 0, 0, fmt.Errorf("wait.interval must not exceed wait.timeout")
+	}
+	if timeout > MaxFixtureWaitTimeout {
+		return 0, 0, fmt.Errorf("wait.timeout must not exceed %s", MaxFixtureWaitTimeout)
+	}
+	return interval, timeout, nil
+}
+
+// validateWait enforces the readiness probe safety boundary: only a read-only
+// get/list/describe/query command may be retried, never a mutation.
+func validateWait(step ProvisionStep) error {
+	w := step.Wait
+	if w == nil {
+		return nil
+	}
+	if strings.TrimSpace(w.Field) == "" || strings.TrimSpace(w.Equals) == "" {
+		return fmt.Errorf("provision step %q wait requires field and equals", step.ID)
+	}
+	if _, _, err := w.Durations(); err != nil {
+		return fmt.Errorf("provision step %q: %w", step.ID, err)
+	}
+	toks, err := shlex.Split(w.Run)
+	if err != nil || len(toks) == 0 || toks[0] != "ecctl" {
+		return fmt.Errorf("provision step %q wait.run must be an ecctl command", step.ID)
+	}
+	var positionals []string
+	for _, tok := range toks[1:] {
+		if strings.HasPrefix(tok, "-") {
+			break
+		}
+		positionals = append(positionals, tok)
+	}
+	if len(positionals) > 0 && positionals[0] == "call" {
+		if len(positionals) < 3 {
+			return fmt.Errorf("provision step %q wait.run must name a raw API", step.ID)
+		}
+		api := positionals[2]
+		for _, prefix := range []string{"Get", "List", "Describe", "Query"} {
+			if strings.HasPrefix(api, prefix) {
+				return nil
+			}
+		}
+		return fmt.Errorf("provision step %q wait.run must be a read-only Get/List/Describe/Query API", step.ID)
+	}
+	for i, token := range positionals {
+		if i == 0 || i > 3 {
+			continue
+		}
+		switch token {
+		case "get", "list":
+			return nil
+		case "create", "delete", "update", "modify", "release", "refund":
+			return fmt.Errorf("provision step %q wait.run must be a read-only get/list command", step.ID)
+		}
+	}
+	return fmt.Errorf("provision step %q wait.run must be a read-only get/list command", step.ID)
 }
 
 // FixtureDependency is the stable, inspectable identity of one fixture node.
@@ -96,6 +188,9 @@ func loadFixture(path string) (*Fixture, error) {
 		case FixtureLifetimeExecution, FixtureLifetimeRun:
 		default:
 			return nil, fmt.Errorf("%s: provision step %q has unsupported lifetime %q", path, f.Provision[i].ID, f.Provision[i].Lifetime)
+		}
+		if err := validateWait(f.Provision[i]); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
 		}
 		byID[f.Provision[i].ID] = f.Provision[i]
 	}

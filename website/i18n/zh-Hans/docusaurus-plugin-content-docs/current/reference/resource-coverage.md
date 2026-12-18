@@ -67,6 +67,7 @@ ecctl schema --list acr
 | `instance custom-domain` | `create`, `update`, `delete`, `get` |
 | `instance` | `list`, `get`, `create`, `delete` |
 | `instance endpoint` | `update`, `get`, `list`, `disable`, `enable` |
+| `instance privatelink-endpoint` | `create`, `delete`, `get`, `list` |
 | `instance privatelink-endpoint-service` | `create`, `delete`, `get`, `list` |
 | `namespace` | `list`, `get`, `create`, `update`, `delete` |
 | `repository` | `list`, `get`, `create`, `update`, `delete` |

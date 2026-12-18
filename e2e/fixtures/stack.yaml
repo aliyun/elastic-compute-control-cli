@@ -482,3 +482,59 @@ provision:
     capture:
       acr_instance_privatelink: id
     teardown: ecctl acr instance delete {{.acr_instance_privatelink}} --site cn
+
+  # ACR PrivateLink endpoint connections (#240) need a fresh Enterprise Edition
+  # instance and a PrivateLink endpoint service, both run-scoped per the
+  # maintainer instruction of 2026-12-15 (every resource created fresh per run,
+  # no reuse, no requires_prerequisites). The instance is a paid basic/1-month/
+  # cn-site purchase in cn-beijing (the allowlisted PrivateLink region), refunded
+  # in the same run; it is provisioning/cleanup only and registers no acr/instance
+  # coverage. The endpoint service is created through the raw cr API to keep the
+  # provisioning surface independent of the sibling endpoint-service resource
+  # delivered by #283; it leaves VERIFYING for RUNNING asynchronously (~10min
+  # observed), so a bounded read-only readiness wait gates the case. Teardown
+  # order is reverse topology: connection (case) -> service -> instance ->
+  # network.
+  - id: acr_privatelink_instance
+    resource: acr/instance
+    mode: create
+    lifetime: execution
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-pl
+      --spec basic --period 1 --site cn
+      --region cn-beijing
+      --timeout 15m
+    at: $.instance
+    capture:
+      acr_privatelink_instance: id
+    teardown: >
+      ecctl acr instance delete {{.acr_privatelink_instance}}
+      --site cn --region cn-beijing --timeout 10m
+
+  - id: acr_privatelink_service
+    resource: acr/privatelink-endpoint-service
+    mode: create
+    lifetime: execution
+    needs: [acr_privatelink_instance]
+    run: >
+      ecctl call cr CreatePrivateLinkEndpointService
+      --request '{"InstanceId":"{{.acr_privatelink_instance}}","ModuleName":"Registry"}'
+      --region cn-beijing --output=json
+    at: $.response
+    capture:
+      acr_privatelink_service: ServiceId
+    wait:
+      run: >
+        ecctl call cr GetPrivateLinkEndpointService
+        --request '{"InstanceId":"{{.acr_privatelink_instance}}","ServiceId":"{{.acr_privatelink_service}}"}'
+        --region cn-beijing --output=json
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: 15s
+      timeout: 12m
+    teardown: >
+      ecctl call cr DeletePrivateLinkEndpointService
+      --request '{"InstanceId":"{{.acr_privatelink_instance}}","ServiceId":"{{.acr_privatelink_service}}"}'
+      --region cn-beijing --output=json
