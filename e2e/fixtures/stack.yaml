@@ -538,3 +538,23 @@ provision:
       ecctl call cr DeletePrivateLinkEndpointService
       --request '{"InstanceId":"{{.acr_privatelink_instance}}","ServiceId":"{{.acr_privatelink_service}}"}'
       --region cn-beijing --output=json
+
+  # The endpoint connection binds two availability zones. CreatePrivateLinkEndpoint
+  # rejects a single-zone Zones array (InvalidParameter.Zones, live #240 R2): the
+  # official user guide requires >=2 zones to avoid a single-zone outage, and the
+  # endpoint-service (#239) is deployed in cn-beijing-h + cn-beijing-i. Zone one is
+  # the shared run-scoped vswitch (params.ecs.zone, the first cn-beijing PrivateLink
+  # zone, observed cn-beijing-h); this dedicated vswitch adds the second zone
+  # cn-beijing-i (PrivateLink-supported and a constant service deployment zone).
+  # params.ecs.zone must be a PrivateLink zone distinct from cn-beijing-i. Same
+  # run-scoped VPC, distinct CIDR (10.0.3.0/24) from the shared vswitch; tagged for
+  # the run sweep and torn down with the network.
+  - id: acr_privatelink_vswitch2
+    resource: vpc/vswitch
+    lifetime: run
+    needs: [vpc]
+    run: ecctl vpc vswitch create --vpc {{.vpc}} --zone cn-beijing-i --cidr 10.0.3.0/24 --name {{.resource_prefix}}-plvsw2 --tag ecctl-e2e=1 --tag run-id={{.run_id}}
+    at: $.vswitch
+    capture:
+      acr_privatelink_vswitch2: id
+    teardown: ecctl vpc vswitch delete {{.acr_privatelink_vswitch2}}
