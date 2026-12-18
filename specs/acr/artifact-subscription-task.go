@@ -16,6 +16,24 @@ const (
 
 func init() {
 	spechooks.RegisterWorkflowOperation("acr", "artifact-subscription-task", "attach_task_results", attachACRArtifactSubscriptionTaskResults)
+	spechooks.RegisterAfterProbe("acr", "artifact-subscription-task", "await_settled_task_result", awaitACRArtifactSubscriptionTaskSettledResult)
+}
+
+// awaitACRArtifactSubscriptionTaskSettledResult keeps the create waiter pending
+// while a terminal task record has not settled yet. Live measurement (#252)
+// showed GetArtifactSubscriptionTask can report TaskStatus=COMPLETED before
+// TaskResult/EndTime are written, so a COMPLETED item whose task_result is still
+// empty is demoted to the RUNNING pending state and polled again. FAILED stays a
+// failure terminal regardless of result, and a record that never settles hits the
+// waiter timeout (fail-closed, task ID preserved). Only the waiter-facing state is
+// rewritten; the raw get read path is untouched.
+func awaitACRArtifactSubscriptionTaskSettledResult(_ context.Context, _ spechooks.OperationCaller, _ map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {
+	for _, item := range items {
+		if stringValue(item["status"]) == "COMPLETED" && stringValue(item["task_result"]) == "" {
+			item["status"] = "RUNNING"
+		}
+	}
+	return spechooks.AfterProbeResult{Items: items}, nil
 }
 
 // attachACRArtifactSubscriptionTaskResults aggregates every per-tag result page

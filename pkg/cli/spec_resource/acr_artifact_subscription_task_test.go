@@ -276,3 +276,57 @@ func TestACRArtifactSubscriptionTaskGetNotFound(t *testing.T) {
 		t.Fatalf("error.code = %q, want NotFound; stdout=%s", got, stdout)
 	}
 }
+
+func TestACRArtifactSubscriptionTaskCreateWaitsUntilResultSettled(t *testing.T) {
+	t.Parallel()
+	unsettled := fakeACRArtifactSubscriptionTask("crast-123", "COMPLETED", "")
+	delete(unsettled, "TaskResult")
+	delete(unsettled, "EndTime")
+	unsettled["TagSubscriptionCount"] = float64(0)
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		{"RequestId": "req-create", "Code": "success", "IsSuccess": true, "TaskId": "crast-123"},
+		unsettled,
+		fakeACRArtifactSubscriptionTask("crast-123", "COMPLETED", "SUCCESS"),
+	}}
+	runCLI := acrArtifactSubscriptionTaskCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "artifact-subscription-task", "create", "--instance", "cri-123", "--rule", "crasr-123", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("create exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 3 || fake.calls[0].operation != "CreateArtifactSubscriptionTask" ||
+		fake.calls[1].operation != "GetArtifactSubscriptionTask" || fake.calls[2].operation != "GetArtifactSubscriptionTask" {
+		t.Fatalf("create must poll past the unsettled terminal record: %#v", fake.calls)
+	}
+	task, _ := decodeObject(t, stdout)["task"].(map[string]any)
+	if task == nil || task["task_status"] != "COMPLETED" || task["task_result"] != "SUCCESS" {
+		t.Fatalf("create must return the settled view: %#v; stdout=%s", task, stdout)
+	}
+}
+
+func TestACRArtifactSubscriptionTaskCreateUnsettledTimeoutKeepsTaskID(t *testing.T) {
+	t.Parallel()
+	unsettled := fakeACRArtifactSubscriptionTask("crast-123", "COMPLETED", "")
+	delete(unsettled, "TaskResult")
+	delete(unsettled, "EndTime")
+	fake := &fakeSpecCaller{
+		responses:             []map[string]any{{"RequestId": "req-create", "Code": "success", "IsSuccess": true, "TaskId": "crast-123"}},
+		responseWhenExhausted: unsettled,
+	}
+	runCLI := acrArtifactSubscriptionTaskCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "artifact-subscription-task", "create", "--instance", "cri-123", "--rule", "crasr-123", "--region", "cn-beijing")
+	if code != 3 {
+		t.Fatalf("unsettled timeout exit %d, want 3; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "WaitTimeout" {
+		t.Fatalf("error.code = %q, want WaitTimeout; stdout=%s", got, stdout)
+	}
+	errObj, _ := decodeObject(t, stdout)["error"].(map[string]any)
+	if errObj["detail"] != "crast-123" {
+		t.Fatalf("timed-out task ID must stay orchestratable: %s", stdout)
+	}
+	if !hasAction(stdout, "CreateArtifactSubscriptionTask") {
+		t.Fatalf("submission evidence lost: %s", stdout)
+	}
+}

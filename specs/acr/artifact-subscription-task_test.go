@@ -226,3 +226,35 @@ func TestArtifactSubscriptionTaskResultViewKeepsUnparsableTimestamps(t *testing.
 		t.Fatalf("empty fields must be omitted: %#v", view)
 	}
 }
+
+func TestAwaitACRArtifactSubscriptionTaskSettledResult(t *testing.T) {
+	cases := []struct {
+		name       string
+		status     string
+		result     string
+		wantStatus string
+	}{
+		{"completed without result stays pending", "COMPLETED", "", "RUNNING"},
+		{"completed with result is settled", "COMPLETED", "SUCCESS", "COMPLETED"},
+		{"failed stays a failure terminal", "FAILED", "", "FAILED"},
+		{"running is untouched", "RUNNING", "", "RUNNING"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			item := map[string]any{"id": "crast-123", "status": tc.status, "task_status": tc.status}
+			if tc.result != "" {
+				item["task_result"] = tc.result
+			}
+			derived, err := awaitACRArtifactSubscriptionTaskSettledResult(context.Background(), nil, nil, []map[string]any{item})
+			if err != nil {
+				t.Fatalf("hook error: %v", err)
+			}
+			if len(derived.Items) != 1 || derived.Items[0]["status"] != tc.wantStatus {
+				t.Fatalf("status = %#v, want %s", derived.Items, tc.wantStatus)
+			}
+			if derived.Items[0]["task_status"] != tc.status {
+				t.Fatalf("raw task_status must be preserved: %#v", derived.Items[0])
+			}
+		})
+	}
+}

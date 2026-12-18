@@ -215,7 +215,7 @@ probes:
       request_id: $.RequestId
       id: $.TaskId
       state: $.TaskStatus
-      fields:
+      fields: &task_detail_fields
         id: $.TaskId
         instance: $.InstanceId
         task_status: $.TaskStatus
@@ -233,6 +233,19 @@ probes:
         start_time: $.StartTime
         end_time: $.EndTime
         message: $.Message
+  settled_detail:
+    api: GetArtifactSubscriptionTask
+    request:
+      InstanceId: $.instance
+      TaskId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.TaskId
+      state: $.TaskStatus
+      fields: *task_detail_fields
+    hooks:
+      after: [await_settled_task_result]
   list:
     api: ListArtifactSubscriptionTask
     request:
@@ -268,7 +281,7 @@ probes:
 
 waiters:
   completed_after_create:
-    probe: detail
+    probe: settled_detail
     target: COMPLETED
     interval: 5s
     timeout: 600s
@@ -300,8 +313,8 @@ operations:
       en: Trigger one artifact subscription run from a subscription rule
       zh-CN: 按订阅规则触发一次制品订阅
     help:
-      en: "The task is free; the Enterprise Edition instance and the images it pulls are billed separately. Submitting the task and synchronizing the artifacts are different outcomes: actions[] records the accepted CreateArtifactSubscriptionTask call, while the task view reports whether the artifacts actually arrived. By default the command waits for the task to reach COMPLETED and reads it back; a FAILED terminal status exits 2 and a wait timeout exits 3, both keeping the task ID so get can continue the orchestration. --no-wait returns the submitted task (id/instance/rule) while it may still be RUNNING. The subscription rule must already exist; its existence is not pre-checked."
-      zh-CN: "任务本身免费；企业版实例与订阅拉取的镜像单独计费。提交成功与制品同步成功是两件事：actions[] 记录 CreateArtifactSubscriptionTask 已受理，任务视图反映制品是否真正同步到位。默认等待任务进入 COMPLETED 并回读；失败终态 FAILED 以退出码 2 结束，等待超时以退出码 3 结束，两者都保留任务 ID，可继续用 get 编排。--no-wait 在任务可能仍为 RUNNING 时返回已提交的任务（id/instance/rule）。订阅规则须已存在，本命令不做规则存在性预检。"
+      en: "The task is free; the Enterprise Edition instance and the images it pulls are billed separately. Submitting the task and synchronizing the artifacts are different outcomes: actions[] records the accepted CreateArtifactSubscriptionTask call, while the task view reports whether the artifacts actually arrived. By default the command waits for the task to reach COMPLETED with its sync result settled and reads it back; a terminal record whose TaskResult has not been written yet is treated as still running. A FAILED terminal status exits 2 and a wait timeout exits 3, both keeping the task ID so get can continue the orchestration. --no-wait returns the submitted task (id/instance/rule) while it may still be RUNNING. The subscription rule must already exist; its existence is not pre-checked."
+      zh-CN: "任务本身免费；企业版实例与订阅拉取的镜像单独计费。提交成功与制品同步成功是两件事：actions[] 记录 CreateArtifactSubscriptionTask 已受理，任务视图反映制品是否真正同步到位。默认等待任务进入 COMPLETED 且同步结果落定后回读；终态但 TaskResult 尚未写入的记录按仍在运行处理。失败终态 FAILED 以退出码 2 结束，等待超时以退出码 3 结束，两者都保留任务 ID，可继续用 get 编排。--no-wait 在任务可能仍为 RUNNING 时返回已提交的任务（id/instance/rule）。订阅规则须已存在，本命令不做规则存在性预检。"
     input:
       fields:
         - instance:
@@ -317,7 +330,7 @@ operations:
         ids:
           - $context.id
         unless: input.no_wait
-      - probe: detail
+      - probe: settled_detail
         ids:
           - $context.id
         as: final
