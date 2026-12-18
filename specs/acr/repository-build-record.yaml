@@ -28,8 +28,8 @@ schema:
     id:
       type: string
       description:
-        en: build record ID (BuildRecordId, UUID form without a stable prefix)
-        zh-CN: 构建记录 ID（BuildRecordId，UUID 形态、无稳定前缀）
+        en: build record ID (BuildRecordId, request-id string form without a stable prefix)
+        zh-CN: 构建记录 ID（BuildRecordId，RequestId 字符串形态、无稳定前缀）
     instance:
       type: string
       description:
@@ -264,7 +264,7 @@ bindings:
       InstanceId: $.instance
       RepoId: $.repository
       BuildRecordId: $.from_record
-    id_from: $.BuildRecordId
+    id_from: $.RequestId
     request_id_from: $.RequestId
   cancel_build_record:
     api: CancelRepoBuildRecord

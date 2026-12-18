@@ -192,7 +192,7 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 - [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)：默认终态等待的探针。
 - [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)：等待后回读资源视图。
 
-注意事项：`--rule` 与 `--from-record` 互斥且必居其一（同时传或都不传为客户端错误 exit 1，无云调用）；默认等待构建进入终态（SUCCESS/FAILED/CANCELED，timeout 10m，支持 `--no-wait`/`--timeout`），创建成功即 exit 0。资源建模、参数契约与验收断言见独立批准的 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
+注意事项：`--rule` 与 `--from-record` 互斥且必居其一（同时传或都不传为客户端错误 exit 1，无云调用）；默认等待构建进入终态（SUCCESS/FAILED/CANCELED，timeout 10m，支持 `--no-wait`/`--timeout`），创建成功即 exit 0。`--from-record` 的线上响应仅含 Code/IsSuccess/RequestId，新记录 ID 取该次调用的 RequestId（2026-12-18 live 实测）。资源建模、参数契约与验收断言见独立批准的 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
 
 ## `ecctl acr repository build-record get`
 
@@ -219,7 +219,7 @@ Chart 版本是 Chart 类型仓库下的版本子资源，作为 `repository` �
 - [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)：默认终态等待的探针。
 - [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)：等待后回读最终状态。
 
-注意事项：对已终态记录的取消由云侧业务码拒绝并透传 exit 2；默认等待终态（timeout 5m，支持 `--no-wait`/`--timeout`），输出 `build_record` 与 `actions[]`。详见 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
+注意事项：对已终态记录的取消被云侧幂等受理，CLI exit 0 并回读保持的原终态（2026-12-18 live 实测）；默认等待终态（timeout 5m，支持 `--no-wait`/`--timeout`），输出 `build_record` 与 `actions[]`。详见 [acr.repository.build-record 中文资源设计](./repository-build-record.md)。
 
 ## `ecctl acr repository build-record logs`
 

@@ -55,6 +55,43 @@ func TestACRBuildRecordBusinessCodePassthrough(t *testing.T) {
 	}
 }
 
+func TestACRBuildRecordBusinessAbsenceNormalization(t *testing.T) {
+	for _, tc := range []struct {
+		name, api, response, code, kind, rawCode string
+		exit                                     int
+	}{
+		{"get absent record", "GetRepoBuildRecord", `{"Code":"BUILD_NOT_EXIST","Message":"Build is not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "BUILD_NOT_EXIST", 4},
+		{"status absent record", "GetRepoBuildRecordStatus", `{"Code":"BUILD_NOT_EXIST","Message":"Build is not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "BUILD_NOT_EXIST", 4},
+		{"logs absent record", "ListRepoBuildRecordLog", `{"Code":"BUILD_NOT_EXIST","Message":"Build is not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "BUILD_NOT_EXIST", 4},
+		{"logs absent repository", "ListRepoBuildRecordLog", `{"Code":"REPO_NOT_EXIST","Message":"Repo is not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "REPO_NOT_EXIST", 4},
+		{"list absent repository", "ListRepoBuildRecord", `{"Code":"REPO_NOT_EXIST","Message":"Repo is not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "REPO_NOT_EXIST", 4},
+		{"cancel absent repository", "CancelRepoBuildRecord", `{"Code":"REPO_NOT_EXIST","Message":"Repo is not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "REPO_NOT_EXIST", 4},
+		{"get other business error", "GetRepoBuildRecord", `{"Code":"InternalError","Message":"internal","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
+		{"get unobserved absence code passthrough", "GetRepoBuildRecord", `{"Code":"BUILD_RECORD_NOT_EXIST","Message":"build record does not exist","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
+		{"get repository code passthrough", "GetRepoBuildRecord", `{"Code":"REPO_NOT_EXIST","Message":"Repo is not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
+		{"list build code passthrough", "ListRepoBuildRecord", `{"Code":"BUILD_NOT_EXIST","Message":"Build is not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
+		{"cancel build code passthrough", "CancelRepoBuildRecord", `{"Code":"BUILD_NOT_EXIST","Message":"Build is not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
+		{"create absence passthrough", "CreateBuildRecordByRule", `{"Code":"BUILD_NOT_EXIST","Message":"Build is not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
+		{"rerun absence passthrough", "CreateBuildRecordByRecord", `{"Code":"BUILD_NOT_EXIST","Message":"Build is not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &OpenAPICaller{Product: "cr", Resource: "build-record", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
+			_, err := caller.CallRaw(context.Background(), tc.api, map[string]any{"InstanceId": "cri-123", "RepoId": "crr-123", "BuildRecordId": "01A2892C-B972-5CC9-B172-0D25543A506F"})
+			var app *ecerrors.AppError
+			if !errors.As(err, &app) || app.Payload().Code != tc.code || app.Payload().Kind != tc.kind || app.ExitCode() != tc.exit {
+				t.Fatalf("error = %#v, want %s/%s exit %d", err, tc.code, tc.kind, tc.exit)
+			}
+			action := ecerrors.ActionFromError(tc.api, err)
+			if action.ActionName != tc.api || action.RequestID != "req-1" {
+				t.Fatalf("action = %+v", action)
+			}
+			if tc.code == "NotFound" && action.Code != tc.rawCode {
+				t.Fatalf("absence must preserve raw code: %+v", action)
+			}
+		})
+	}
+}
+
 func TestACRBuildRecordNormalizationScopedToBuildRecordResource(t *testing.T) {
 	for _, tc := range []struct{ product, resource string }{
 		{"cr", "rule"},

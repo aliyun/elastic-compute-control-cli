@@ -180,10 +180,11 @@ func TestACRBuildRecordCreateByRuleWorkflow(t *testing.T) {
 }
 
 func TestACRBuildRecordCreateFromRecordWorkflow(t *testing.T) {
+	const rerunID = "01A28940-68D4-58DD-9F21-318CF845A81A"
 	caller := &buildRecordCaller{responses: []map[string]any{
-		{"BuildRecordId": "uuid-2", "Code": "success", "IsSuccess": true, "RequestId": "req-create"},
+		{"Code": "success", "IsSuccess": true, "RequestId": rerunID},
 		buildRecordStatusResponse("SUCCESS", "req-status"),
-		buildRecordDetailResponseForID("uuid-2", "req-detail"),
+		buildRecordDetailResponseForID(rerunID, "req-detail"),
 	}}
 	result := executeBuildRecord(t, caller, "create", map[string]any{"instance": "cri-1", "repository": "crr-1", "from_record": "uuid-1"})
 	if caller.calls[0].operation != "CreateBuildRecordByRecord" {
@@ -196,7 +197,10 @@ func TestACRBuildRecordCreateFromRecordWorkflow(t *testing.T) {
 	if _, hasRule := createRequest["BuildRuleId"]; hasRule {
 		t.Fatalf("rerun must not send BuildRuleId: %#v", createRequest)
 	}
-	if result.Item["id"] != "uuid-2" || result.Item["build_status"] != "SUCCESS" {
+	if caller.calls[1].request["BuildRecordId"] != rerunID || caller.calls[2].request["BuildRecordId"] != rerunID {
+		t.Fatalf("rerun readback must use the new record id: %v", caller.calls)
+	}
+	if result.Item["id"] != rerunID || result.Item["build_status"] != "SUCCESS" {
 		t.Fatalf("item = %#v", result.Item)
 	}
 }

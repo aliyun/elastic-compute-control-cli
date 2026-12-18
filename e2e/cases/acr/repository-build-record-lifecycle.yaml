@@ -186,6 +186,8 @@ steps:
     assert:
       - '$.build_record.id != "{{.build_id}}"'
       - 'len($.actions[?(@.action_name == "CreateBuildRecordByRecord")]) >= 1'
+      - '$.actions[0].action_name == "CreateBuildRecordByRecord"'
+      - '$.build_record.id == $.actions[0].request_id'
     capture:
       rerun_id: id
 
@@ -227,7 +229,8 @@ steps:
       --region {{.region}} --output=json
     assert:
       - $.response.IsSuccess == true
-      - $.response.PageNo == 2
+      - '$.response.PageNo =~ "^2$"'
+      - '$.response.PageSize =~ "^1$"'
       - 'len($.response.BuildRecords) == 1'
 
   - name: read build logs
@@ -326,15 +329,18 @@ steps:
     expect:
       $.error.kind: {eq: not_found}
 
-  - name: cancel terminal build record is rejected
+  - name: cancel terminal build record reports terminal status
     depends_on: [create build record by rule]
     run: >
       ecctl acr repository build-record cancel {{.build_id}}
       --instance {{.prerequisites.acr.instance.instance_id}}
       --repository {{.repo_id}}
-    exit: 2
+    at: $.build_record
     expect:
-      $.error.kind: {eq: service}
+      id: {eq: "{{.build_id}}"}
+      build_status: {regex: "(?i)^success$"}
+    assert:
+      - 'len($.actions[?(@.action_name == "CancelRepoBuildRecord")]) >= 1'
 
   - name: create with both rule and from-record is rejected
     depends_on: [create build rule master, create build record by rule]

@@ -15,10 +15,16 @@ func (c *OpenAPICaller) isACRBuildRecord() bool {
 // build-record resource family. A non-success Code passes through as a service
 // error with the original code/message/request_id. Build-record APIs also
 // report failure through IsSuccess=false even when Code is "success", so that
-// boolean is checked independently. Absence codes are not documented for this
-// family; no speculative NotFound mapping is applied until live E2E observes
-// the concrete codes.
-func (c *OpenAPICaller) acrBuildRecordResponseError(_ *openAPIRequest, response map[string]any) error {
+// boolean is checked independently. Absence codes are undocumented for this
+// family, so only the codes observed by live E2E are normalized to NotFound.
+func (c *OpenAPICaller) acrBuildRecordResponseError(req *openAPIRequest, response map[string]any) error {
+	code, message, requestID, failed := openAPIBusinessFields(response)
+	if failed && acrBuildRecordAbsenceCode(req.ApiName, code) {
+		return ecerrors.NotFound("NotFound", cloudNotFoundMessage(nil, code),
+			ecerrors.WithRequestID(requestID),
+			ecerrors.WithRawCause(code, message),
+		)
+	}
 	if err := openAPIBusinessError(response); err != nil {
 		return err
 	}
@@ -35,4 +41,19 @@ func (c *OpenAPICaller) acrBuildRecordResponseError(_ *openAPIRequest, response 
 		)
 	}
 	return nil
+}
+
+// acrBuildRecordAbsenceCode scopes the live-observed absence codes to the APIs
+// that report them: BUILD_NOT_EXIST for a missing build record and
+// REPO_NOT_EXIST for a missing repository. Unobserved codes stay unnormalized.
+func acrBuildRecordAbsenceCode(apiName, code string) bool {
+	switch apiName {
+	case "GetRepoBuildRecord", "GetRepoBuildRecordStatus":
+		return code == "BUILD_NOT_EXIST"
+	case "ListRepoBuildRecordLog":
+		return code == "BUILD_NOT_EXIST" || code == "REPO_NOT_EXIST"
+	case "ListRepoBuildRecord", "CancelRepoBuildRecord":
+		return code == "REPO_NOT_EXIST"
+	}
+	return false
 }

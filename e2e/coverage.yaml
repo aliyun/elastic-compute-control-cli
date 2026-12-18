@@ -501,33 +501,33 @@ resources:
         cancel:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
-          time: "2026-12-18T19:23:23.006051723+08:00"
-          reason: not-run
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:10:36.975420189+08:00"
+          reason: case-changed
         create:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
-          time: "2026-12-18T19:23:23.006051723+08:00"
-          reason: not-run
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:10:36.975420189+08:00"
+          reason: case-changed
         get:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
-          time: "2026-12-18T19:23:23.006051723+08:00"
-          reason: not-run
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:10:36.975420189+08:00"
+          reason: case-changed
         list:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
-          time: "2026-12-18T19:23:23.006051723+08:00"
-          reason: not-run
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:10:36.975420189+08:00"
+          reason: case-changed
         logs:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:9d377b12f135605edf2c6b57d3b014e1a3bedc118be25c283941dd19dc00c79f
-          time: "2026-12-18T19:23:23.006051723+08:00"
-          reason: not-run
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:10:36.975420189+08:00"
+          reason: case-changed
     chart:
       operations:
         create:
