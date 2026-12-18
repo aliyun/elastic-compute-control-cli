@@ -7,8 +7,8 @@ summary:
   resources: 75
   operations: 352
   missing_cases: 2
-  passed: 331
-  not_passed: 19
+  passed: 327
+  not_passed: 23
 exclusions:
   - resource: acr/release
     reason: Chart 版本 fixture 仅能经数据面 helm push 创建；共享实例（push 500 oss NoSuchBucket）与新建专属实例（Chart 公网端点 Enable 无法生效，Registry 对照正常）的 Chart 数据面均不可用，cr 公开 API 无存储/组件初始化接口，维护者控制台初始化未解决；版本依赖断言由离线 fake-caller 单测覆盖，版本无关 live 探针（空列表、delete-absent NotFound）已实证
@@ -647,29 +647,29 @@ resources:
     privatelink-endpoint-service:
       operations:
         create:
-          status: live-pass
+          status: offline
           case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
-          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
-          time: "2026-12-17T18:29:45+08:00"
-          reason: live-verified
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:02:36.541945292+08:00"
+          reason: case-changed
         delete:
-          status: live-pass
+          status: offline
           case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
-          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
-          time: "2026-12-17T18:29:45+08:00"
-          reason: live-verified
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:02:36.541945292+08:00"
+          reason: case-changed
         get:
-          status: live-pass
+          status: offline
           case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
-          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
-          time: "2026-12-17T18:29:45+08:00"
-          reason: live-verified
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:02:36.541945292+08:00"
+          reason: case-changed
         list:
-          status: live-pass
+          status: offline
           case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
-          fingerprint: sha256:ad6d7e6da6d9f068d4ffa20b2e05cb998405ab2eea5dd1dfa84371eb7db24cb0
-          time: "2026-12-17T18:29:45+08:00"
-          reason: live-verified
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:02:36.541945292+08:00"
+          reason: case-changed
     repository:
       operations:
         create:

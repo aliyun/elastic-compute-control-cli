@@ -16,9 +16,10 @@
 
 - API：`CreatePrivateLinkEndpointService`（cr `2018-12-01`，RPC POST，HTTPS）。参数全部为 query：`InstanceId`（string，必填）、`ModuleName`（string，必填，枚举仅 `Registry`）。无条件必填项；无 ClientToken。响应：`ServiceId`、`Status`、`Code`、`RequestId`、`Success`。
 - CLI 输入：`--instance`（必填，ACR 企业版实例 ID）；`--module-name`（默认 `Registry`，spec `default`，当前唯一合法值，为未来模块保留显式覆盖）；controls `no_wait`、`timeout`。
-- workflow：binding `create_privatelink_endpoint_service`（`id_from: $.ServiceId`，`request_id_from: $.RequestId`，`require_all` InstanceId/ModuleName）→ wait `running_after_create`（probe `detail`，target `RUNNING`，pending `PENDING/CREATING/VERIFYING`，failure `FAILED`，interval 5s，timeout 600s，`wait_unless: input.no_wait`）→ probe `detail` as final → emit。默认同步等待 RUNNING 并回读资源视图；`--no-wait` 返回创建时状态。
+- workflow：binding `create_privatelink_endpoint_service`（`id_from: $.ServiceId`，`request_id_from: $.RequestId`，`require_all` InstanceId/ModuleName）→ wait `running_after_create`（probe `detail`，target `RUNNING`，pending `PENDING/CREATING/VERIFYING`，failure `FAILED`，interval 5s，timeout 1200s，`wait_unless: input.no_wait`）→ probe `detail` as final → emit。默认同步等待 RUNNING 并回读资源视图；`--no-wait` 返回创建时状态。
 - 输出：`actions[]`（含 CreatePrivateLinkEndpointService 与回读 request_id）+ 最新服务视图；不输出顶层 request_id。
 - 原始错误透传进 `actions[]`：`EndpointService.AlreadyExists`（同一模块仅一个服务，400）、`OperationDenied.InstanceAccess`（白名单未开通或实例访问配置不可修改，400）、`Forbidden.CreateServiceLinkedRole`（服务关联角色创建被拒，403）、`Instance.NotFound`（404）、`InvalidParameter.InstanceId/ModuleName`（400）。不做幂等伪装：AlreadyExists 原样报错，不自动改为 get。
+- 默认 waiter 修订（R239-04，维护者 2026-12-18 批准）：`running_after_create` 默认超时 600s → 1200s（20 分钟）。依据：2026-12-17 原交付轮 live 实测 VERIFYING→RUNNING 579/546/577s（余量仅 21–53s）；2026-12-18 续办轮三轮公开 E2E create 均 >600s WaitTimeout（末态 VERIFYING，候选 spec/hook 相对 base 字节零变更，服务端当日持续变慢，非候选回归）。interval 5s、pending/failure 状态集、`--no-wait`/`--timeout` 语义均不变；delete 默认 300s 不变。
 
 ## `ecctl acr instance privatelink-endpoint-service delete`
 
@@ -56,6 +57,7 @@
 ## 兼容性
 
 - 纯新增资源，不改任何已合入资源的行为与输出；CLI 能力面仅新增本资源四个操作。
+- 续办修订（R239-04）：仅放宽 create 默认 waiter 超时（600s→1200s），非破坏——无命令/flag/schema/exit-code 变更，`--timeout` 显式覆盖与 `--no-wait` 行为不变，仅默认等待预算延长（沿 ack/nodepool 3600s、ack/node 900s 等长 waiter 先例）。同步项：spec `waiters.running_after_create.timeout` 与 `controls.timeout` 描述（create 1200s）、`make generate` 再生成 catalog、参考页重生成（en/zh-Hans）、本设计文档与用例 runner 每步上限。
 - 元数据锁更新：`674230d8a80b7797a10cf5cebce4a5f529796577` → `ac4af8ef6f91fa5171a958d8ed5a9cee5c91644c`（`make metadata-sync METADATA_ARCHIVE=<tar.gz> METADATA_REVISION=<40hex>`）。cr 2018-12-01 操作数 119→127，差值恰为 8 个 PrivateLink 接口（本资源 4 个 Service + #240 4 个 Endpoint）；全快照 363→364 产品（新增 agentices）、27615→27932 操作。
 - 完整 `specdrift compare` 差异报告（base/candidate 固定、binding/probe 口径）已核验：1700 条字段差异中 1699 条为 `importance_score` 非语义评分变化；唯一语义差异为 vpc vswitch `probe:list` DescribeVSwitches 响应新增 `Ipv6Only`（additive，compatible，无需 spec 改动）；acr 的 67 条差异全部为 importance_score，现有 acr 绑定零语义影响；32 条 skipped bindings 全部为 sandbox non-POP provider，与本候选无关。
 - drift baseline 按增量先例：`bin/specdrift detect -spec-dir specs` 取 missing 叶子逐个登记，不全量重建；`detect -check` 须全 0。新绑定（4 个 Service API + ListPrivateLinkEndpoints preflight）随 spec 登记。
@@ -69,14 +71,15 @@
 - 预算与计费：终端节点服务开通本身免费、不创建终端节点；实例前置为付费操作——每 run 生成一笔 Enterprise_Basic 包月预付费订单并自动支付，清理时经 RefundInstance 退还实付金额（已用代金券不退、退订不可恢复）。RefundInstance 仅支持直销客户：preflight 须确认测试账号可退订；若返回产品支持限制，停止 live 交维护者工单开通，不留不可清理的付费实例。
 - 与 `acr/instance` E2E 排除的边界：排除（维护者 2026-11-30）针对该资源自身的自动化 E2E 用例与注册表操作条目，继续有效；本设计仅将 instance create/delete 用作本资源 run 的 fixture 前置，依据维护者 2026-12-15 对本工作项的明确指示，不为 acr/instance 新增用例或注册表条目。
 - 只读预检（live 前）：fixture 实例 RUNNING 后，先在本 run 实例上 `ecctl acr instance creps list --instance <run-instance>` 验证白名单与功能可用性；若白名单未开通、地域未发布或专有网络额度不足（create 报 `OperationDenied.InstanceAccess`），live 受阻交维护者，fixture teardown 仍退订本 run 实例。
-- 用例 `cases/acr/privatelink-endpoint-service-lifecycle.yaml`（注册表键 `acr/privatelink-endpoint-service`，沿 rg/version 嵌套资源先例；suite 级 `needs: [acr_instance_privatelink]`，serial）：
-  1. create：断言 `actions[]` 含 CreatePrivateLinkEndpointService、回读 `status=RUNNING`、`id` 前缀 `creps-`、`module_name=Registry`；capture `service_id`；teardown `delete <service-id> --instance <run-instance> --force`。
+- 用例 `cases/acr/privatelink-endpoint-service-lifecycle.yaml`（注册表键 `acr/privatelink-endpoint-service`，沿 rg/version 嵌套资源先例；suite 级 `needs: [acr_instance_privatelink]`，serial；用例级 `timeout: 25m` 即 runner 每步上限 25 分钟，沿 sandbox/template-lifecycle 先例，覆盖 create 1200s waiter 与 API 开销）：
+  1. create：用默认参数执行（不带 `--timeout`）；断言 `actions[]` 含 CreatePrivateLinkEndpointService、回读 `status=RUNNING`、`id` 前缀 `creps-`、`module_name=Registry`；capture `service_id`；teardown `delete <service-id> --instance <run-instance> --force`。
   2. get：断言 id/status/instance/module_name 与 create 一致。
   3. list：`--limit 1` token 分页，断言 `pagination.limit=1`、`next_token` 形态与本页包含/可达本服务（新建实例无其他服务，列表仅含本 run 服务）；按 `--next-token` 翻页回读本服务。
   4. delete（默认 force=false）：预检无关联终端节点后删除，等待 absent。
   5. get 已删除服务：断言 exit 4 NotFound。
 - 清理顺序：先删本 run 创建的服务（teardown 兜底 `--force`）→ 回读 absent 确认 → fixture teardown 退订释放本 run 实例 → 回读实例 absent 确认；任何已有资源零改动；清理 journal 仅 replay 本 run 的 ecctl delete 命令（服务与实例）。
 - 门禁：`make -C e2e lint`；公共面 runner `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线覆盖整个匹配能力面；live 只跑本资源四个操作及必要依赖，逐项 `live-pass`、无新增 offline/invalid；基线 offline 例外按原记录。
+- R239-04 验证轮：修订后以新候选执行一轮公开 E2E（create 默认参数），记录 VERIFYING→RUNNING 实际耗时与清理结果；若 1200s 仍 WaitTimeout，完成清理、记录结果并暂停在 E2E 阶段回报维护者。用例指纹变更后 registry 四操作经 `registry init` 重置为 `offline`（reason `case-changed`，新指纹），live 通过后记录 `live-pass`（新指纹）；最终态相对 base 无新增 offline/invalid。
 - 离线验证：`make metadata-prepare`、`make test`、`make lint`（含 specgen -check 与 specdrift）、schema 自省断言嵌套 ID 与 parent、参考文档生成与 website 测试。
 
 ## 暂不进入主命令面的 API
@@ -93,3 +96,4 @@
 - 固定元数据：`aliyun/aliyun-openapi-meta` 候选 revision `ac4af8ef6f91fa5171a958d8ed5a9cee5c91644c`（ssh ls-remote 核实为 master HEAD；codeload 归档逐文件核对 8 个 PrivateLink 接口契约）；base revision `674230d8a80b7797a10cf5cebce4a5f529796577`（仓库当前锁）。
 - 维护者设计评审指示（Harness 工作项评论，2026-12-15，奇潭）：「需要有别名，e2e不复用已有资源。」本修订据此落实：spec 显式 `aliases: [creps]`；E2E 改为 run 自建一次性实例 fixture，不复用任何已有资源。
 - 2026-12-15 实现前置检查修订：spec 文件名修正为 `instance-privatelink-endpoint-service.yaml`（仓库嵌套资源 `<parent>-<resource>.yaml` 强制约定），基线 SHA 同步为当前 `origin/main`；其余已批准内容不变。
+- 维护者续办决定（Harness 工作项 3fd3d5d4 评论，2026-12-18 17:45，奇潭）：批准在续办工单加入 R239-04，create 默认 waiter 600s→1200s（20 分钟）；测试用例 runner 每步上限 25 分钟；create 用默认参数执行，保留 RUNNING 断言与清理验收；同步资源规格、帮助、设计与生成产物；用新候选做一次公开 E2E，记录到达 RUNNING 的耗时与清理结果，若 20 分钟仍超时则清理后暂停回报。R239-01/R239-03 保留，R239-02/R239-05 继续留原 Issue 待续办。

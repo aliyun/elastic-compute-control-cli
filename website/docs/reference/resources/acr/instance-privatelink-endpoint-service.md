@@ -22,7 +22,7 @@ ecctl acr instance privatelink-endpoint-service create [flags]
 Enable endpoint access control and create the PrivateLink endpoint service for an instance
 
 - Kind: `mutation` · Risk: medium
-- Synchronous: waits for `RUNNING` (waiter `running_after_create`, timeout `600s`); use `--no-wait` to skip.
+- Synchronous: waits for `RUNNING` (waiter `running_after_create`, timeout `1200s`); use `--no-wait` to skip.
 
 | API | When called | Purpose |
 |---|---|---|

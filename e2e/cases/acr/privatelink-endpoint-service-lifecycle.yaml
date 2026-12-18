@@ -10,6 +10,7 @@
 resource: acr/privatelink-endpoint-service
 needs: [acr_instance_privatelink]
 serial: true
+timeout: 25m
 
 steps:
   - name: create
