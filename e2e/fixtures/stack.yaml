@@ -539,16 +539,30 @@ provision:
       --request '{"InstanceId":"{{.acr_privatelink_instance}}","ServiceId":"{{.acr_privatelink_service}}"}'
       --region cn-beijing --output=json
 
-  # The endpoint connection binds two availability zones. CreatePrivateLinkEndpoint
-  # rejects a single-zone Zones array (InvalidParameter.Zones, live #240 R2): the
-  # official user guide requires >=2 zones to avoid a single-zone outage, and the
-  # endpoint-service (#239) is deployed in cn-beijing-h + cn-beijing-i. Zone one is
-  # the shared run-scoped vswitch (params.ecs.zone, the first cn-beijing PrivateLink
-  # zone, observed cn-beijing-h); this dedicated vswitch adds the second zone
-  # cn-beijing-i (PrivateLink-supported and a constant service deployment zone).
-  # params.ecs.zone must be a PrivateLink zone distinct from cn-beijing-i. Same
-  # run-scoped VPC, distinct CIDR (10.0.3.0/24) from the shared vswitch; tagged for
-  # the run sweep and torn down with the network.
+  # The endpoint connection binds two availability zones, and every endpoint zone
+  # must be one of the endpoint service's deployment zones: the official PrivateLink
+  # user guide restricts endpoint zones to the zones the service serves, and live
+  # #240 R3 confirmed a zone outside that set (cn-beijing-f) is accepted by
+  # CreatePrivateLinkEndpoint but leaves the connection FAILED. The Registry service
+  # (#239) is deployed in cn-beijing-h + cn-beijing-i (observed in the #239 live get
+  # and in #240 R1/R2), so both endpoint vswitches are dedicated run-scoped fixtures
+  # pinned to those two zones instead of the dynamically resolved params.ecs.zone
+  # (which R3 resolved to cn-beijing-f). CreatePrivateLinkEndpoint also rejects a
+  # single-zone Zones array (InvalidParameter.Zones, live #240 R2): the official user
+  # guide requires >=2 zones to avoid a single-zone outage. The case re-reads the
+  # service zones and asserts both zones are served before creating the connection.
+  # Same run-scoped VPC, distinct CIDRs (10.0.4.0/24 and 10.0.3.0/24) from the shared
+  # vswitch; tagged for the run sweep and torn down with the network.
+  - id: acr_privatelink_vswitch1
+    resource: vpc/vswitch
+    lifetime: run
+    needs: [vpc]
+    run: ecctl vpc vswitch create --vpc {{.vpc}} --zone cn-beijing-h --cidr 10.0.4.0/24 --name {{.resource_prefix}}-plvsw1 --tag ecctl-e2e=1 --tag run-id={{.run_id}}
+    at: $.vswitch
+    capture:
+      acr_privatelink_vswitch1: id
+    teardown: ecctl vpc vswitch delete {{.acr_privatelink_vswitch1}}
+
   - id: acr_privatelink_vswitch2
     resource: vpc/vswitch
     lifetime: run
