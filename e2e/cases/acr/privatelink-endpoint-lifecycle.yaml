@@ -2,35 +2,48 @@
 # prerequisites. Per the maintainer instruction of 2026-12-15 every resource is
 # created fresh per run: the Enterprise Edition instance (acr_privatelink_instance)
 # and the PrivateLink endpoint service (acr_privatelink_service) are create-mode
-# fixtures, and the client network reuses the stack's create-mode vpc/vswitch/
-# security_group nodes plus a dedicated second-zone vswitch (acr_privatelink_vswitch2,
-# cn-beijing-i), all provisioned and torn down per run. No requires_prerequisites is
-# used. The endpoint binds two zones: params.ecs.zone (the shared vswitch, a cn-beijing
-# PrivateLink-supported zone D/F/G/H/I/J/K/L distinct from cn-beijing-i, observed
-# cn-beijing-h) and cn-beijing-i. CreatePrivateLinkEndpoint rejects a single-zone Zones
-# array (InvalidParameter.Zones, live R2): the official user guide requires >=2 zones and
-# the endpoint-service (#239) is deployed in cn-beijing-h + cn-beijing-i. The account must
-# be allowlisted for ACR PrivateLink access control (a preflight capability, not a
-# resource prerequisite). create waits for RUNNING and reads back; delete waits for
-# absent; get then confirms NotFound (exit 4) through the ENDPOINT_NOT_EXIST
-# business-code normalization. Cleanup is reverse topology: connection (case teardown)
-# -> service -> instance -> network.
+# fixtures, and the client network reuses the stack's create-mode vpc/security_group
+# nodes plus two dedicated vswitches (acr_privatelink_vswitch1 in cn-beijing-h and
+# acr_privatelink_vswitch2 in cn-beijing-i), all provisioned and torn down per run.
+# No requires_prerequisites is used. Every endpoint zone must be one of the endpoint
+# service's deployment zones (official PrivateLink user guide; live R3 left the
+# connection FAILED when cn-beijing-f was outside that set), and the Registry service
+# (#239) is deployed in cn-beijing-h + cn-beijing-i, so the endpoint binds exactly
+# those two zones. CreatePrivateLinkEndpoint also rejects a single-zone Zones array
+# (InvalidParameter.Zones, live R2): the official user guide requires >=2 zones. The
+# first step re-reads the service zones and fails closed before create if either
+# endpoint zone is not served. The account must be allowlisted for ACR PrivateLink
+# access control (a preflight capability, not a resource prerequisite). create waits
+# for RUNNING and reads back; delete waits for absent; get then confirms NotFound
+# (exit 4) through the ENDPOINT_NOT_EXIST business-code normalization. Cleanup is
+# reverse topology: connection (case teardown) -> service -> instance -> network.
 resource: acr/privatelink-endpoint
 execution: dag
-needs: [vpc, vswitch, acr_privatelink_vswitch2, security_group, acr_privatelink_instance, acr_privatelink_service]
-requires_params: [ecs.zone]
+needs: [vpc, acr_privatelink_vswitch1, acr_privatelink_vswitch2, security_group, acr_privatelink_instance, acr_privatelink_service]
 serial: true
 timeout: 30m
 
 steps:
+  - name: service zones aligned
+    run: >
+      ecctl call cr GetPrivateLinkEndpointService
+      --request '{"InstanceId":"{{.stack.acr_privatelink_instance}}","ServiceId":"{{.stack.acr_privatelink_service}}"}'
+      --region cn-beijing --output=json
+    expect:
+      $.response.Status: { eq: RUNNING }
+    assert:
+      - 'len($.response.Zones[?(@ == "cn-beijing-h")]) == 1'
+      - 'len($.response.Zones[?(@ == "cn-beijing-i")]) == 1'
+
   - name: create
+    depends_on: [service zones aligned]
     run: >
       ecctl acr instance privatelink-endpoint create
       --instance {{.stack.acr_privatelink_instance}}
       --service {{.stack.acr_privatelink_service}}
       --vpc {{.stack.vpc}}
       --sg {{.stack.security_group}}
-      --zone zone-id={{.params.ecs.zone}},vswitch={{.stack.vswitch}}
+      --zone zone-id=cn-beijing-h,vswitch={{.stack.acr_privatelink_vswitch1}}
       --zone zone-id=cn-beijing-i,vswitch={{.stack.acr_privatelink_vswitch2}}
       --region cn-beijing
     at: $.privatelink_endpoint
@@ -46,7 +59,9 @@ steps:
       - 'len($.actions[?(@.action_name == "CreatePrivateLinkEndpoint")]) == 1'
       - 'len($.actions[?(@.action_name == "GetPrivateLinkEndpoint")]) >= 1'
       - 'len($.zones) == 2'
-      - 'len($.zones[?(@.vswitch == "{{.stack.vswitch}}")]) == 1'
+      - 'len($.zones[?(@.zone_id == "cn-beijing-h")]) == 1'
+      - 'len($.zones[?(@.zone_id == "cn-beijing-i")]) == 1'
+      - 'len($.zones[?(@.vswitch == "{{.stack.acr_privatelink_vswitch1}}")]) == 1'
       - 'len($.zones[?(@.vswitch == "{{.stack.acr_privatelink_vswitch2}}")]) == 1'
     capture:
       ple_id: id
@@ -75,7 +90,9 @@ steps:
       zones[0].ip: { type: string, min_len: 1 }
       zones[1].ip: { type: string, min_len: 1 }
     assert:
-      - 'len($.zones[?(@.vswitch == "{{.stack.vswitch}}")]) == 1'
+      - 'len($.zones[?(@.zone_id == "cn-beijing-h")]) == 1'
+      - 'len($.zones[?(@.zone_id == "cn-beijing-i")]) == 1'
+      - 'len($.zones[?(@.vswitch == "{{.stack.acr_privatelink_vswitch1}}")]) == 1'
       - 'len($.zones[?(@.vswitch == "{{.stack.acr_privatelink_vswitch2}}")]) == 1'
 
   - name: list contains connection
