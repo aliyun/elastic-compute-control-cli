@@ -198,6 +198,8 @@ waiters:
 bindings:
   create_endpoint:
     api: CreatePrivateLinkEndpoint
+    hooks:
+      before: [normalize_privatelink_zones]
     request:
       InstanceId: $.instance
       ServiceId: $.service
