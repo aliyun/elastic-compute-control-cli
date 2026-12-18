@@ -45,7 +45,7 @@ Manage Container Service for Kubernetes (ACK) clusters across their full lifecyc
 
 Manage Container Registry enterprise edition resources
 
-**13 resources**
+**14 resources**
 
 | Resource | Description |
 |---|---|
@@ -62,6 +62,7 @@ Manage Container Registry enterprise edition resources
 | [repository release](./resources/acr/repository-release.md) | Manage Helm Chart releases (versions) in a Chart repository of an ACR Enterprise Edition instance |
 | [repository](./resources/acr/repository.md) | Manage image repositories in an ACR Enterprise Edition instance |
 | [rule](./resources/acr/rule.md) | Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, image sync, and storage domain routing) selected by --rule-type |
+| [sync-task](./resources/acr/sync-task.md) | Manage ACR Enterprise Edition image synchronization task execution records (manual or rule-triggered create, get, list, cancel) |
 
 ## [AGENTRUN](../category/agentrun)
 

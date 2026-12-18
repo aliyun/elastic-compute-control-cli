@@ -1,0 +1,581 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: sync-task
+kind: regional
+aliases: [rst]
+display_name:
+  en: ACR sync task
+  zh-CN: ACR 同步任务
+description:
+  en: Manage ACR Enterprise Edition image synchronization task execution records (manual or rule-triggered create, get, list, cancel)
+  zh-CN: 管理 ACR 企业版镜像同步任务执行记录（手动或按规则创建、详情、列表、取消）
+examples:
+  - ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --target-region <region> --target-instance <cri-id> --target-namespace <ns> --target-repo <repo> --target-tag <tag>
+  - ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --rule <crsr-id>
+  - ecctl acr sync-task list --instance <cri-id> --filter namespace=<ns> --page 1 --limit 100
+  - ecctl acr sync-task cancel <rst-id> --instance <cri-id>
+
+identity:
+  field: id
+  prefix: rst-
+  output_root:
+    one: sync_task
+    many: sync_tasks
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: sync task ID (SyncTaskId; prefix rst-)
+        zh-CN: 同步任务 ID（SyncTaskId；rst- 前缀）
+    instance:
+      type: string
+      description:
+        en: source ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: 源 ACR 企业版实例 ID（InstanceId）
+    repository:
+      type: string
+      description:
+        en: source image repository ID (RepoId)
+        zh-CN: 源镜像仓库 ID（RepoId）
+    tag:
+      type: string
+      description:
+        en: source image tag to synchronize (Tag)
+        zh-CN: 待同步的源镜像版本（Tag）
+    rule:
+      type: string
+      description:
+        en: manual sync rule ID (SyncRuleId; prefix crsr-); when set the task is created by rule
+        zh-CN: 手动同步规则 ID（SyncRuleId；crsr- 前缀）；指定时按规则创建任务
+    target_region:
+      type: string
+      description:
+        en: target instance region (TargetRegionId; public cloud region)
+        zh-CN: 目标实例地域（TargetRegionId；公共云地域）
+    target_instance:
+      type: string
+      description:
+        en: target instance ID (TargetInstanceId)
+        zh-CN: 目标实例 ID（TargetInstanceId）
+    target_namespace:
+      type: string
+      description:
+        en: target namespace name (TargetNamespace)
+        zh-CN: 目标命名空间名称（TargetNamespace）
+    target_repo:
+      type: string
+      description:
+        en: target repository name (TargetRepoName)
+        zh-CN: 目标镜像仓库名称（TargetRepoName）
+    target_tag:
+      type: string
+      description:
+        en: target image tag (TargetTag)
+        zh-CN: 目标镜像版本（TargetTag）
+    target_user_id:
+      type: string
+      description:
+        en: target instance owner account UID for cross-account sync (TargetUserId; passed through)
+        zh-CN: 跨账号同步时目标实例所属账号 UID（TargetUserId；原样透传）
+    override:
+      type: boolean
+      description:
+        en: force overwrite an existing target image (Override); sent only when explicitly set
+        zh-CN: 强制覆盖目标已存在镜像（Override）；仅显式指定时下发
+    priority:
+      type: integer
+      description:
+        en: execution priority 1-5 (Priority; server default 3; out-of-range values are rejected by the server)
+        zh-CN: 执行优先级 1~5（Priority；服务端默认 3；越界由服务端拒绝）
+    namespace:
+      type: string
+      description:
+        en: source repository namespace name (RepoNamespaceName; list filter)
+        zh-CN: 源仓库所在命名空间名称（RepoNamespaceName；列表筛选）
+    repo:
+      type: string
+      description:
+        en: source repository name (RepoName; list filter)
+        zh-CN: 源镜像仓库名称（RepoName；列表筛选）
+    sync_record:
+      type: string
+      description:
+        en: sync task record ID filter (SyncRecordId; matches sync_batch_task_id)
+        zh-CN: 同步任务记录 ID 筛选（SyncRecordId；对应 sync_batch_task_id）
+    sync_rule_id:
+      type: string
+      description:
+        en: sync rule ID that produced the task (empty for manual tasks)
+        zh-CN: 产生该任务的同步规则 ID（手动任务为空）
+    sync_batch_task_id:
+      type: string
+      description:
+        en: batch task ID shared by tasks generated for the same image (SyncBatchTaskId)
+        zh-CN: 同一镜像生成的多个任务共用的批量任务 ID（SyncBatchTaskId）
+    status:
+      type: string
+      description:
+        en: sync task status
+        zh-CN: 同步任务状态
+      enum: [PENDING, SYNCHRONIZING, SUCCESS, ERROR, CANCELED]
+    trigger:
+      type: string
+      description:
+        en: task trigger type
+        zh-CN: 任务触发类型
+      enum: [PASSIVE, INITIATIVE]
+    issue:
+      type: string
+      description:
+        en: failure reason of an ERROR task
+        zh-CN: ERROR 任务的失败原因
+      enum: [OSS_POLICY_UNAUTHORIZED, TAG_CONFLICT, ARTIFACT_DIGEST_CHANGED_ERROR, UNSUPPORTED_FORMAT, INTERNAL_ERROR, NETWORK_ERROR, DATA_LENGTH_EXCEEDED]
+    progress:
+      type: integer
+      description:
+        en: task progress as reported by the server (0 not finished or failed, 1 succeeded)
+        zh-CN: 服务端返回的任务进度（0 未完成或失败，1 成功）
+    synced_size:
+      type: integer
+      description:
+        en: synchronized size in bytes (SyncedSize)
+        zh-CN: 已同步大小，单位字节（SyncedSize）
+    cross_user:
+      type: boolean
+      description:
+        en: whether the task synchronizes across accounts
+        zh-CN: 是否跨账号同步
+    sync_trans_accelerate:
+      type: boolean
+      description:
+        en: whether the sync transfer is accelerated
+        zh-CN: 是否开启同步传输加速
+    custom_link:
+      type: boolean
+      description:
+        en: whether the task uses a custom sync link (list only)
+        zh-CN: 是否使用自定义同步链路（仅列表返回）
+    link_id:
+      type: string
+      description:
+        en: custom sync link ID (list only)
+        zh-CN: 自定义同步链路 ID（仅列表返回）
+    image_from:
+      type: object
+      description:
+        en: source image of the task
+        zh-CN: 任务的来源镜像
+      fields:
+        instance_id:
+          type: string
+          description:
+            en: source instance ID
+            zh-CN: 源实例 ID
+        region_id:
+          type: string
+          description:
+            en: source region ID
+            zh-CN: 源地域 ID
+        repo_namespace_name:
+          type: string
+          description:
+            en: source namespace name
+            zh-CN: 源命名空间名称
+        repo_name:
+          type: string
+          description:
+            en: source repository name
+            zh-CN: 源镜像仓库名称
+        image_tag:
+          type: string
+          description:
+            en: source image tag
+            zh-CN: 源镜像版本
+    image_to:
+      type: object
+      description:
+        en: target image of the task
+        zh-CN: 任务的目标镜像
+      fields:
+        instance_id:
+          type: string
+          description:
+            en: target instance ID
+            zh-CN: 目标实例 ID
+        region_id:
+          type: string
+          description:
+            en: target region ID
+            zh-CN: 目标地域 ID
+        repo_namespace_name:
+          type: string
+          description:
+            en: target namespace name
+            zh-CN: 目标命名空间名称
+        repo_name:
+          type: string
+          description:
+            en: target repository name
+            zh-CN: 目标镜像仓库名称
+        image_tag:
+          type: string
+          description:
+            en: target image tag
+            zh-CN: 目标镜像版本
+    layer_tasks:
+      type: array
+      description:
+        en: layer synchronization tasks of the sync task (detail only)
+        zh-CN: 同步任务的层任务列表（仅详情返回）
+      items:
+        type: object
+        fields:
+          id:
+            type: string
+            description:
+              en: layer task ID (SyncLayerTaskId)
+              zh-CN: 层任务 ID（SyncLayerTaskId）
+          digest:
+            type: string
+            description:
+              en: layer digest
+              zh-CN: 层镜像 digest
+          artifact_digest:
+            type: string
+            description:
+              en: artifact digest
+              zh-CN: 制品 digest
+          status:
+            type: string
+            description:
+              en: layer task status (TaskStatus)
+              zh-CN: 层任务状态（TaskStatus）
+          size:
+            type: integer
+            description:
+              en: layer size in bytes
+              zh-CN: 层大小，单位字节
+          synced_size:
+            type: integer
+            description:
+              en: synchronized layer size in bytes
+              zh-CN: 已同步层大小，单位字节
+    create_time:
+      type: integer
+      description:
+        en: creation time as a UNIX millisecond timestamp (list only)
+        zh-CN: 创建时间，UNIX 毫秒时间戳（仅列表返回）
+    modified_time:
+      type: integer
+      description:
+        en: last modification time as a UNIX millisecond timestamp (list only)
+        zh-CN: 最近修改时间，UNIX 毫秒时间戳（仅列表返回）
+
+controls:
+  no_wait:
+    type: boolean
+    description:
+      en: skip the terminal-state wait and readback; create returns only the task ID and cancel only reports request acceptance
+      zh-CN: 跳过终态等待与回读；create 仅返回任务 ID，cancel 仅报告请求已受理
+  timeout:
+    type: duration
+    description:
+      en: wait timeout; defaults to the operation's waiter timeout (create 900s, cancel 300s)
+      zh-CN: 等待超时时间；默认取操作 waiter 的超时（create 900s、cancel 300s）
+  filter:
+    type: key_value
+    repeatable: true
+    description:
+      en: filter expression key=value (namespace, repo, tag, sync-record)
+      zh-CN: 过滤表达式 key=value（namespace、repo、tag、sync-record）
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum sync tasks to return
+      zh-CN: 最多返回同步任务数量
+  page:
+    type: integer
+    default: 1
+    description:
+      en: results page to return
+      zh-CN: 返回结果页码
+
+probes:
+  detail:
+    api: GetRepoSyncTask
+    request:
+      InstanceId: $.instance
+      SyncTaskId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.SyncTaskId
+      state: $.TaskStatus
+      fields:
+        id: $.SyncTaskId
+        sync_rule_id: $.SyncRuleId
+        sync_batch_task_id: $.SyncBatchTaskId
+        status: $.TaskStatus
+        trigger: $.TaskTrigger
+        issue: $.TaskIssue
+        progress: $.Progress
+        priority: $.Priority
+        synced_size: $.SyncedSize
+        cross_user: $.CrossUser
+        sync_trans_accelerate: $.SyncTransAccelerate
+        image_from: $.ImageFrom
+        image_to: $.ImageTo
+        layer_tasks:
+          from: $.LayerTasks
+          each:
+            id: $.SyncLayerTaskId
+            digest: $.Digest
+            artifact_digest: $.ArtifactDigest
+            status: $.TaskStatus
+            size: $.Size
+            synced_size: $.SyncedSize
+  list:
+    api: ListRepoSyncTask
+    request:
+      InstanceId: $.instance
+      RepoNamespaceName: $.namespace
+      RepoName: $.repo
+      Tag: $.tag
+      SyncRecordId: $.sync_record
+      PageNo: $.page
+      PageSize: $.limit
+    response:
+      items: $.SyncTasks
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.SyncTaskId
+      state: $.TaskStatus
+      fields:
+        id: $.SyncTaskId
+        sync_batch_task_id: $.SyncBatchTaskId
+        sync_rule_id: $.SyncRuleId
+        status: $.TaskStatus
+        trigger: $.TaskTrigger
+        issue: $.TaskIssue
+        priority: $.Priority
+        cross_user: $.CrossUser
+        custom_link: $.CustomLink
+        link_id: $.LinkId
+        sync_trans_accelerate: $.SyncTransAccelerate
+        image_from: $.ImageFrom
+        image_to: $.ImageTo
+        create_time: $.CreateTime
+        modified_time:
+          first: [$.ModifiedTime, $.ModifedTime]
+      extra_fields:
+        total_count: $.TotalCount
+
+waiters:
+  settled:
+    probe: detail
+    target: settled
+    interval: 2s
+    timeout: 900s
+    match:
+      excludes:
+        status: '["PENDING","SYNCHRONIZING"]'
+  canceled:
+    probe: detail
+    target: CANCELED
+    interval: 2s
+    timeout: 300s
+    match:
+      state_only: true
+    failure:
+      states: [SUCCESS, ERROR]
+
+bindings:
+  create_manual_sync_task:
+    api: CreateRepoSyncTask
+    hooks:
+      before: [validate_sync_task_create]
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      Tag: $.tag
+      TargetRegionId: $.target_region
+      TargetInstanceId: $.target_instance
+      TargetNamespace: $.target_namespace
+      TargetRepoName: $.target_repo
+      TargetTag: $.target_tag
+      TargetUserId: $.target_user_id
+      Override: $.override
+      Priority: $.priority
+    require_all:
+      - request: InstanceId
+      - request: RepoId
+      - request: Tag
+    id_from: $.SyncTaskId
+    request_id_from: $.RequestId
+    wait: settled
+  create_rule_sync_task:
+    api: CreateRepoSyncTaskByRule
+    hooks:
+      before: [validate_sync_task_create]
+    request:
+      InstanceId: $.instance
+      RepoId: $.repository
+      Tag: $.tag
+      SyncRuleId: $.rule
+      Priority: $.priority
+    require_all:
+      - request: InstanceId
+      - request: RepoId
+      - request: Tag
+      - request: SyncRuleId
+    id_from: $.SyncTaskId
+    request_id_from: $.RequestId
+    wait: settled
+  cancel_sync_task:
+    api: CancelRepoSyncTask
+    request:
+      InstanceId: $.instance
+      SyncTaskId: $.id
+    require_all:
+      - request: InstanceId
+      - request: SyncTaskId
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    examples:
+      - ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --target-region <region> --target-instance <cri-id> --target-namespace <ns> --target-repo <repo> --target-tag <tag>
+      - ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --rule <crsr-id> --priority 3
+      - ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --rule <crsr-id> --no-wait
+    description:
+      en: Create an image sync task manually or by a manual sync rule, wait for a terminal state, and read the task back
+      zh-CN: 手动或按手动同步规则创建镜像同步任务，等待终态并回读任务详情
+    help:
+      en: "Without --rule the task is created by CreateRepoSyncTask and requires --target-region, --target-instance, --target-namespace, --target-repo and --target-tag. With --rule (a manual sync rule, SyncTrigger=INITIATIVE) it is created by CreateRepoSyncTaskByRule and the target flags conflict. By default the command waits until the task leaves PENDING/SYNCHRONIZING and reads GetRepoSyncTask back; ERROR is a normal terminal state and still exits 0. --no-wait skips the wait and readback and returns only the task ID."
+      zh-CN: "未指定 --rule 时调用 CreateRepoSyncTask，必须同时提供 --target-region、--target-instance、--target-namespace、--target-repo、--target-tag；指定 --rule（手动同步规则，SyncTrigger=INITIATIVE）时调用 CreateRepoSyncTaskByRule，并与目标参数互斥。默认等待任务离开 PENDING/SYNCHRONIZING 并经 GetRepoSyncTask 回读；ERROR 是正常终态，命令仍以 0 退出。--no-wait 跳过等待与回读，仅返回任务 ID。"
+    input:
+      fields:
+        - instance:
+            required: true
+        - repository:
+            required: true
+        - tag:
+            required: true
+        - rule
+        - target_region
+        - target_instance
+        - target_namespace
+        - target_repo
+        - target_tag
+        - target_user_id
+        - override
+        - priority
+      controls:
+        - no_wait
+        - timeout
+    conflicts:
+      - any: [rule]
+        with_any: [target_region, target_instance, target_namespace, target_repo, target_tag, target_user_id, override]
+    workflow:
+      - binding: create_manual_sync_task
+        when: "!has(input.rule)"
+        wait_unless: input.no_wait
+      - binding: create_rule_sync_task
+        when: has(input.rule)
+        wait_unless: input.no_wait
+      - probe: detail
+        ids:
+          - $context.id
+        as: final
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $context.id
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr sync-task get <rst-id> --instance <cri-id>
+    description:
+      en: Get an image sync task
+      zh-CN: 获取镜像同步任务详情
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+    workflow:
+      - probe: detail
+        ids:
+          - $input.id
+        not_found: error
+  list:
+    examples:
+      - ecctl acr sync-task list --instance <cri-id>
+      - ecctl acr sync-task list --instance <cri-id> --filter namespace=<ns> --filter repo=<repo>
+      - ecctl acr sync-task list --instance <cri-id> --filter sync-record=<batch-id> --page 1 --limit 1
+    description:
+      en: List image sync tasks of a source instance
+      zh-CN: 分页列出源实例的镜像同步任务
+    input:
+      fields:
+        - instance:
+            required: true
+      controls:
+        - filter
+        - limit
+        - page
+    filters:
+      namespace:
+        target: namespace
+      repo:
+        target: repo
+      tag:
+        target: tag
+      sync-record:
+        target: sync_record
+    workflow:
+      - probe: list
+        many: true
+    output:
+      fields:
+        sync_tasks: $result.items
+        pagination: $result.pagination
+        total: {value: $result.extra.total_count, when: $result.has_total}
+  cancel:
+    examples:
+      - ecctl acr sync-task cancel <rst-id> --instance <cri-id>
+      - ecctl acr sync-task cancel <rst-id> --instance <cri-id> --no-wait
+    description:
+      en: Cancel an image sync task, wait for CANCELED, and read the task back
+      zh-CN: 取消镜像同步任务，等待进入 CANCELED 并回读任务
+    help:
+      en: "Cancellation is asynchronous and irreversible. The command does not pre-check the task status; whether a task already in SUCCESS or ERROR can be canceled is decided by the server. If the task reaches another terminal state after the request is accepted, the wait ends with WaitFailed and keeps current_state. --no-wait reports only request acceptance."
+      zh-CN: "取消为异步且不可恢复操作。命令不预检任务状态，已处于 SUCCESS/ERROR 的任务能否取消由服务端裁定。若请求受理后任务先到达其它终态，等待以 WaitFailed 结束并保留 current_state。--no-wait 仅报告请求已受理。"
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: cancel_sync_task
+      - wait: canceled
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - probe: detail
+        ids:
+          - $input.id
+        as: final
+        unless: input.no_wait

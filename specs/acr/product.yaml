@@ -15,6 +15,7 @@ resources:
   - repository-build-record
   - artifact-build-task
   - artifact-subscription-task
+  - sync-task
 description:
   en: Manage Container Registry enterprise edition resources
   zh-CN: 管理容器镜像服务企业版资源

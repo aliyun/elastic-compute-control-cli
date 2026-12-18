@@ -154,11 +154,22 @@ ecctl acr repository update <crr-id> --instance <cri-id> --repo-type PUBLIC --su
 
 ## acr rule
 
-管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型
+管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步、存储域名路由），由 --rule-type 选择类型
 
 ```bash
 ecctl acr rule list --rule-type build --instance <cri-id> --repository <crr-id>
 ecctl acr rule get <crscnr-id> --rule-type scan --instance <cri-id>
 ecctl acr rule create --rule-type trigger --instance <cri-id> --repository <crr-id> --trigger-name <name> --trigger-url <webhook-url> --trigger-type ALL
 ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
+```
+
+## acr sync-task
+
+管理 ACR 企业版镜像同步任务执行记录（手动或按规则创建、详情、列表、取消）
+
+```bash
+ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --target-region <region> --target-instance <cri-id> --target-namespace <ns> --target-repo <repo> --target-tag <tag>
+ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --rule <crsr-id>
+ecctl acr sync-task list --instance <cri-id> --filter namespace=<ns> --page 1 --limit 100
+ecctl acr sync-task cancel <rst-id> --instance <cri-id>
 ```

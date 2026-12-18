@@ -1,0 +1,558 @@
+# Canonical acr.sync-task lifecycle: manual create, rule-triggered create,
+# detail, paginated/filtered list and cancel, read back by task status.
+#
+# Sync tasks are execution records: cr/2018-12-01 has no UpdateRepoSyncTask or
+# DeleteRepoSyncTask, so a task record disappears with its owning repository and
+# instance. Every task create therefore has no delete teardown; the run-scoped
+# repositories/instances created here (and the executor-owned source fixture)
+# own their lifetime and the cleanup journal replays their validated deletes.
+#
+# Source images can only be produced through the registry data plane (OCI push);
+# the runner has no push action, so the executor prepares a fresh run-scoped
+# advanced source instance + namespace + repository with tag_a/tag_b/tag_large
+# and declares it as the acr.sync_task_image lookup prerequisite (same pattern
+# as acr.repository_image and acr.chart_release). The executor never reuses a
+# shared instance and refunds/cleans that source environment after the run.
+# The basic target instance, its namespace/repositories and the manual sync rule
+# are created by this case with their own teardown.
+#
+# tag_a and tag_b carry different layer content (different digests) so the
+# immutable target repository deterministically produces the ERROR/TAG_CONFLICT
+# terminal state; tag_large is a bigger image used to open the cancel window.
+resource: acr/sync-task
+execution: dag
+serial: true
+timeout: 60m
+requires_prerequisites: [acr.sync_task_image]
+region_requirements:
+  target:
+    distinct_from: primary
+
+steps:
+  # ---- executor-owned source fixture guards (read-only) ----
+  - name: source fixture is advanced and running
+    run: >
+      ecctl acr instance get {{.prerequisites.acr.sync_task_image.instance_id}}
+    at: $.instance
+    expect:
+      id: { eq: "{{.prerequisites.acr.sync_task_image.instance_id}}" }
+      spec: { eq: Enterprise_Advanced }
+      status: { eq: RUNNING }
+
+  - name: source fixture has images
+    run: >
+      ecctl call cr ListRepoTag
+      --request '{"InstanceId":"{{.prerequisites.acr.sync_task_image.instance_id}}","RepoId":"{{.prerequisites.acr.sync_task_image.repo_id}}","MaxResults":100}'
+      --region {{.region}} --output=json
+    assert:
+      - 'len($.response.Images[?(@.Tag == "{{.prerequisites.acr.sync_task_image.tag_a}}")]) == 1'
+      - 'len($.response.Images[?(@.Tag == "{{.prerequisites.acr.sync_task_image.tag_b}}")]) == 1'
+      - 'len($.response.Images[?(@.Tag == "{{.prerequisites.acr.sync_task_image.tag_large}}")]) == 1'
+
+  # ---- run-scoped target prerequisites ----
+  - name: create target instance
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-tgt
+      --spec basic
+      --period 1
+      --region {{.regions.target.id}}
+    at: $.instance
+    expect:
+      id: { type: string, prefix: "cri-" }
+    capture:
+      target_instance_id: id
+    teardown: >
+      ecctl acr instance delete {{.target_instance_id}}
+    teardown_region: target
+
+  - name: verify target instance basic
+    depends_on: [create target instance]
+    run: >
+      ecctl acr instance get {{.target_instance_id}}
+      --region {{.regions.target.id}}
+    at: $.instance
+    expect:
+      id: { eq: "{{.target_instance_id}}" }
+      spec: { eq: Enterprise_Basic }
+      status: { eq: RUNNING }
+
+  - name: create target namespace
+    depends_on: [verify target instance basic]
+    run: >
+      ecctl acr namespace create
+      --instance {{.target_instance_id}}
+      --name {{.resource_prefix}}-ns
+      --region {{.regions.target.id}}
+    at: $.namespace
+    expect:
+      name: { eq: "{{.resource_prefix}}-ns" }
+      status: { eq: NORMAL }
+    teardown: >
+      ecctl acr namespace delete {{.resource_prefix}}-ns
+      --instance {{.target_instance_id}}
+    teardown_region: target
+
+  - name: create target repository
+    depends_on: [create target namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.target_instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-tgt
+      --repo-type PRIVATE
+      --summary "ecctl E2E sync target {{.run_id}}"
+      --region {{.regions.target.id}}
+    at: $.repository
+    expect:
+      id: { type: string, prefix: "crr-" }
+      tag_immutability: { eq: false }
+    capture:
+      target_repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.target_repo_id}}
+      --instance {{.target_instance_id}} --force
+    teardown_region: target
+
+  - name: create conflict repository
+    depends_on: [create target namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.target_instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-conflict
+      --repo-type PRIVATE
+      --summary "ecctl E2E sync conflict {{.run_id}}"
+      --tag-immutability=true
+      --region {{.regions.target.id}}
+    at: $.repository
+    expect:
+      id: { type: string, prefix: "crr-" }
+      tag_immutability: { eq: true }
+    capture:
+      conflict_repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.conflict_repo_id}}
+      --instance {{.target_instance_id}} --force
+    teardown_region: target
+
+  - name: create sync rule
+    depends_on: [source fixture has images, create target repository]
+    run: >
+      ecctl acr rule create
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --rule-type sync
+      --rule-name {{.resource_prefix}}-sync
+      --sync-scope REPO
+      --namespace {{.prerequisites.acr.sync_task_image.namespace}}
+      --repo {{.prerequisites.acr.sync_task_image.repo_name}}
+      --target-region {{.regions.target.id}}
+      --target-instance {{.target_instance_id}}
+      --target-namespace {{.resource_prefix}}-ns
+      --target-repo {{.resource_prefix}}-tgt
+      --tag-filter '.*'
+      --sync-trigger INITIATIVE
+    at: $.rule
+    expect:
+      id: { type: string, prefix: "crsr-" }
+      sync_scope: { eq: REPO }
+      sync_trigger: { eq: INITIATIVE }
+      target_instance: { eq: "{{.target_instance_id}}" }
+      $.rule_type: { eq: sync }
+    capture:
+      sync_rule_id: id
+    teardown: >
+      ecctl acr rule delete {{.sync_rule_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}} --rule-type sync
+
+  # ---- manual sync success (acceptance 1) ----
+  - name: manual sync create
+    depends_on: [source fixture has images, create target repository]
+    run: >
+      ecctl acr sync-task create
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --repository {{.prerequisites.acr.sync_task_image.repo_id}}
+      --tag {{.prerequisites.acr.sync_task_image.tag_a}}
+      --target-region {{.regions.target.id}}
+      --target-instance {{.target_instance_id}}
+      --target-namespace {{.resource_prefix}}-ns
+      --target-repo {{.resource_prefix}}-tgt
+      --target-tag {{.resource_prefix}}-manual
+    at: $.sync_task
+    expect:
+      id: { type: string, prefix: "rst-" }
+      status: { eq: SUCCESS }
+      progress: { eq: 1 }
+      sync_rule_id: { exists: false }
+      image_from.instance_id: { eq: "{{.prerequisites.acr.sync_task_image.instance_id}}" }
+      image_from.repo_namespace_name: { eq: "{{.prerequisites.acr.sync_task_image.namespace}}" }
+      image_from.repo_name: { eq: "{{.prerequisites.acr.sync_task_image.repo_name}}" }
+      image_from.image_tag: { eq: "{{.prerequisites.acr.sync_task_image.tag_a}}" }
+      image_to.instance_id: { eq: "{{.target_instance_id}}" }
+      image_to.region_id: { eq: "{{.regions.target.id}}" }
+      image_to.repo_namespace_name: { eq: "{{.resource_prefix}}-ns" }
+      image_to.repo_name: { eq: "{{.resource_prefix}}-tgt" }
+      image_to.image_tag: { eq: "{{.resource_prefix}}-manual" }
+      layer_tasks: { type: array }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateRepoSyncTask")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetRepoSyncTask")]) >= 1'
+    capture:
+      manual_task_id: id
+      manual_batch_id: sync_batch_task_id
+
+  - name: manual target image is visible
+    depends_on: [manual sync create]
+    run: >
+      ecctl call cr ListRepoTag
+      --request '{"InstanceId":"{{.target_instance_id}}","RepoId":"{{.target_repo_id}}","MaxResults":100}'
+      --region {{.regions.target.id}} --output=json
+    assert:
+      - 'len($.response.Images[?(@.Tag == "{{.resource_prefix}}-manual")]) == 1'
+
+  - name: manual sync get
+    depends_on: [manual sync create]
+    run: >
+      ecctl acr sync-task get {{.manual_task_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    at: $.sync_task
+    expect:
+      id: { eq: "{{.manual_task_id}}" }
+      status: { eq: SUCCESS }
+      progress: { eq: 1 }
+      sync_rule_id: { exists: false }
+      image_to.image_tag: { eq: "{{.resource_prefix}}-manual" }
+      layer_tasks: { type: array }
+      $.actions: { exists: false }
+
+  # ---- rule-triggered sync (acceptance 2) ----
+  - name: rule sync create
+    depends_on: [create sync rule]
+    run: >
+      ecctl acr sync-task create
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --repository {{.prerequisites.acr.sync_task_image.repo_id}}
+      --tag {{.prerequisites.acr.sync_task_image.tag_a}}
+      --rule {{.sync_rule_id}}
+      --priority 2
+    at: $.sync_task
+    expect:
+      id: { type: string, prefix: "rst-" }
+      status: { eq: SUCCESS }
+      sync_rule_id: { eq: "{{.sync_rule_id}}" }
+      priority: { eq: 2 }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateRepoSyncTaskByRule")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetRepoSyncTask")]) >= 1'
+    capture:
+      rule_task_id: id
+
+  - name: rule sync get
+    depends_on: [rule sync create]
+    run: >
+      ecctl acr sync-task get {{.rule_task_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    at: $.sync_task
+    expect:
+      id: { eq: "{{.rule_task_id}}" }
+      status: { eq: SUCCESS }
+      sync_rule_id: { eq: "{{.sync_rule_id}}" }
+      priority: { eq: 2 }
+      layer_tasks: { type: array }
+
+  # ---- failure terminal state on an immutable target tag (acceptance 5) ----
+  - name: conflict first sync succeeds
+    depends_on: [source fixture has images, create conflict repository]
+    run: >
+      ecctl acr sync-task create
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --repository {{.prerequisites.acr.sync_task_image.repo_id}}
+      --tag {{.prerequisites.acr.sync_task_image.tag_a}}
+      --target-region {{.regions.target.id}}
+      --target-instance {{.target_instance_id}}
+      --target-namespace {{.resource_prefix}}-ns
+      --target-repo {{.resource_prefix}}-conflict
+      --target-tag {{.resource_prefix}}-conflict
+    at: $.sync_task
+    expect:
+      id: { type: string, prefix: "rst-" }
+      status: { eq: SUCCESS }
+      progress: { eq: 1 }
+
+  - name: conflict second sync fails
+    depends_on: [conflict first sync succeeds]
+    run: >
+      ecctl acr sync-task create
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --repository {{.prerequisites.acr.sync_task_image.repo_id}}
+      --tag {{.prerequisites.acr.sync_task_image.tag_b}}
+      --target-region {{.regions.target.id}}
+      --target-instance {{.target_instance_id}}
+      --target-namespace {{.resource_prefix}}-ns
+      --target-repo {{.resource_prefix}}-conflict
+      --target-tag {{.resource_prefix}}-conflict
+    at: $.sync_task
+    expect:
+      id: { type: string, prefix: "rst-" }
+      status: { eq: ERROR }
+      progress: { eq: 0 }
+      issue: { type: string, ne: "" }
+    capture:
+      conflict_task_id: id
+
+  - name: conflict sync get
+    depends_on: [conflict second sync fails]
+    run: >
+      ecctl acr sync-task get {{.conflict_task_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    at: $.sync_task
+    expect:
+      id: { eq: "{{.conflict_task_id}}" }
+      status: { eq: ERROR }
+      progress: { eq: 0 }
+      issue: { type: string, ne: "" }
+
+  # ---- pagination and filters (acceptance 4) ----
+  - name: list first page
+    depends_on: [manual sync create, rule sync create]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --limit 1 --page 1
+    expect:
+      $.pagination.page: { eq: 1 }
+      $.pagination.limit: { eq: 1 }
+      $.pagination.returned: { eq: 1 }
+      $.sync_tasks: { type: array, len: 1 }
+      $.total: { ge: 2 }
+    assert:
+      - '$.pagination.has_more == ($.total > 1)'
+      - 'len($.actions[?(@.action_name == "ListRepoSyncTask")]) == 1'
+    capture:
+      first_page_task_id: $.sync_tasks[0].id
+
+  - name: list second page
+    depends_on: [list first page]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --limit 1 --page 2
+    expect:
+      $.pagination.page: { eq: 2 }
+      $.pagination.limit: { eq: 1 }
+      $.pagination.returned: { eq: 1 }
+      $.sync_tasks: { type: array, len: 1 }
+    assert:
+      - 'len($.sync_tasks[?(@.id != "{{.first_page_task_id}}")]) == 1'
+
+  - name: list filter namespace hit
+    depends_on: [manual sync create, rule sync create]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter namespace={{.prerequisites.acr.sync_task_image.namespace}}
+      --limit 100
+    assert:
+      - 'len($.sync_tasks[?(@.id == "{{.manual_task_id}}")]) == 1'
+      - 'len($.sync_tasks[?(@.id == "{{.rule_task_id}}")]) == 1'
+
+  - name: list filter repo hit
+    depends_on: [manual sync create, rule sync create]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter repo={{.prerequisites.acr.sync_task_image.repo_name}}
+      --limit 100
+    assert:
+      - 'len($.sync_tasks[?(@.id == "{{.manual_task_id}}")]) == 1'
+      - 'len($.sync_tasks[?(@.id == "{{.rule_task_id}}")]) == 1'
+
+  - name: list filter tag hit
+    depends_on: [manual sync create, rule sync create]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter tag={{.prerequisites.acr.sync_task_image.tag_a}}
+      --limit 100
+    assert:
+      - 'len($.sync_tasks[?(@.id == "{{.manual_task_id}}")]) == 1'
+      - 'len($.sync_tasks[?(@.id == "{{.rule_task_id}}")]) == 1'
+
+  - name: list filter tag without match
+    depends_on: [manual sync create, rule sync create]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter tag=ecctl-absent-{{.run_id}}
+      --limit 100
+    expect:
+      $.sync_tasks: { type: array, len: 0 }
+      $.pagination.returned: { eq: 0 }
+
+  - name: list filter sync record hit
+    depends_on: [manual sync create]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter sync-record={{.manual_batch_id}}
+      --limit 100
+    assert:
+      - 'len($.sync_tasks[?(@.id == "{{.manual_task_id}}")]) == 1'
+      - 'len($.sync_tasks[?(@.sync_batch_task_id == "{{.manual_batch_id}}")]) >= 1'
+
+  - name: list raw request maps filters and page
+    depends_on: [manual sync create, rule sync create]
+    run: >
+      ecctl call cr ListRepoSyncTask
+      --request '{"InstanceId":"{{.prerequisites.acr.sync_task_image.instance_id}}","RepoNamespaceName":"{{.prerequisites.acr.sync_task_image.namespace}}","RepoName":"{{.prerequisites.acr.sync_task_image.repo_name}}","Tag":"{{.prerequisites.acr.sync_task_image.tag_a}}","PageNo":1,"PageSize":1}'
+      --region {{.region}} --output=json
+    assert:
+      - 'len($.response.SyncTasks) == 1'
+      - '$.response.SyncTasks[0].ImageFrom.ImageTag == "{{.prerequisites.acr.sync_task_image.tag_a}}"'
+
+  # ---- cancel a running task (acceptance 6) ----
+  - name: cancel window create without wait
+    depends_on: [source fixture has images, create target repository]
+    run: >
+      ecctl acr sync-task create
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --repository {{.prerequisites.acr.sync_task_image.repo_id}}
+      --tag {{.prerequisites.acr.sync_task_image.tag_large}}
+      --target-region {{.regions.target.id}}
+      --target-instance {{.target_instance_id}}
+      --target-namespace {{.resource_prefix}}-ns
+      --target-repo {{.resource_prefix}}-tgt
+      --target-tag {{.resource_prefix}}-large
+      --no-wait
+    at: $.sync_task
+    expect:
+      id: { type: string, prefix: "rst-" }
+      status: { exists: false }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateRepoSyncTask")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetRepoSyncTask")]) == 0'
+    capture:
+      cancel_task_id: id
+
+  - name: cancel running task
+    depends_on: [cancel window create without wait]
+    run: >
+      ecctl acr sync-task cancel {{.cancel_task_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    at: $.sync_task
+    expect:
+      id: { eq: "{{.cancel_task_id}}" }
+      status: { eq: CANCELED }
+    assert:
+      - 'len($.actions[?(@.action_name == "CancelRepoSyncTask")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetRepoSyncTask")]) >= 1'
+
+  - name: canceled task get
+    depends_on: [cancel running task]
+    run: >
+      ecctl acr sync-task get {{.cancel_task_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    at: $.sync_task
+    expect:
+      id: { eq: "{{.cancel_task_id}}" }
+      status: { eq: CANCELED }
+
+  # ---- cancel of an already successful task is rejected (acceptance 7) ----
+  - name: terminal cancel is rejected
+    depends_on: [manual sync get]
+    run: >
+      ecctl acr sync-task cancel {{.manual_task_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    exit: 2
+    expect:
+      $.error.kind: { eq: service }
+    assert:
+      - 'len($.actions[?(@.action_name == "CancelRepoSyncTask" && @.code != "" && @.message != "" && @.request_id != "")]) == 1'
+
+  # ---- client negatives: zero cloud calls (acceptance 3 and 8) ----
+  - name: rule and target flags conflict
+    depends_on: [source fixture is advanced and running]
+    run: >
+      ecctl acr sync-task create
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --repository {{.prerequisites.acr.sync_task_image.repo_id}}
+      --tag {{.prerequisites.acr.sync_task_image.tag_a}}
+      --rule {{.prerequisites.acr.sync_task_image.repo_id}}
+      --target-tag {{.resource_prefix}}-manual
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ConflictingParameters }
+      $.actions: { exists: false }
+
+  - name: manual create without target tag is rejected
+    depends_on: [source fixture is advanced and running]
+    run: >
+      ecctl acr sync-task create
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --repository {{.prerequisites.acr.sync_task_image.repo_id}}
+      --tag {{.prerequisites.acr.sync_task_image.tag_a}}
+      --target-region {{.regions.target.id}}
+      --target-instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --target-namespace {{.resource_prefix}}-ns
+      --target-repo {{.resource_prefix}}-tgt
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: SyncTaskManualTargetRequired }
+      $.error.field: { eq: "--target-tag" }
+      $.actions: { exists: false }
+
+  - name: wrong id prefix is rejected
+    depends_on: [source fixture is advanced and running]
+    run: >
+      ecctl acr sync-task get crsr-mismatch
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: InvalidSyncTaskID }
+      $.error.field: { eq: id }
+      $.actions: { exists: false }
+
+  - name: get without instance is rejected
+    depends_on: [manual sync create]
+    run: >
+      ecctl acr sync-task get {{.manual_task_id}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
+  - name: cancel absent task is not found
+    depends_on: [source fixture is advanced and running]
+    run: >
+      ecctl acr sync-task cancel rst-absent-{{.run_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+    assert:
+      - 'len($.actions[?(@.action_name == "CancelRepoSyncTask" && @.code == "SYNC_TASK_NOT_EXIST")]) == 1'
+
+  # ---- cleanup: the sync rule is deleted explicitly; repositories, namespace
+  # and the target instance are removed by their registered teardown ----
+  - name: delete sync rule
+    depends_on: [rule sync get, list second page, conflict sync get, canceled task get, terminal cancel is rejected]
+    run: >
+      ecctl acr rule delete {{.sync_rule_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}} --rule-type sync
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: sync }
+
+  - name: sync rule absent after delete
+    depends_on: [delete sync rule]
+    run: >
+      ecctl acr rule get {{.sync_rule_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}} --rule-type sync
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }

@@ -447,6 +447,16 @@ steps:
 			resource: "ack/addon",
 		},
 		{
+			name: "acr sync task has no delete API and expires with its run-scoped repositories",
+			caseBody: `
+resource: acr/sync-task
+steps:
+  - name: create
+    run: ecctl acr sync-task create --instance cri-src --repository crr-src --tag tag-a --rule crsr-rule
+`,
+			resource: "acr/sync-task",
+		},
+		{
 			name: "ack check is immutable cluster-owned history",
 			caseBody: `
 resource: ack/check

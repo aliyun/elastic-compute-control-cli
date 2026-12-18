@@ -803,6 +803,32 @@ resources:
           fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
           time: "2026-12-22T18:23:48+08:00"
           reason: live-verified
+    sync-task:
+      operations:
+        cancel:
+          status: offline
+          case: cases/acr/sync-task-lifecycle.yaml
+          fingerprint: sha256:f4fb1c13cce9f5211afc5f2fa03ad4a66ef73474ad2f1bc7e7efd016eee7db49
+          time: "2026-12-18T21:23:40.840433402+08:00"
+          reason: not-run
+        create:
+          status: offline
+          case: cases/acr/sync-task-lifecycle.yaml
+          fingerprint: sha256:f4fb1c13cce9f5211afc5f2fa03ad4a66ef73474ad2f1bc7e7efd016eee7db49
+          time: "2026-12-18T21:23:40.840433402+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/sync-task-lifecycle.yaml
+          fingerprint: sha256:f4fb1c13cce9f5211afc5f2fa03ad4a66ef73474ad2f1bc7e7efd016eee7db49
+          time: "2026-12-18T21:23:40.840433402+08:00"
+          reason: not-run
+        list:
+          status: offline
+          case: cases/acr/sync-task-lifecycle.yaml
+          fingerprint: sha256:f4fb1c13cce9f5211afc5f2fa03ad4a66ef73474ad2f1bc7e7efd016eee7db49
+          time: "2026-12-18T21:23:40.840433402+08:00"
+          reason: not-run
   agentrun:
     sandbox:
       operations:

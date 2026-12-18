@@ -20,6 +20,7 @@ const (
 	ACRInstance                  = "acr.instance"
 	ACRRepositoryImage           = "acr.repository_image"
 	ACRSourceCodeRepo            = "acr.source_code_repo"
+	ACRSyncTaskImage             = "acr.sync_task_image"
 	LingjunCluster               = "lingjun.cluster"
 	LingjunClusterNetwork        = "lingjun.cluster_network"
 	LingjunNetTest               = "lingjun.net_test"
@@ -41,6 +42,9 @@ var declarativeFieldContracts = []fieldContract{
 	{Prerequisite: ACRInstance, Fields: []string{"instance_id"}},
 	{Prerequisite: ACRRepositoryImage, Fields: []string{"instance_id", "repo_id"}},
 	{Prerequisite: ACRSourceCodeRepo, Fields: []string{"code_repo_type", "code_repo_namespace_name", "code_repo_name"}},
+	{Prerequisite: ACRSyncTaskImage, Fields: []string{
+		"instance_id", "namespace", "repo_id", "repo_name", "tag_a", "tag_b", "tag_large",
+	}},
 	{Prerequisite: LingjunNetTest, Fields: []string{"cluster_id", "node_a", "node_b"}},
 	{Prerequisite: LingjunNetwork, Fields: []string{"zone"}},
 	{Prerequisite: LingjunClusterNetwork, Fields: []string{

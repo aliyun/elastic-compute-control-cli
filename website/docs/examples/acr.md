@@ -154,11 +154,22 @@ ecctl acr repository update <crr-id> --instance <cri-id> --repo-type PUBLIC --su
 
 ## acr rule
 
-Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, and image sync) selected by --rule-type
+Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, image sync, and storage domain routing) selected by --rule-type
 
 ```bash
 ecctl acr rule list --rule-type build --instance <cri-id> --repository <crr-id>
 ecctl acr rule get <crscnr-id> --rule-type scan --instance <cri-id>
 ecctl acr rule create --rule-type trigger --instance <cri-id> --repository <crr-id> --trigger-name <name> --trigger-url <webhook-url> --trigger-type ALL
 ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
+```
+
+## acr sync-task
+
+Manage ACR Enterprise Edition image synchronization task execution records (manual or rule-triggered create, get, list, cancel)
+
+```bash
+ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --target-region <region> --target-instance <cri-id> --target-namespace <ns> --target-repo <repo> --target-tag <tag>
+ecctl acr sync-task create --instance <cri-id> --repository <crr-id> --tag <tag> --rule <crsr-id>
+ecctl acr sync-task list --instance <cri-id> --filter namespace=<ns> --page 1 --limit 100
+ecctl acr sync-task cancel <rst-id> --instance <cri-id>
 ```

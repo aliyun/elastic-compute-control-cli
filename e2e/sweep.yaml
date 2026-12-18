@@ -383,3 +383,10 @@ non_sweepable:
   - resource: acr/artifact-subscription-task
     reason: provider-no-delete
     review_after: "2027-01-16"
+  # ACR sync tasks are execution records: cr/2018-12-01 has no delete API and
+  # ListRepoSyncTask cannot select by a run tag. A record disappears with the
+  # run-scoped repositories and instances whose teardown and cleanup journal are
+  # the recovery path.
+  - resource: acr/sync-task
+    reason: provider-no-delete
+    review_after: "2027-01-15"

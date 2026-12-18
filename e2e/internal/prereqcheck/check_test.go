@@ -160,6 +160,51 @@ func TestCheckValidatesACRSourceCodeRepoFields(t *testing.T) {
 	}
 }
 
+func TestCheckValidatesACRSyncTaskImageFields(t *testing.T) {
+	complete := map[string]map[string]any{
+		ACRSyncTaskImage: {
+			"instance_id": "cri-src",
+			"namespace":   "ns",
+			"repo_id":     "crr-src",
+			"repo_name":   "repo",
+			"tag_a":       "tag-a",
+			"tag_b":       "tag-b",
+			"tag_large":   "tag-large",
+		},
+	}
+	result, err := Check(context.Background(), Options{
+		Profiles: []fixtureconfig.RegionProfile{regionProfile("cn-beijing", complete)},
+		Required: map[string]bool{ACRSyncTaskImage: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Warnings) != 0 || !result.Profiles[0].HasPrerequisites([]string{ACRSyncTaskImage}) {
+		t.Fatalf("complete sync task image prerequisite was removed: %#v", result)
+	}
+
+	incomplete := map[string]map[string]any{
+		ACRSyncTaskImage: {
+			"instance_id": "cri-src",
+			"namespace":   "ns",
+			"repo_id":     "crr-src",
+			"repo_name":   "repo",
+			"tag_a":       "tag-a",
+			"tag_b":       "tag-b",
+		},
+	}
+	result, err = Check(context.Background(), Options{
+		Profiles: []fixtureconfig.RegionProfile{regionProfile("cn-beijing", incomplete)},
+		Required: map[string]bool{ACRSyncTaskImage: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Profiles[0].HasPrerequisites([]string{ACRSyncTaskImage}) || len(result.Warnings) != 1 {
+		t.Fatalf("incomplete sync task image prerequisite must be removed with a warning: %#v", result)
+	}
+}
+
 func TestFindErrorStringPrefersStructuredErrorEnvelope(t *testing.T) {
 	value := map[string]any{
 		"actions": []any{map[string]any{"code": "404, raw API error"}},
