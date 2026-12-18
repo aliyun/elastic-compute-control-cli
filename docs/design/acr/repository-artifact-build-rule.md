@@ -33,7 +33,7 @@ ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --re
 - 规则身份为 `BuildRuleId`（`crabr-` 前缀）；`create` 从响应 `BuildRuleId` 取 id 并回读规则视图，`get` 以位置参数 `<build-rule-id>` 定位。
 - 两个 API 均要求 `ScopeType` 与 `ArtifactType`，且当前唯一合法枚举值分别为 `REPOSITORY`（仓库级生效）与 `ACCELERATED_IMAGE`（生成加速镜像）。这两个常量由绑定固定下发，不暴露为 CLI flag（资源本身只承载仓库级加速镜像规则，不要求调用方记忆 OpenAPI 枚举）；若未来 API 增加取值再增量暴露 flag。
 - 输出视图（snake_case，去掉 `Code`/`IsSuccess`/`RequestId` 包装层）：`id`（BuildRuleId）、`scope_type`、`scope_id`、`artifact_type`、`parameters{image_index_only, priority, priority_file}`；空白字段按输出规则省略。mutation 输出 `actions[]` + 最新规则视图，不输出顶层 `request_id`。
-- 生命周期：`create` 为同步创建接口（立即返回 BuildRuleId），默认回读 GetArtifactBuildRule 输出规则视图；加速镜像转换任务本身异步执行，不在本资源等待范围。
+- 生命周期：`create` 为同步创建接口（立即返回 BuildRuleId），默认回读 GetArtifactBuildRule 输出规则视图；加速镜像转换任务本身异步执行，不在本资源等待范围。规则无删除/更新/列表 API；实测删除仓库不级联删除规则，实例存续期间无回收接口，唯一回收路径是释放所属实例（见「实测契约」）。
 
 ## `ecctl acr repository artifact-build-rule create`
 
@@ -50,7 +50,7 @@ ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --re
   - 键归一：before hook 将 snake_case 键映射为 API PascalCase（`image_index_only`→`ImageIndexOnly`、`priority`→`Priority`、`priority_file`→`PriorityFile`），未知键原样透传，沿用 `normalizeACRArtifactBuildRuleParameters` 先例。该映射为纯键名大小写转译，与 namespace 先例一致，不新增 `cli-design-rules.md` 第 7 节 API 转译条目。
   - 未传 `--parameters` 时请求不携带 `Parameters` 字段，不隐式发送 `{}`，避免改变云 API 默认行为。
 - 权限：`cr:CreateArtifactBuildRule`；回读需 `cr:GetArtifactBuildRule`。
-- 实例规格前提（官方文档）：加速镜像构建规则创建仅限企业版标准版和高级版，基础版不支持；金融云、政务云地域暂不支持加速镜像转换。按需加载用户指南称「仅索引模式支持基础版、标准版或高级版」，与 Create API 文档不一致：以 Create API 文档约束为准，并列入「待核实契约」由 live 首轮实证。
+- 实例规格前提（官方文档 + live 实证）：加速镜像构建规则创建仅限企业版标准版和高级版，基础版不支持；金融云、政务云地域暂不支持加速镜像转换。按需加载用户指南称「仅索引模式支持基础版、标准版或高级版」，与 Create API 文档不一致：口径差异已按 Create 约束由 live 实测落定，`Enterprise_Basic` 含仅索引模式一律拒绝（见「实测契约」）。
 - 失败语义：Create 业务码原样透传（exit 2 等）；不做幂等伪装，重复为同一仓库创建规则的返回语义（新 ID/覆盖/业务码错误）官方未写明，live 仅观察不改写为 get。API 无 `DryRun` 参数，不提供 `--dry-run`。若创建成功但回读未命中规则，按失败处理（不伪装成功）。
 - 注意事项：`--repository` 只接受仓库 ID（`crr-` 前缀，8 个仓库规则 API 均以 RepoId 为作用域）；不做 namespace+name 到 RepoId 的隐式解析，用户可先经 `ecctl acr repository get/list` 取得。
 
@@ -73,7 +73,7 @@ ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --re
 ## 权限与计费前提
 
 - RAM 权限（官方授权信息表）：`cr:CreateArtifactBuildRule`（访问级别 create）、`cr:GetArtifactBuildRule`（访问级别 get），资源类型均为 `*Instance`，ARN `acs:cr:{region}:{account}:instance/{InstanceId}`，无条件关键字与关联操作。E2E 执行身份需同时具备两项权限（测试账号由 AdministratorAccess 覆盖，live 首调实证）。
-- 实例前提：付费前置是企业版实例（`acr.instance`，BSS 预付费，不在 cr/2018-12-01）。创建规则要求标准版或高级版实例；本子项不创建/变配实例，不新增付费预算。共享测试实例规格由 live 首轮确认（见「待核实契约」）；若规格不支持，按阻塞路径向维护者申请，不自行新建付费实例。
+- 实例前提：付费前置是企业版实例（`acr.instance`，BSS 预付费，不在 cr/2018-12-01）。创建规则要求标准版或高级版实例；实测 `Enterprise_Basic` 一律返回 `INSTANCE_SPECIFICATION_NOT_SUPPORT`（含仅索引模式，见「实测契约」）。E2E 前置为 run-scoped 企业版标准版实例（`acr instance create --spec standard --period 1 --site cn`，cn-beijing），同轮退订释放（预算与授权见「验证与清理」）；命名空间/仓库免费。若维护者提供既有标准版/高级版实例作前置可免新购，但须显式接受该实例存续期间本轮规则无法删除（规则无删除 API 且删仓不级联），或提供可释放的专属实例。
 - 规则本身与仓库/命名空间同属实例内配置对象：命名空间与仓库免费（企业版基础版公开仓库配额 1000），加速镜像转换产生的加速镜像存储按 ACR 企业版计费规则随实例计费，本资源命令面不触发额外购买动作。
 - 地域限制：金融云、政务云暂不支持加速镜像转换；E2E 固定 cn-beijing。
 
@@ -89,27 +89,35 @@ ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --re
 
 - 执行端：获准执行端 profile `<executor-profile>`（External credential_process，`ECCTL_ALIYUN_CONFIG_PATH=<private-aliyun-config-path>`，pin AccountId `<account-id>` / RAMUser `<ram-user-id>`；真实取值仅保留在私有执行配置 `e2e.local.yaml` 与 Harness 任务上下文，公开文档不出现账号、RAM 身份或私有路径）。
 - 地域固定 cn-beijing（金融云/政务云不支持）。
-- 预检（只读，先于写操作）：`ecctl acr instance get` 确认实例 RUNNING 与规格；`ecctl acr repository list --instance <cri-id>` 确认目标 run-scoped 仓库（或先经 `acr namespace create` + `acr repository create` 创建）；以不存在的 `crabr-` 调 `artifact-build-rule get` 观测 absence 业务码，确定归一码后再执行创建。
+- 预检（先于规则写操作）：创建本轮专属标准版实例 `ecctl acr instance create --spec standard --period 1 --site cn`（cn-beijing，付费操作，见「授权与预算」），轮询 `ecctl acr instance get` 至 RUNNING 且 `InstanceSpecification=Enterprise_Standard`；创建 run-scoped 命名空间与仓库（`acr namespace create` + `acr repository create`）；以不存在的 `crabr-` 调 `artifact-build-rule get` 确认 absence 归一（`BUILD_RULE_NOT_EXIST` → exit 4）后再执行创建。实例创建失败（含 `OSS_TOO_MANY_BUCKETS`）保留 RequestId 交维护者，不静默跳过。
 - 用例（run-scoped 命名空间/仓库名，run-id 前缀）：
   1. `create --instance <cri-id> --repository <crr-id> --parameters '{"image_index_only":false,"priority":3}'` → 断言 `actions[]` 含 `CreateArtifactBuildRule`（及回读 `GetArtifactBuildRule`）、stdout `build_rule.id` 以 `crabr-` 开头，回读字段与创建参数一致。
   2. `get <crabr-id> --instance <cri-id> --repository <crr-id>` → 断言 `id`、`scope_type=REPOSITORY`、`scope_id=<crr-id>`、`artifact_type=ACCELERATED_IMAGE`；`parameters` 按 live 回读断言（`priority` 为数值，`image_index_only` 为布尔）。
   3. `get` 不存在 `crabr-` → 按首轮实测 absence 业务码归一为 `NotFound`（exit 4）。
-- 验收明确要求的可选行为（仅索引模式与附加参数）：依赖参数 `--parameters` 的 `image_index_only`、`priority`（`priority_file` 如需验证，传单行绝对路径的 Base64，如 `/home/test/` 的 `L2hvbWUvdGVzdC8=`）；预期 create 后 get 回读与传入一致。若服务端对基础版或仅索引模式返回不支持业务码，记录观察并交维护者裁定规格前提，不放宽断言接受静默丢弃。
-- 清理顺序（无 DeleteArtifactBuildRule API，规则随所属仓库生命周期消失）：
-  1. 删除 run-scoped 仓库：`ecctl acr repository delete <repo> --instance <cri-id> --namespace <ns> --force`（仓库内有规则等子对象时需 `--force`），轮询 `acr repository get` 至 `NotFound`（exit 4；DeleteRepository 异步 DELETING 窗口，使用 e2e `poll` 断言机制）。
-  2. 删除 run-scoped 命名空间：`ecctl acr namespace delete <ns> --instance <cri-id> --force`（空命名空间可省 `--force`），轮询至 `NotFound`。
-  3. 回读确认规则已不可取：`artifact-build-rule get <crabr-id>` 返回 absence（exit 4），确认无残留规则。
-  - 只清理本 run 创建的资源，不触碰共享实例与既有仓库/命名空间。
-- 授权与预算：沿用既有 E2E 授权（共享实例只读前置 + run-scoped 免费命名空间/仓库），零新增付费。若首轮 live 实测共享实例规格不支持 `CreateArtifactBuildRule`，停止写操作并通过 `harness ask` 向维护者申请标准版/高级版测试实例或明确替代验证方式。
+- 验收明确要求的可选行为（仅索引模式与附加参数）：依赖参数 `--parameters` 的 `image_index_only`、`priority`（`priority_file` 如需验证，传单行绝对路径的 Base64，如 `/home/test/` 的 `L2hvbWUvdGVzdC8=`）；预期 create 后 get 回读与传入一致。仅索引模式与附加参数在本轮专属标准版实例上验证（基础版一律拒绝，见「实测契约」）；不放宽断言接受静默丢弃。
+- 清理顺序（依赖逆序；无 DeleteArtifactBuildRule API，规则回收依赖释放本轮专属实例，见「实测契约」）：
+  1. 删除 run-scoped 仓库：`ecctl acr repository delete <repo> --instance <cri-id> --namespace <ns> --force`（仓库内有规则等子对象时需 `--force`），轮询 `acr repository get` 至 `NotFound`（exit 4；DeleteRepository 异步 DELETING 窗口，使用 e2e `poll` 断言机制）。不断言删仓后规则消失（实测删仓不级联删规则），也不以「规则仍存在」作反向断言，避免把未文档化的云侧 GC 时序变成硬门禁。
+  2. 删除 run-scoped 命名空间：`ecctl acr namespace delete <ns> --instance <cri-id> --force`（空命名空间可省 `--force`），轮询至 `NotFound`；仓库异步 DELETING 期间的 `DependencyViolation` 属预期，待仓库消失后重试。
+  3. 退订本轮专属实例：`ecctl acr instance delete <cri-id> --site cn --delete-option default-oss-bucket`（RefundInstance，仅退还实付金额、已使用代金券不退、实例不可恢复），轮询 `acr instance get` 回读 `INSTANCE_NOT_EXIST` 确认释放。退订失败保留 RequestId 人工 Gate 交维护者，不静默跳过。
+  4. 默认桶清理：`<instance-id>-registry` 在 External profile（无 expected_account_id）下被 delete-option 保守标记 retained。由执行 Agent 按归属证据链核验（桶名=本轮实例 ID+`-registry`、GetBucketInfo Owner.ID=STS pin 账号、CreationDate 在本轮窗口、不在 run 前 ListBuckets 清单），确认全部键位于 `docker/registry/v2/` 或本轮 ns/repo 的 `recyclebin/` 前缀后，逐版本 DeleteObject 清空 → 三重空桶探测 → DeleteBucket → GetBucketInfo 回读 NotFound。共享桶/既有桶/归属不明桶禁止此路径。
+  5. 规则随实例释放不可达：`artifact-build-rule get <crabr-id>` 返回 `INSTANCE_NOT_EXIST`（exit 2 service 透传，非 NotFound），确认无可达残留规则。
+  - 只清理本 run 创建的资源，不触碰共享实例与既有仓库/命名空间；禁止在共享实例上创建规则（规则无删除 API 且删仓不级联，会留下实例存续期间无法删除的规则）。
+- 授权与预算：E2E 常设预算为每轮 1 个 run-scoped 企业版标准版实例（cn-beijing，1 个月订阅）+ 免费 run-scoped 命名空间/仓库，实例同轮退订。只读询价 `GetSubscriptionPrice` 原价 1390 CNY、实付 541.82 CNY（合同优惠 3.898 折，RequestId `01A28B13-BFA3-5517-BB9E-3BD497787232`）；单轮最大预算敞口为实付 541.82 CNY，同轮退订后净成本为已使用部分。先例：`acr.rule` 的 run 自建 advanced 源实例、`acr.instance.custom-domain` 与 privatelink 的付费实例 E2E。该常设预算须维护者在本次设计审批中确认；若维护者提供既有标准版/高级版实例作前置可免新购（须显式接受规则残留，见「权限与计费前提」）。账号 OSS 桶数量已接近上限（观察时 180 个），注意 `OSS_TOO_MANY_BUCKETS`：默认桶创建受阻时先释放桶配额或改用可清理的既有空桶（`--default-oss-bucket=false --instance-storage-name <bucket>`），不静默跳过。
 - 门禁：先 `make -C e2e lint`；public 用例 `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线校验整个匹配能力面；live delta 要求本资源 `create`、`get` 均 `live-pass`，无新增 `offline`/invalid 条目；命名空间/仓库依赖操作保持既有 `live-pass`。
+
+## 实测契约（live 实证，2026-12-18/19）
+
+- 规格前提：`Enterprise_Basic` 对 Create 一律返回 `INSTANCE_SPECIFICATION_NOT_SUPPORT`，与可选参数无关——完整参数（RequestId `01A2893E-10B2-5E25-ABCE-659C2BBC0A24`）、仅必填四参数（`01A2893F-0949-57DA-8609-A64D9C0754FD`）、仅索引模式 `{"image_index_only":true}`（`01A2893F-4639-503A-8595-44A4118FEA9D`）三次同码；`Enterprise_Standard` 创建成功。按需加载指南与 Create API 文档对基础版的口径差异以 Create 约束为准。
+- Get absence：不存在的 `crabr-` 返回 HTTP 200 + `Code=BUILD_RULE_NOT_EXIST`（RequestId `01A2890C-397E-54A0-8926-D579DBF9E25C`），归一后 CLI exit 4（RequestId `01A28918-EF68-55D6-A8B5-BE08F0C6E8AB`）。
+- `Parameters` 持久化：create 传 `{"image_index_only":false,"priority":3}`，get 回读一致（`priority` 数值、`image_index_only` 布尔）。
+- 删仓不级联：`GetRepository` 已 `REPO_NOT_EXIST` 后 >3 分钟（含 13 次 5s 轮询），`GetArtifactBuildRule` 仍返回完整规则；观察窗口有界，不对云侧最终 GC 做断言。实例存续期间无规则回收 API。
+- 实例退订后规则不可达：get 返回 HTTP 200 + `Code=INSTANCE_NOT_EXIST`（RequestId `01A28B1B-2D62-505A-AFBA-ED1A0865FC20`），CLI exit 2 service 透传，不做推测性 NotFound 归一。
+- 默认桶：External profile（无 expected_account_id）下 `--delete-option default-oss-bucket` 对桶保守 retained；仓库 `delete --force` 后元数据移入桶内 `recyclebin/` 前缀、blob 残留，实例退订后 ACR 不再 GC，须由执行 Agent 按归属证据链清理（见清理顺序）。
 
 ## 待核实契约（live 观察项，不阻塞设计）
 
-- 共享测试实例的规格是否满足 CreateArtifactBuildRule 的标准版/高级版要求（Create API 文档与按需加载指南对基础版口径不一致）。
-- GetArtifactBuildRule 的 absence 业务码（官方未文档化）；观测后按第 7 节条目落地归一。
-- CreateArtifactBuildRule 写入侧 `Parameters` 内部字段语义（文档仅称「附加参数」）：`image_index_only`、`priority`、`priority_file` 是否持久化及回读形态，由 create 后 get 回读实证；若服务端忽略部分字段，按观察记录并在实现轮调整参数契约（不改变命令面）。
+- CreateArtifactBuildRule 写入侧 `priority_file` 字段的持久化与回读形态（`image_index_only`、`priority` 已实证持久化，见「实测契约」）；若服务端忽略部分字段，按观察记录并在实现轮调整参数契约（不改变命令面）。
 - 重复创建同一仓库规则的返回语义（新 ID/覆盖/业务码错误）；不预设幂等，仅观察。
-- 删除所属仓库后规则是否随之消失；清理后 `get` 回读实证。
 
 ## 暂不进入主命令面的 API
 
@@ -124,4 +132,5 @@ ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --re
   - <https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getartifactbuildrule>
   - <https://help.aliyun.com/zh/acr/user-guide/load-resources-of-a-container-image-on-demand>
 - 固定元数据：`aliyun/aliyun-openapi-meta@aeefa2238d97887bc998f6f446633e61ac87eeef`，cr/2018-12-01（127 操作），`internal/openapimeta/manifest.json` 已核验，`make metadata-check` 通过；`CreateArtifactBuildRule`、`GetArtifactBuildRule` canonical 定义逐项核对。
+- live 实证（2026-12-18/19，cn-beijing，run `248live1-f9885c` / `248live3-a7c3`）：规格前提、absence 码、`Parameters` 持久化、删仓不级联与退订后不可达，见「实测契约」；原始证据保留在执行端本地 `ecctl-248-live-r1/`、`ecctl-248-live-r3/` 任务目录，不进入仓库。
 - 仓库先例：`docs/design/acr/namespace.md`（`Parameters` 键归一与权限前提）、`docs/design/acr/rule.md`（本资源排除声明）、`docs/design/acr/repository-release.md`（嵌套资源命令形态与独立设计文档）。
