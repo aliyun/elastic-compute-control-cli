@@ -10,7 +10,7 @@ canonical ID：`acr.repository.build-record`（父资源 `acr.repository`，嵌�
 
 API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，GET|POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@aeefa2238d97887bc998f6f446633e61ac87eeef`（`internal/openapimeta/manifest.json`，当前 origin/main）已含 `cr/2018-12-01`，本资源 7 个目标 API 全部在锁内，参数级必填性已逐项与官方帮助文档核对一致（见「来源」）。
 
-kind：`regional`；identity.field：`id`；identity.prefix 不写死（BuildRecordId 为 UUID 形态，如 `537e08ab-735e-415f-b7c2-160eb87f8****`，无稳定前缀；`CreateBuildRecordByRecord` 文档示例 `crbr-…` 与构建规则前缀混淆，按 UUID 实测口径处理，不做前缀校验）；output_root：one=`build_record`、many=`build_records`。
+kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实测 BuildRecordId 为调用方 RequestId 字符串形态，如 `01A2892C-B972-5CC9-B172-0D25543A506F`，无稳定前缀；`CreateBuildRecordByRecord` 文档示例 `crbr-…` 与构建规则前缀混淆，按实测口径处理，不做前缀校验）；output_root：one=`build_record`、many=`build_records`。
 
 本文件描述 `ecctl acr repository build-record` 的 interface 级命令设计：每个操作对应哪些 ACR API、参数契约、条件必填、分页与输出归一、等待与错误归一。最终字段名与参数细节在资源 spec（`specs/acr/repository-build-record.yaml`，`parent: repository`、`resource: build-record`）中定义；实现时同步在父资源设计 `docs/design/acr/repository.md` 增补本资源各操作章节（供 spec lint 核对），并生成中文资源参考文档。
 
@@ -37,22 +37,22 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（BuildRec
 | --- | --- | --- | --- |
 | `--instance` | InstanceId（`cri-`） | 所有操作 | 企业版实例 ID |
 | `--repository` | RepoId（`crr-`） | create/list/cancel 必填；`get --with-status` 必填；logs 可选；纯 get 不需要 | 镜像仓库 ID（只接受 RepoId，不做 namespace+name 隐式解析） |
-| 位置参数 `<build-record-id>` | BuildRecordId | get/cancel/logs/create --from-record | UUID 形态，无前缀校验 |
+| 位置参数 `<build-record-id>` | BuildRecordId | get/cancel/logs/create --from-record | RequestId 字符串形态（如 `01A2892C-…`），无前缀校验 |
 | `--rule` | BuildRuleId（`crbr-`） | create 二选一 | 构建规则 ID（一等资源引用，用资源名 flag） |
 | `--from-record` | BuildRecordId | create 二选一 | 重跑来源记录 ID |
 
 - 定位跟随各 API 实际必填项：GetRepoBuildRecord 仅 InstanceId+BuildRecordId（无 RepoId），故纯 `get` 只必填 `--instance`，不向该 API 发送 RepoId；`--with-status` 调 GetRepoBuildRecordStatus 需 RepoId，故条件必填 `--repository`（`require_when`：`with_status` ⇒ `repository`）。
-- ListRepoBuildRecordLog 的 RepoId 官方文档标「否」（元数据 `required=false`、`doc_required=true`，按文档可选处理），CLI 仅在显式提供时发送；live 核验省略 RepoId 的行为。
+- ListRepoBuildRecordLog 的 RepoId 官方文档标「否」（元数据 `required=false`、`doc_required=true`，按文档可选处理），CLI 仅在显式提供时发送；实测省略 RepoId 的 logs 查询成功（offset 0/1 均通过）。
 - create 的 `--rule` 与 `--from-record` 互斥且必居其一（hook 校验：同传或均缺 → exit 1，无云调用）。
 
 ## `ecctl acr repository build-record create`
 
 按互斥 flag 选择 binding，共用必填 `--instance`、`--repository`：
 
-- `--rule <crbr-id>` → [CreateBuildRecordByRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createbuildrecordbyrule)（InstanceId+RepoId+BuildRuleId 全必填）。响应 BuildRecordId 为新记录 ID。
-- `--from-record <build-record-id>` → [CreateBuildRecordByRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createbuildrecordbyrecord)（InstanceId+RepoId+BuildRecordId 全必填）。响应 BuildRecordId 为重跑生成的新记录 ID。
+- `--rule <crbr-id>` → [CreateBuildRecordByRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createbuildrecordbyrule)（InstanceId+RepoId+BuildRuleId 全必填）。响应 BuildRecordId 为新记录 ID（实测等于该次调用 RequestId）。
+- `--from-record <build-record-id>` → [CreateBuildRecordByRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createbuildrecordbyrecord)（InstanceId+RepoId+BuildRecordId 全必填）。线上响应仅含 Code/IsSuccess/RequestId，不返回 BuildRecordId（锁内元数据与官方文档声明该字段，属线上契约差异）；实测新记录 BuildRecordId 等于该次调用 RequestId，binding 取 `$.RequestId`（ListRepoBuildRecord 回读确认新记录）。
 
-同步默认：创建后等待构建到达终态（waiter `terminal_after_create`，probe `status`=GetRepoBuildRecordStatus，目标为终态集合 SUCCESS/FAILED/CANCELED，默认 timeout 10m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读资源视图。终态枚举与 FAILED 是否以错误退出留 live 实证（见「待核实契约」）；默认把构建结果作为资源状态回读（build_status），创建本身成功即 exit 0。输出 `build_record`（id、build_status、status、start_time、end_time、image）与 `actions[]`（CreateBuildRecordByRule/ByRecord、GetRepoBuildRecordStatus、GetRepoBuildRecord）。
+同步默认：创建后等待构建到达终态（waiter `terminal_after_create`，probe `status`=GetRepoBuildRecordStatus，目标为终态集合 SUCCESS/FAILED/CANCELED，默认 timeout 10m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读资源视图。实测 BuildStatus 枚举为 PENDING → BUILDING → SUCCESS/FAILED/CANCELED（大写）；FAILED 作为终态回读 `build_status` 且创建命令 exit 0。输出 `build_record`（id、build_status、status、start_time、end_time、image）与 `actions[]`（CreateBuildRecordByRule/ByRecord、GetRepoBuildRecordStatus、GetRepoBuildRecord）。
 
 手动立即构建仅支持固定 Branch/Tag 规则：构建规则须 PushType=GIT_BRANCH、PushName 为固定分支、ImageTag 为固定版本（正则规则或含时间/CommitID 命名捕获的规则不支持手动立即构建，官方文档明确）。前置构建规则按此形状创建。
 
@@ -61,22 +61,22 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（BuildRec
 位置参数 `<build-record-id>` + 必填 `--instance`。
 
 - 默认 → [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)（InstanceId+BuildRecordId，无 RepoId）。响应字段：Status（string，文档示例 `true`，语义待 live 实证）、StartTime/EndTime（UNIX 毫秒 integer）、BuildRecordId、Image{RepoNamespaceName, ImageTag, RepoName}。归一为 snake_case：`status`、`start_time`、`end_time`、`image{repo_namespace_name,image_tag,repo_name}`。
-- `--with-status`（条件必填 `--repository`）→ 附加 [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)（InstanceId+RepoId+BuildRecordId），响应 BuildStatus（如 `success`/`SUCCESS`）归一为 `build_status` 并入视图。
-- 不存在记录的业务码归一 NotFound（exit 4），见「错误归一」。输出根 `build_record`，读路径不产生 mutation `actions[]`（沿用 cr 读路径口径）。
+- `--with-status`（条件必填 `--repository`）→ 附加 [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)（InstanceId+RepoId+BuildRecordId），响应 BuildStatus（实测大写枚举，如 `SUCCESS`/`BUILDING`/`CANCELED`）归一为 `build_status` 并入视图。
+- 不存在记录返回 `BUILD_NOT_EXIST`，归一 NotFound（exit 4），见「错误归一」。输出根 `build_record`，读路径不产生 mutation `actions[]`（沿用 cr 读路径口径）。
 
 ## `ecctl acr repository build-record list`
 
 必填 `--instance`、`--repository` → [ListRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepobuildrecord)（InstanceId+RepoId 必填，PageNo/PageSize 可选）。
 
 - 分页：仅页码分页（锁内元数据无 token 分页），暴露 `--page`（PageNo，默认 1）与 `--limit`（PageSize，默认 100 或 API 最大值，实际上限 live 核验），不暴露 `--next-token`。
-- 响应 BuildRecords[]{BuildRecordId, BuildStatus, StartTime/EndTime（string 毫秒）, Image{RepoNamespaceName, ImageTag, RepoId, RepoName}}，TotalCount 为字符串 → 顶层 `total` 转整数；PageNo/PageSize → `pagination.page/page_size`。
+- 响应 BuildRecords[]{BuildRecordId, BuildStatus, StartTime/EndTime（string 毫秒）, Image{RepoNamespaceName, ImageTag, RepoId, RepoName}}，TotalCount 为字符串 → 顶层 `total` 转整数；PageNo/PageSize → `pagination.page/page_size`。不存在仓库返回 `REPO_NOT_EXIST`，归一 NotFound（exit 4）。
 - 该 API 无服务端筛选参数，不设 `--filter`（不发明客户端筛选冒充服务端能力）。输出根 `build_records`。
 
 ## `ecctl acr repository build-record cancel`
 
 位置参数 `<build-record-id>` + 必填 `--instance`、`--repository` → [CancelRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-cancelrepobuildrecord)（InstanceId+RepoId+BuildRecordId 全必填）。响应仅 Code/IsSuccess/RequestId。
 
-- 取消前置：目标构建须处于可取消的运形态；对已终态记录取消由云侧业务码拒绝（确切码 live 实证），CLI 透传 exit 2 保留原始 code/message/request_id，不做推测性映射。
+- 取消前置：对运行中构建取消 → 终态 CANCELED；对已终态（实测 SUCCESS）记录取消，云侧幂等受理（不返回拒绝业务码），CLI exit 0 并回读保持的原终态 `build_status`（live 实证；不构造客户端拒绝）。不存在仓库返回 `REPO_NOT_EXIST`，归一 NotFound（exit 4）。
 - 同步默认：取消后等待终态（waiter `canceled_after_cancel`，probe `status`，目标 CANCELED/终态，默认 timeout 5m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读最终状态。若构建在取消生效前已完成，回读如实报告实际终态（live 实证取消与完成竞态的服务端行为）。
 - 输出 `build_record`（含最终 build_status）与 `actions[]`（CancelRepoBuildRecord、GetRepoBuildRecordStatus、GetRepoBuildRecord）。
 
@@ -84,17 +84,17 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（BuildRec
 
 位置参数 `<build-record-id>` + 必填 `--instance`、可选 `--repository` → [ListRepoBuildRecordLog](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepobuildrecordlog)（InstanceId+BuildRecordId 必填，RepoId 可选，Offset 可选 integer）。
 
-- 分页（明确）：请求侧唯一分页参数为 `--offset`（Offset，日志行偏移量，默认 0）；服务端无 PageSize 请求参数，响应回带 PageNo/PageSize/TotalCount。CLI 暴露 `--offset` 作为行偏移游标，输出 `pagination{page,page_size,total}` 取自响应 PageNo/PageSize/TotalCount（TotalCount 字符串转整数）。向后翻页：将 `--offset` 设为上一批末行行号+1（或上次 offset+返回 page_size），文档写明该 offset 语义与固定 page_size（文档示例 100，实际上限 live 核验）。不暴露 `--page`/`--limit`/`--next-token`（请求侧无对应参数，不伪造）。
-- 响应 BuildRecordLogs[]{LineNumber（integer）, Message（string）, BuildStage（string，如 GIT_CLONE）} → `build_record_logs[]{line_number,message,build_stage}`。输出根 `build_record_logs`。
-- 日志为构建任务的查询能力，独立 `logs` action（与详情 get 分离，先例 `monitor`/`sandbox logs`）；不存在记录的业务码归一 NotFound（exit 4）。
+- 分页（明确）：请求侧唯一分页参数为 `--offset`（Offset，日志行偏移量，默认 0）；服务端无 PageSize 请求参数，响应回带 PageNo/PageSize/TotalCount（实测应答 page=1/page_size=60/total=60）。CLI 暴露 `--offset` 作为行偏移游标，输出 `pagination{page,page_size,total}` 取自响应 PageNo/PageSize/TotalCount（TotalCount 字符串转整数）。向后翻页：将 `--offset` 设为上一批末行行号+1（或上次 offset+返回 page_size）。不暴露 `--page`/`--limit`/`--next-token`（请求侧无对应参数，不伪造）。
+- 响应 BuildRecordLogs[]{LineNumber（integer）, Message（string）, BuildStage（string，如 GIT_CLONE）} → `build_record_logs[]{line_number,message,build_stage}`；实测条目仅含 `{line_number,message}`，`build_stage` 缺省/null。输出根 `build_record_logs`。
+- 日志为构建任务的查询能力，独立 `logs` action（与详情 get 分离，先例 `monitor`/`sandbox logs`）；不存在记录返回 `BUILD_NOT_EXIST`、不存在仓库返回 `REPO_NOT_EXIST`，均归一 NotFound（exit 4）。
 
 ## 错误归一（cr HTTP200 业务码）
 
-cr/2018-12-01 以 HTTP200+业务码返回错误，通用 caller 会归一为 CloudAPIError（exit 2）。按既有 per-product 模式（`pkg/aliyun/acr_*.go`，先例 acr.rule/custom-domain/repository-release）将本资源族 absence 业务码显式归一为顶层 NotFound（exit 4），原始 code/message/request_id 保留 `actions[]`：
+cr/2018-12-01 以 HTTP200+业务码返回错误，通用 caller 会归一为 CloudAPIError（exit 2）。按既有 per-product 模式（`pkg/aliyun/acr_*.go`，先例 acr.rule/custom-domain/repository-release）将本资源族 absence 业务码显式归一为顶层 NotFound（exit 4），原始 code/message/request_id 保留 `actions[]`（2026-12-18 live 实测）：
 
-- GetRepoBuildRecord / GetRepoBuildRecordStatus / ListRepoBuildRecordLog 对不存在 BuildRecordId 的 absence 码：官方未文档化，推定 BUILD_RECORD 族 NOT_EXIST，live 首轮实证后按实测落地（未观察到的码不做推测性映射）。
-- CancelRepoBuildRecord 对不存在/已终态记录的拒绝码：live 实证；absence 类归一 NotFound，状态冲突类透传 exit 2。
-- 列表/日志对不存在仓库（RepoId）的行为（空成功 vs 业务码）live 实证；空成功不伪造 NotFound。
+- `BUILD_NOT_EXIST`（"Build is not exist."，GetRepoBuildRecord / GetRepoBuildRecordStatus / ListRepoBuildRecordLog 对不存在 BuildRecordId）→ NotFound（exit 4）。
+- `REPO_NOT_EXIST`（ListRepoBuildRecord / ListRepoBuildRecordLog / CancelRepoBuildRecord 对不存在 RepoId）→ NotFound（exit 4）。
+- CancelRepoBuildRecord 对已终态（SUCCESS）记录幂等受理、不返回拒绝业务码 → 不映射，CLI exit 0 回读实际终态。
 - 任一查询 `Code != success` 或 `IsSuccess=false`（含 HTTP200 业务码形态）按失败透传，不得因 HTTP200 视为成功。
 
 ## 权限与计费前提
@@ -127,7 +127,7 @@ RAM 授权项以官方授权表为准（操作名 ≠ RAM 授权项，逐项核�
 前置（环境标识用占位符，live 预检核实；实例为受保护 lookup，其余 run-scoped 自建自清）：
 
 - `acr.instance`（mode=lookup，`<cri-bound-id>`，cn-beijing，Enterprise_Basic，RUNNING）：维护者 2026-12-16 为 #243 build 验收指定的受保护绑定实例（#243 live 实证沿用，2026-12-18 只读复核仍 RUNNING）。禁止退订、删除、改配置或变更既有绑定/既有仓库；零变更。
-- `acr.source_code_repo`（Codeup，`<codeup-org>` 可清理组织，run-scoped 临时源码库 `<run-src-repo>`）：测试账号在该组织为 ORG_ADMIN，创建与删除均具备（#243 live 实证 DeleteRepository success+回读 not_found；`test` 组织禁删不可用，不再使用）。临时源码库由执行 Agent 在 live 预检经 devops API 创建（含两分支：master 极简 Dockerfile `FROM alpine:3.20` 用于终态成功；slow 分支 `FROM alpine:3.20`+`RUN sleep 240` 用于取消前置），最终公开验证轮结束后删除并回读。源码库与实例标识仅经执行端本地私有配置（e2e.local.yaml）注入，不进入仓库与任何公开材料。
+- `acr.source_code_repo`（Codeup，`<codeup-org>` 可清理组织，run-scoped 临时源码库 `<run-src-repo>`）：测试账号在该组织为 ORG_ADMIN，创建与删除均具备（#243 live 实证 DeleteRepository success+回读 not_found；`test` 组织禁删不可用，不再使用）。临时源码库由执行 Agent 在 live 预检经 devops API 创建（含两分支：master Dockerfile `FROM scratch`+`COPY Dockerfile /Dockerfile` 无外网依赖、实测 13～21s SUCCESS 用于终态成功；slow 分支 `FROM alpine:3.20`+`RUN sleep 240` 用于取消前置，docker.io 不可达时拉取超时本身提供约 30s BUILDING 窗口），最终公开验证轮结束后删除并回读。源码库与实例标识仅经执行端本地私有配置（e2e.local.yaml）注入，不进入仓库与任何公开材料。
 - 源码绑定：在 run-scoped 仓库上经 `ecctl call cr CreateRepoSourceCodeRepo`（CodeRepoType=CODEUP、AutoBuild=false）绑定临时源码库；AutoBuild=false 仅关闭推送自动触发，手动 CreateBuildRecordByRule 仍可触发（live 实证）。
 
 canonical 用例 `e2e/cases/acr/repository-build-record-lifecycle.yaml`（一个资源一个 canonical lifecycle case，coverage 资源键 `acr/build-record`，surface public，execution dag，serial，requires_prerequisites: [acr.instance, acr.source_code_repo]）。live 前先 `make -C e2e lint`；public runner `--ecctl-bin e2e/bin/ecctl-public --surface public`。
@@ -138,11 +138,11 @@ run-scoped 依赖（执行 Agent 自建自清）：隔离命名空间 `<run-ns>`
 
 1. 按规则触发+终态回读：`create --rule <rule-master>` → 等待终态 → `get` 回读 build_status=SUCCESS、image.image_tag=v1；`actions[]` 含 CreateBuildRecordByRule。
 2. 详情与状态：`get <id>`（仅 --instance）回读 detail；`get <id> --with-status --repository <crr>` 附加 build_status；缺 --repository 的 --with-status → exit 1 无云调用。
-3. 列表分页：`list --limit 1 --page 1` 与 `--page 2` 分页推进、total 整数；原始 call 核对 PageNo/PageSize 映射。
-4. 按记录重跑：`create --from-record <id>` → 新 BuildRecordId ≠ 源 ID → 终态回读；`actions[]` 含 CreateBuildRecordByRecord。
-5. 日志分页：`logs <id> --offset 0` 回读 build_record_logs 与 pagination{page,page_size,total}；`--offset <next>` 翻页推进；原始 call 核对 Offset 映射。
+3. 列表分页：`list --limit 1 --page 1` 与 `--page 2` 分页推进、total 整数；原始 call 用正则锚定 PageNo=2（json.Number 与 gval 数值比较不互转）并核对 PageSize/BuildRecords。
+4. 按记录重跑：`create --from-record <id>` → 新 BuildRecordId == 该次调用 RequestId 且 ≠ 源 ID → 终态回读；`actions[]` 含 CreateBuildRecordByRecord。
+5. 日志分页：`logs <id> --offset 0` 回读 build_record_logs 与 pagination{page,page_size,total}（实测 page_size=60）；`--offset <next>` 翻页推进；原始 call 核对 Offset 映射。
 6. 取消前置+取消：`create --rule <rule-slow> --no-wait` → 轮询 status/logs 至运形态 → `cancel <id>` → 终态回读 build_status=CANCELED；`actions[]` 含 CancelRepoBuildRecord。
-7. 负例：`get <不存在-id>` → exit 4 not_found；`cancel <已终态-id>` → 云侧拒绝透传 exit 2（码 live 实证）；create 同传 --rule+--from-record 或均缺 → exit 1 无云调用。
+7. 负例：`get <不存在-id>` → exit 4 not_found；`cancel <已终态-id>` → exit 0，回读 build_status 保持原终态（SUCCESS），actions 含 CancelRepoBuildRecord；create 同传 --rule+--from-record 或均缺 → exit 1 无云调用。
 
 清理顺序：构建规则（rule-master/rule-slow）→ run-scoped 仓库（`--force`）→ run-scoped 命名空间（teardown 兜底，cleanup journal 回放校验过的 delete）；临时源码库由执行 Agent 在最终公开验证轮结束后删除并回读 GetRepository not_found。受保护 lookup 实例及其既有绑定/既有 3 仓库零变更、不退订。构建记录无 Delete API，终态记录随仓库删除归属清理（run-scoped 仓库删除后记录不可经本仓库 list 访问）；清理回读确认仓库/命名空间不存在（REPO_NOT_EXIST/NAMESPACE_NOT_EXIST）。
 
@@ -150,13 +150,9 @@ run-scoped 依赖（执行 Agent 自建自清）：隔离命名空间 `<run-ns>`
 
 ## 待核实契约（live 观察项，不阻塞设计）
 
-- BuildStatus 完整终态/运态枚举（SUCCESS/FAILED/CANCELED/RUNNING/BUILDING 等）与大小写；GetRepoBuildRecord 的 Status 字段语义（文档示例 `true`）与 BuildStatus 的关系。
-- create/cancel 终态 waiter 的目标集合与 FAILED 是否以错误退出；取消与构建完成的竞态服务端行为。
-- 各 absence/拒绝业务码（Get/Status/Logs 不存在记录、Cancel 不存在/已终态、List/Logs 不存在仓库）。
-- ListRepoBuildRecord PageSize 实际上限/默认；ListRepoBuildRecordLog 固定 PageSize 与 Offset 翻页语义、省略 RepoId 的行为。
-- Enterprise_Basic 实例实际触发构建的能力（#243 仅创建规则未触发）；若 Basic 拒绝构建执行，按 RequestId 人工 Gate 交维护者提供 Standard+ 绑定实例，不静默跳过。
-- 极简 alpine Dockerfile 构建时长与基础镜像可用性（系统托管基础镜像）；sleep 分支构建进入可取消运态的时延。
-- CreateBuildRecordByRecord 响应 BuildRecordId 实际形态（文档示例 crbr- 与 UUID 口径冲突）。
+- GetRepoBuildRecord 的 Status 字段语义（文档示例 `true`）与 BuildStatus 的关系。
+- ListRepoBuildRecord PageSize 实际上限/默认（spec default/max=100，live 仅验证 limit=1）。
+- 取消与构建完成竞态的服务端行为（终态取消幂等受理已实测，运行中竞态以回读为准）。
 
 ## 暂不进入主命令面的 API
 
@@ -180,4 +176,5 @@ run-scoped 依赖（执行 Agent 自建自清）：隔离命名空间 `<run-ns>`
 - 固定元数据锁 `aliyun/aliyun-openapi-meta@aeefa2238d97887bc998f6f446633e61ac87eeef`（cr/2018-12-01，128 操作；7 个目标 API 参数级必填性与官方文档一致，2026-12-18 本地复核）。
 - 既有实证与授权：#243 `acr.rule` 设计（`docs/design/acr/rule.md`，维护者批准）与 live 实证——受保护绑定实例 lookup（cn-beijing，零变更）、Codeup 可清理组织临时源码库创建+删除回读、源码绑定需控制台 OAuth（API 不可自建）；Workspace 记忆 `dd242723`（源码绑定业务码）、`b550af3b`（Codeup 组织删除权限前置）、`80f867aa`（RAM 授权项以官方表为准）、`b732b220`（cr HTTP200 业务码归一）。
 - 2026-12-18 只读复核：受保护实例 GetInstance RUNNING/Enterprise_Basic、测试身份 RAMUser STS pin 匹配、既有 3 仓库均无 per-repo 源码绑定（SOURCE_REPO_NOT_EXIST，绑定随仓库创建/删除）。
+- 2026-12-18 live E2E 实证（run `251live1-e63685` / `251live2-diag` + diag2 定向探针，受保护实例 cn-beijing）：BuildStatus 枚举 PENDING→BUILDING→SUCCESS/FAILED/CANCELED；Get/Status/Logs absence 码 `BUILD_NOT_EXIST`、List/Logs/Cancel 仓库缺失码 `REPO_NOT_EXIST`；`CreateBuildRecordByRecord` 响应不返回 BuildRecordId，新记录 ID 等于该次 RequestId；终态记录取消被云侧幂等受理；logs 实测 page_size=60；构建环境不可达 docker.io，master fixture 改用 `FROM scratch`+`COPY`。
 - 先例：`specs/acr/repository-release.yaml` 与 `docs/design/acr/repository-release.md`（嵌套资源建模、absence 归一、force 预检）；`specs/ack/task.yaml`（cancel binding+回读）；`docs/design/cli-design-rules.md`（Action 词表、分页、--with-*、章节顺序）。
