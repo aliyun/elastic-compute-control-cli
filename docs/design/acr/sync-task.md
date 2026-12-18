@@ -4,7 +4,7 @@
 
 优先级：P2（继承 acr 产品；承接 #147，关联 #241 的同步规则已由 `acr.rule --rule-type sync` 交付）
 
-别名：无（`sync-task` 已是短名；完整命令路径 `ecctl acr sync-task`）
+别名：`rst`（SyncTaskId 稳定前缀 `rst-`，如 `rst-zxjkiv5oil6f****`；ACR 产品内无冲突，现有 `repo`/`ns`/`creps`/`cd`；完整命令路径 `ecctl acr sync-task`，输入捷径如 `ecctl acr rst get <rst-id> --instance <cri-id>`；别名只作输入捷径，schema、自省和文档索引仍用 canonical 名）
 
 canonical ID：`acr.sync-task`，产品级资源，**无父资源**。同步任务由「源实例 InstanceId + SyncTaskId」定位，目标实例/目标仓库是任务属性而非资源层级，故不嵌套在 `instance` 或 `repository` 下（先例：`specs/acr/rule.yaml` 亦为产品级资源，实例仅作作用域 flag）。
 
@@ -40,7 +40,7 @@ ecctl acr sync-task cancel <rst-id> --instance <cri-source-id>
 
 ## 资源建模与依赖
 
-- spec：`specs/acr/sync-task.yaml`（`resource: sync-task`，无 parent），并在 `specs/acr/product.yaml` 的 resources 列表追加 `sync-task`。
+- spec：`specs/acr/sync-task.yaml`（`resource: sync-task`，无 parent，`aliases: [rst]`），并在 `specs/acr/product.yaml` 的 resources 列表追加 `sync-task`。
 - 前置资源能力均已合入 main：`acr.instance`（实例 create/get/delete）、`acr.namespace`、`acr.repository`（含 `--tag-immutability`）、`acr.rule --rule-type sync`（手动同步规则）。本资源不新增对它们的改动。
 - 共享文件只做增量：`pkg/spec/catalog_generated.go`（`make generate`）、`pkg/aliyun/acr_sync_task.go`（新增 per-product 业务码归一）、`docs/design/cli-design-rules.md` 第 7 节登记、`drift-baseline.json` 新增 binding/probe 条目、`e2e/coverage.yaml` 与 `e2e/cases/acr/sync-task-lifecycle.yaml`、website 中英文资源参考页（`gen:reference` 再生成）。
 - 实施 base 为最新 `origin/main`（本工作项开发分支在送审与实现时均已对齐），避免重复修改已交付的共享文件。
