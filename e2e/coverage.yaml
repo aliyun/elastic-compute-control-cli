@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 78
-  operations: 362
+  resources: 79
+  operations: 366
   missing_cases: 5
   passed: 338
-  not_passed: 19
+  not_passed: 23
 exclusions:
   - resource: acr/artifact-build-task
     reason: 加速镜像构建任务无公开 create/list/trigger API，BuildTaskId 仅能从控制台取得，ecctl 无法自建或枚举任务；测试账号仅有 Enterprise_Basic/Economy 实例，不支持完整加速构建（CreateArtifactBuildRule 实证 INSTANCE_SPECIFICATION_NOT_SUPPORT，需标准版/高级版），且无维护者提供的专用测试任务，终态查询、日志分页、可取消任务取消与回读、终态取消裁定四项实质验收无法 live 实证；契约断言由离线 fake-caller 单测覆盖，任务无关 live 探针（三 API absence 均 HTTP200 Code=InternalError 透传 CloudAPIError、logs --limit 101 本地拒绝 InvalidLimit、受保护实例零变更）已实证
@@ -693,6 +693,32 @@ resources:
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
           time: "2026-11-30T11:08:39+08:00"
           reason: live-verified
+    privatelink-endpoint:
+      operations:
+        create:
+          status: offline
+          case: cases/acr/privatelink-endpoint-lifecycle.yaml
+          fingerprint: sha256:d2bc0fc2191190ec04325db93b311344a64073a316fda50c55e35902f6ab8d28
+          time: "2026-12-18T12:37:35.58022165+08:00"
+          reason: not-run
+        delete:
+          status: offline
+          case: cases/acr/privatelink-endpoint-lifecycle.yaml
+          fingerprint: sha256:d2bc0fc2191190ec04325db93b311344a64073a316fda50c55e35902f6ab8d28
+          time: "2026-12-18T12:37:35.58022165+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/privatelink-endpoint-lifecycle.yaml
+          fingerprint: sha256:d2bc0fc2191190ec04325db93b311344a64073a316fda50c55e35902f6ab8d28
+          time: "2026-12-18T12:37:35.58022165+08:00"
+          reason: not-run
+        list:
+          status: offline
+          case: cases/acr/privatelink-endpoint-lifecycle.yaml
+          fingerprint: sha256:d2bc0fc2191190ec04325db93b311344a64073a316fda50c55e35902f6ab8d28
+          time: "2026-12-18T12:37:35.58022165+08:00"
+          reason: not-run
     privatelink-endpoint-service:
       operations:
         create:

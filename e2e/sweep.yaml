@@ -377,3 +377,11 @@ non_sweepable:
   - resource: acr/build-record
     reason: provider-no-delete
     review_after: "2027-01-15"
+  # ACR PrivateLink endpoint connections cannot be tagged or selected by a run
+  # tag (cr PrivateLink APIs accept no E2E tags). The privatelink-endpoint case
+  # keeps an explicit delete teardown and a cleanup journal; the run-scoped
+  # instance and endpoint-service fixtures are removed by their own teardowns.
+  # Never enumerate or delete connections outside the run-scoped instance.
+  - resource: acr/privatelink-endpoint
+    reason: provider-limitation
+    review_after: "2027-01-15"

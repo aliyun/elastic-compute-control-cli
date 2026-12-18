@@ -10,6 +10,7 @@ import (
 	"strings"
 	"text/template"
 	"text/template/parse"
+	"time"
 
 	"github.com/google/shlex"
 	"gopkg.in/yaml.v3"
@@ -73,7 +74,17 @@ type stackStep struct {
 	Run                   string            `yaml:"run"`
 	At                    string            `yaml:"at"`
 	Capture               map[string]string `yaml:"capture"`
+	Wait                  *stackWait        `yaml:"wait"`
 	Teardown              string            `yaml:"teardown"`
+}
+
+type stackWait struct {
+	Run      string `yaml:"run"`
+	At       string `yaml:"at"`
+	Field    string `yaml:"field"`
+	Equals   string `yaml:"equals"`
+	Interval string `yaml:"interval"`
+	Timeout  string `yaml:"timeout"`
 }
 
 type stackIndex struct {
@@ -99,7 +110,7 @@ func Check(opts Options) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
-	stackResources := indexStack(rep, opts.StackFile, stack)
+	stackResources := indexStack(rep, opts.StackFile, stack, resources)
 	needsGlobal := suitesRequireGlobal(suites)
 	needsParams := suitesRequireParams(suites) || stackRequiresParams(stack)
 	var global *fixtureconfig.Config
@@ -160,7 +171,7 @@ func checkUniqueSuiteResources(rep *Report, suites []*scenario.Suite) {
 	}
 }
 
-func indexStack(rep *Report, path string, stack stackContract) stackIndex {
+func indexStack(rep *Report, path string, stack stackContract, resources map[string]bool) stackIndex {
 	index := stackIndex{byID: map[string]stackStep{}, captureProvider: map[string]string{}}
 	for _, step := range stack.Provision {
 		if step.ID == "" {
@@ -186,6 +197,7 @@ func indexStack(rep *Report, path string, stack stackContract) stackIndex {
 		default:
 			rep.add(path, step.ID, "invalid_stack_lifetime", fmt.Sprintf("stack lifetime %q must be execution or run", step.Lifetime))
 		}
+		checkStackWait(rep, path, step, resources)
 		index.byID[step.ID] = step
 		for capture := range step.Capture {
 			if previous, exists := index.captureProvider[capture]; exists {
@@ -337,7 +349,66 @@ func checkStackRequirements(rep *Report, path string, stack stackContract, polic
 		for name := range step.Capture {
 			defined[name] = true
 		}
+		if step.Wait != nil {
+			checkStackTemplateRefs(rep, path, step.ID, "wait.run", step.Wait.Run, defined, map[string]bool{}, nil, declaredParams, policy, declaredPrerequisites)
+		}
 		checkStackTemplateRefs(rep, path, step.ID, "teardown", step.Teardown, defined, map[string]bool{}, nil, declaredParams, policy, declaredPrerequisites)
+	}
+}
+
+// checkStackWait enforces the fixture readiness safety boundary: a bounded
+// read-only probe (raw Get/List/Describe/Query call or resource get/list) with
+// an explicit target field/value, never a retried mutation.
+func checkStackWait(rep *Report, path string, step stackStep, resources map[string]bool) {
+	w := step.Wait
+	if w == nil {
+		return
+	}
+	if strings.TrimSpace(w.Field) == "" || strings.TrimSpace(w.Equals) == "" {
+		rep.add(path, step.ID, "invalid_stack_wait", "stack wait requires field and equals")
+	}
+	interval, err := time.ParseDuration(strings.TrimSpace(w.Interval))
+	if err != nil || interval <= 0 {
+		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.interval must be a positive duration")
+	}
+	timeout, err := time.ParseDuration(strings.TrimSpace(w.Timeout))
+	if err != nil || timeout <= 0 {
+		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.timeout must be a positive duration")
+	} else if timeout > 15*time.Minute {
+		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.timeout must not exceed 15m0s")
+	}
+	if err == nil && interval > timeout {
+		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.interval must not exceed wait.timeout")
+	}
+	toks, err := shlex.Split(w.Run)
+	if err != nil || len(toks) == 0 || toks[0] != "ecctl" {
+		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.run must be an ecctl command")
+		return
+	}
+	var positionals []string
+	for _, tok := range toks[1:] {
+		if strings.HasPrefix(tok, "-") {
+			break
+		}
+		positionals = append(positionals, tok)
+	}
+	if len(positionals) > 0 && positionals[0] == "call" {
+		if len(positionals) < 3 {
+			rep.add(path, step.ID, "invalid_stack_wait", "stack wait.run must name a raw API")
+			return
+		}
+		api := positionals[2]
+		for _, prefix := range []string{"Get", "List", "Describe", "Query"} {
+			if strings.HasPrefix(api, prefix) {
+				return
+			}
+		}
+		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.run must be a read-only Get/List/Describe/Query API")
+		return
+	}
+	resource, verb := commandResourceVerb(positionals, resources)
+	if resource == "" || verb != "get" && verb != "list" {
+		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.run must be a read-only get/list command")
 	}
 }
 
@@ -786,6 +857,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/namespace" ||
 		resource == "acr/chart" ||
 		resource == "acr/custom-domain" ||
+		resource == "acr/privatelink-endpoint" ||
 		resource == "acr/rule" ||
 		resource == "acr/artifact-build-rule" ||
 		resource == "acr/instance" ||
