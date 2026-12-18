@@ -13,8 +13,9 @@ import (
 const (
 	identityCacheTTL        = 30 * 24 * time.Hour
 	identityCacheMaxEntries = 64
-	identityLockTimeout     = 50 * time.Millisecond
 )
+
+var identityLockTimeout = 50 * time.Millisecond
 
 type identityCacheEntry struct {
 	PrincipalHash string    `json:"principal_hash"`

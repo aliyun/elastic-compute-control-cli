@@ -181,6 +181,7 @@ probes:
         login_type: $.LoginType
         ram_role: $.RamRoleName
         system_disk: $.SystemDisk
+        network_interface: $.NetworkInterface
         create_time: $.CreateTime
         modified_time: $.UpdateTime
       absent:
