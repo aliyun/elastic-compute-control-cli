@@ -440,29 +440,6 @@ provision:
     capture:
       acr_namespace: NamespaceName
 
-  # Artifact build rules have no delete API and expire with their repository.
-  # The artifact-build-rule case therefore provisions its repository through
-  # this free, run-scoped fixture node; cleanup order is repository then
-  # namespace, and the shared Enterprise Edition instance is never touched.
-  - id: acr_repository
-    resource: acr/repository
-    lifetime: execution
-    needs: [acr_namespace]
-    requires_prerequisites: [acr.instance]
-    run: >
-      ecctl acr repository create
-      --instance {{.prerequisites.acr.instance.instance_id}}
-      --namespace {{.resource_prefix}}-ns
-      --name {{.resource_prefix}}-abr
-      --repo-type PRIVATE
-      --summary "ecctl E2E {{.run_id}}"
-    at: $.repository
-    capture:
-      acr_repository_id: id
-    teardown: >
-      ecctl acr repository delete {{.acr_repository_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}} --force
-
   # ACR custom-domain bindings need an Enterprise Edition instance. Unlike the
   # shared lookup instance used by namespace/repository/chart cases, the
   # custom-domain case provisions a fresh run-scoped instance in ap-southeast-1

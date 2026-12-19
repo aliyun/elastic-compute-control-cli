@@ -1,22 +1,92 @@
-# ACR accelerated image build rules live inside a repository of the shared
-# Enterprise Edition instance (acr.instance lookup prerequisite). The rule has
-# no delete API: it expires with its repository. The repository is fixture-owned
-# (acr_repository) and the run-scoped namespace comes from acr_namespace. The
-# case deletes the repository explicitly to verify the rule disappears with it;
-# cleanup order is repository then namespace, and the shared instance is never
-# created, deleted, or reconfigured.
+# ACR accelerated image build rules live inside a repository of an Enterprise
+# Standard instance. There is no DeleteArtifactBuildRule API, and deleting the
+# repository does not remove the rule (observed live: the rule stayed readable
+# more than three minutes after the repository was gone). No cleanup API exists
+# while the instance lives, so the rule is released only when its instance is
+# refunded. This case therefore provisions its own run-scoped Enterprise
+# Standard instance (paid subscription, refunded on teardown), namespace, and
+# repository, and never touches the shared lookup instance: a rule created
+# there could not be removed. Cleanup order (LIFO): repository -> namespace ->
+# instance. Under an External profile `--delete-option default-oss-bucket` may
+# conservatively retain the default bucket; the executing agent verifies
+# ownership and emptiness before removing it. The case does not assert rule
+# absence after repository deletion and does not assert the opposite either:
+# cloud-side GC timing is not a documented contract.
 resource: acr/artifact-build-rule
 execution: dag
-needs: [acr_repository]
-requires_prerequisites: [acr.instance]
 serial: true
+timeout: 45m
 
 steps:
+  - name: create instance
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-abr
+      --spec standard --period 1 --site cn
+      --default-oss-bucket=true
+      --timeout 15m
+    at: $.instance
+    expect:
+      id: { type: string, prefix: "cri-" }
+      name: { eq: "{{.resource_prefix}}-abr" }
+      status: { eq: RUNNING }
+      spec: { eq: Enterprise_Standard }
+    assert:
+      - len($.actions[?(@.action_name == "CreateInstance")]) >= 1
+    capture:
+      instance_id: id
+    teardown: >
+      ecctl acr instance delete {{.instance_id}}
+      --site cn --delete-option default-oss-bucket --timeout 10m
+
+  - name: verify instance standard
+    depends_on: [create instance]
+    run: >
+      ecctl acr instance get {{.instance_id}}
+    at: $.instance
+    expect:
+      id: { eq: "{{.instance_id}}" }
+      spec: { eq: Enterprise_Standard }
+      status: { eq: RUNNING }
+
+  - name: create namespace
+    depends_on: [verify instance standard]
+    run: >
+      ecctl acr namespace create
+      --instance {{.instance_id}}
+      --name {{.resource_prefix}}-ns
+      --auto-create-repo=false
+    at: $.namespace
+    expect:
+      name: { eq: "{{.resource_prefix}}-ns" }
+    teardown: >
+      ecctl acr namespace delete {{.resource_prefix}}-ns
+      --instance {{.instance_id}} --force
+
+  - name: create repository
+    depends_on: [create namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.instance_id}}
+      --namespace {{.resource_prefix}}-ns
+      --name {{.resource_prefix}}-abr
+      --repo-type PRIVATE
+      --summary "ecctl E2E {{.run_id}}"
+    at: $.repository
+    expect:
+      id: { type: string, prefix: "crr-" }
+    capture:
+      repository_id: id
+    teardown: >
+      ecctl acr repository delete {{.repository_id}}
+      --instance {{.instance_id}} --force
+
   - name: get absent build rule
+    depends_on: [create repository]
     run: >
       ecctl acr repository artifact-build-rule get crabr-ecctl-e2e-absent-{{.run_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}}
-      --repository {{.stack.acr_repository_id}}
+      --instance {{.instance_id}}
+      --repository {{.repository_id}}
     exit: 4
     expect:
       $.error.kind: { eq: not_found }
@@ -25,14 +95,14 @@ steps:
     depends_on: [get absent build rule]
     run: >
       ecctl acr repository artifact-build-rule create
-      --instance {{.prerequisites.acr.instance.instance_id}}
-      --repository {{.stack.acr_repository_id}}
+      --instance {{.instance_id}}
+      --repository {{.repository_id}}
       --parameters '{"image_index_only":false,"priority":3}'
     at: $.build_rule
     expect:
       id: { type: string, prefix: "crabr-" }
       scope_type: { eq: REPOSITORY }
-      scope_id: { eq: "{{.stack.acr_repository_id}}" }
+      scope_id: { eq: "{{.repository_id}}" }
       artifact_type: { eq: ACCELERATED_IMAGE }
       parameters.image_index_only: { eq: false }
       parameters.priority: { eq: 3 }
@@ -46,13 +116,13 @@ steps:
     depends_on: [create]
     run: >
       ecctl acr repository artifact-build-rule get {{.build_rule_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}}
-      --repository {{.stack.acr_repository_id}}
+      --instance {{.instance_id}}
+      --repository {{.repository_id}}
     at: $.build_rule
     expect:
       id: { eq: "{{.build_rule_id}}" }
       scope_type: { eq: REPOSITORY }
-      scope_id: { eq: "{{.stack.acr_repository_id}}" }
+      scope_id: { eq: "{{.repository_id}}" }
       artifact_type: { eq: ACCELERATED_IMAGE }
       parameters.image_index_only: { eq: false }
       parameters.priority: { eq: 3 }
@@ -61,8 +131,8 @@ steps:
   - name: delete repository
     depends_on: [get]
     run: >
-      ecctl acr repository delete {{.stack.acr_repository_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}} --force
+      ecctl acr repository delete {{.repository_id}}
+      --instance {{.instance_id}} --force
     expect:
       $.deleted: { eq: true }
     assert:
@@ -71,21 +141,8 @@ steps:
   - name: deleted repository is absent
     depends_on: [delete repository]
     run: >
-      ecctl acr repository get {{.stack.acr_repository_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}}
-    exit: 4
-    poll:
-      interval: 5s
-      timeout: 60s
-    expect:
-      $.error.kind: { eq: not_found }
-
-  - name: deleted build rule is absent
-    depends_on: [deleted repository is absent]
-    run: >
-      ecctl acr repository artifact-build-rule get {{.build_rule_id}}
-      --instance {{.prerequisites.acr.instance.instance_id}}
-      --repository {{.stack.acr_repository_id}}
+      ecctl acr repository get {{.repository_id}}
+      --instance {{.instance_id}}
     exit: 4
     poll:
       interval: 5s

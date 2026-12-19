@@ -501,15 +501,15 @@ resources:
         create:
           status: offline
           case: cases/acr/artifact-build-rule-lifecycle.yaml
-          fingerprint: sha256:bea64c6f90e668ef8459f6e023adec530883196133e4c356e6d8889d841d7d95
-          time: "2026-12-19T09:18:21.856536186+08:00"
-          reason: not-run
+          fingerprint: sha256:79db54d0285b1456ba0f0bbe7f1ca974f9734c60114a24f7769ee4206bffd5b2
+          time: "2026-12-19T09:18:51.109372497+08:00"
+          reason: case-changed
         get:
           status: offline
           case: cases/acr/artifact-build-rule-lifecycle.yaml
-          fingerprint: sha256:bea64c6f90e668ef8459f6e023adec530883196133e4c356e6d8889d841d7d95
-          time: "2026-12-19T09:18:21.856536186+08:00"
-          reason: not-run
+          fingerprint: sha256:79db54d0285b1456ba0f0bbe7f1ca974f9734c60114a24f7769ee4206bffd5b2
+          time: "2026-12-19T09:18:51.109372497+08:00"
+          reason: case-changed
     build-record:
       operations:
         cancel:

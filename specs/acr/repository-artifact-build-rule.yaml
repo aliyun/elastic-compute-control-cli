@@ -128,8 +128,8 @@ operations:
       en: Create an accelerated image build rule for a repository
       zh-CN: 为镜像仓库创建加速镜像构建规则
     help:
-      en: "The rule applies at repository scope: ScopeType=REPOSITORY and ArtifactType=ACCELERATED_IMAGE are fixed. Creating a rule requires an Enterprise Standard or Advanced instance; Financial Cloud and Government Cloud do not support it. --parameters accepts a JSON object or @file with snake_case keys (image_index_only, priority, priority_file) mapped to the API PascalCase members. After creation the command reads the rule back with GetArtifactBuildRule and fails when the rule is not found. There is no DeleteArtifactBuildRule API: the rule's lifetime follows its repository."
-      zh-CN: "规则作用于仓库范围：ScopeType=REPOSITORY、ArtifactType=ACCELERATED_IMAGE 固定下发。创建规则要求企业版标准版或高级版实例；金融云、政务云不支持。--parameters 接受 JSON 对象或 @file，键使用 snake_case（image_index_only、priority、priority_file），映射为 API 的 PascalCase 成员。创建后命令通过 GetArtifactBuildRule 回读规则视图，未命中时失败。该 API 无删除接口：规则生命周期随所属仓库。"
+      en: "The rule applies at repository scope: ScopeType=REPOSITORY and ArtifactType=ACCELERATED_IMAGE are fixed. Creating a rule requires an Enterprise Standard or Advanced instance; Financial Cloud and Government Cloud do not support it. --parameters accepts a JSON object or @file with snake_case keys (image_index_only, priority, priority_file) mapped to the API PascalCase members. After creation the command reads the rule back with GetArtifactBuildRule and fails when the rule is not found. There is no DeleteArtifactBuildRule API: deleting the repository does not remove the rule, and no cleanup API exists while the instance lives; the rule becomes unreachable only when its instance is released."
+      zh-CN: "规则作用于仓库范围：ScopeType=REPOSITORY、ArtifactType=ACCELERATED_IMAGE 固定下发。创建规则要求企业版标准版或高级版实例；金融云、政务云不支持。--parameters 接受 JSON 对象或 @file，键使用 snake_case（image_index_only、priority、priority_file），映射为 API 的 PascalCase 成员。创建后命令通过 GetArtifactBuildRule 回读规则视图，未命中时失败。该 API 无删除接口：删除仓库不会删除规则，实例存续期间没有回收接口；规则仅在所属实例释放后不可达。"
     input:
       fields:
         - instance:

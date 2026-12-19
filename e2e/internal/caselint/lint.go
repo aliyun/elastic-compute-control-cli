@@ -840,8 +840,9 @@ func allowsFixtureOwnedCreate(suite *scenario.Suite, resource string) bool {
 		// their lifetime and its teardown removes them with the repository.
 		return true
 	case "acr/artifact-build-rule":
-		// The API family exposes no delete operation; the run-scoped repository
-		// fixture owns the rule's lifetime.
+		// The API family exposes no delete operation and deleting the repository
+		// does not remove the rule; the run-scoped dedicated instance owns the
+		// rule's lifetime and is released on teardown.
 		return true
 	case "ack/diagnosis":
 		for _, need := range suite.Needs {

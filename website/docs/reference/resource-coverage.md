@@ -72,6 +72,7 @@ ecctl schema --list acr
 | `instance privatelink-endpoint-service` | `create`, `delete`, `get`, `list` |
 | `namespace` | `list`, `get`, `create`, `update`, `delete` |
 | `repository` | `list`, `get`, `create`, `update`, `delete` |
+| `repository artifact-build-rule` | `create`, `get` |
 | `repository build-record` | `list`, `get`, `create`, `cancel`, `logs` |
 | `repository release` | `list`, `delete` |
 | `rule` | `list`, `get`, `create`, `update`, `delete` |
