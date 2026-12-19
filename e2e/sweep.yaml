@@ -354,6 +354,15 @@ non_sweepable:
   - resource: acr/rule
     reason: provider-limitation
     review_after: "2027-01-15"
+  # ACR artifact build rules cannot be tagged or selected by a run tag and the
+  # API family exposes no delete operation; deleting the repository does not
+  # remove the rule. The rule is released only when its run-scoped dedicated
+  # Enterprise Standard instance is refunded on teardown, which keeps an
+  # explicit cleanup journal; never scan or delete unrelated repositories,
+  # rules, or the shared Enterprise Edition instance.
+  - resource: acr/artifact-build-rule
+    reason: provider-no-delete
+    review_after: "2027-01-29"
   # ACR PrivateLink endpoint services cannot be tagged or selected by a run
   # tag. The endpoint-service case keeps explicit --force teardown and a cleanup
   # journal; the run-owned instance fixture is refunded separately. Never scan

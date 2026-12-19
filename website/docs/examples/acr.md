@@ -22,6 +22,16 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ```
 
+## acr repository artifact-build-rule
+
+Manage repository-level accelerated image build rules in an ACR Enterprise Edition instance
+
+```bash
+ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id>
+ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id> --parameters '{"image_index_only":false,"priority":3}'
+ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --repository <crr-id>
+```
+
 ## acr repository build-record
 
 Manage image build executions (build records) of a repository in an ACR Enterprise Edition instance

@@ -22,6 +22,16 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ```
 
+## acr repository artifact-build-rule
+
+管理 ACR 企业版实例内镜像仓库的加速镜像构建规则
+
+```bash
+ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id>
+ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id> --parameters '{"image_index_only":false,"priority":3}'
+ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --repository <crr-id>
+```
+
 ## acr repository build-record
 
 管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录）

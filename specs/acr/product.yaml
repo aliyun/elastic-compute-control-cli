@@ -10,6 +10,7 @@ resources:
   - instance-endpoint
   - instance-privatelink-endpoint-service
   - repository-release
+  - repository-artifact-build-rule
   - rule
   - repository-build-record
 description:

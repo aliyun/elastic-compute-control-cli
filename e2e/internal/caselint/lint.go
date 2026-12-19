@@ -787,6 +787,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/chart" ||
 		resource == "acr/custom-domain" ||
 		resource == "acr/rule" ||
+		resource == "acr/artifact-build-rule" ||
 		resource == "acr/instance" ||
 		resource == "acr/privatelink-endpoint-service" ||
 		resource == "acr/build-record" ||
@@ -837,6 +838,11 @@ func allowsFixtureOwnedCreate(suite *scenario.Suite, resource string) bool {
 	case "acr/build-record":
 		// Build records expose no delete API; the run-scoped repository owns
 		// their lifetime and its teardown removes them with the repository.
+		return true
+	case "acr/artifact-build-rule":
+		// The API family exposes no delete operation and deleting the repository
+		// does not remove the rule; the run-scoped dedicated instance owns the
+		// rule's lifetime and is released on teardown.
 		return true
 	case "ack/diagnosis":
 		for _, need := range suite.Needs {

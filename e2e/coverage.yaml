@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 76
-  operations: 357
+  resources: 77
+  operations: 359
   missing_cases: 2
-  passed: 336
+  passed: 338
   not_passed: 19
 exclusions:
   - resource: acr/release
@@ -496,6 +496,20 @@ resources:
           time: "2026-07-28T18:10:09.278946+08:00"
           reason: live-verified
   acr:
+    artifact-build-rule:
+      operations:
+        create:
+          status: live-pass
+          case: cases/acr/artifact-build-rule-lifecycle.yaml
+          fingerprint: sha256:79db54d0285b1456ba0f0bbe7f1ca974f9734c60114a24f7769ee4206bffd5b2
+          time: "2026-12-19T09:46:45+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/artifact-build-rule-lifecycle.yaml
+          fingerprint: sha256:79db54d0285b1456ba0f0bbe7f1ca974f9734c60114a24f7769ee4206bffd5b2
+          time: "2026-12-19T09:46:45+08:00"
+          reason: live-verified
     build-record:
       operations:
         cancel:
