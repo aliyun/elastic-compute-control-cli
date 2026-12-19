@@ -789,6 +789,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/rule" ||
 		resource == "acr/instance" ||
 		resource == "acr/privatelink-endpoint-service" ||
+		resource == "acr/build-record" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||
@@ -832,6 +833,10 @@ func allowsFixtureOwnedCreate(suite *scenario.Suite, resource string) bool {
 	case "ack/check", "ack/report", "ack/vuls", "lingjun/net-test":
 		// These APIs create immutable task/report history and expose no delete
 		// operation. The disposable cluster/node fixture owns their lifetime.
+		return true
+	case "acr/build-record":
+		// Build records expose no delete API; the run-scoped repository owns
+		// their lifetime and its teardown removes them with the repository.
 		return true
 	case "ack/diagnosis":
 		for _, need := range suite.Needs {

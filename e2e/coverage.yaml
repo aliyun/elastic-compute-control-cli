@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 75
-  operations: 352
+  resources: 76
+  operations: 357
   missing_cases: 2
-  passed: 331
+  passed: 336
   not_passed: 19
 exclusions:
   - resource: acr/release
@@ -496,6 +496,38 @@ resources:
           time: "2026-07-28T18:10:09.278946+08:00"
           reason: live-verified
   acr:
+    build-record:
+      operations:
+        cancel:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
+        create:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
+        logs:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
     chart:
       operations:
         create:

@@ -1,0 +1,368 @@
+# Canonical acr.repository.build-record lifecycle: trigger a build by build
+# rule, rerun an existing record, read detail and authoritative status, page the
+# record list, read build logs, and cancel a running build. Build records expose
+# no delete API, so the run-scoped repository owns their lifetime: cleanup
+# removes the build rules, then the repository, then the namespace. The protected
+# lookup instance and its existing bindings/repositories are never modified.
+resource: acr/build-record
+execution: dag
+serial: true
+timeout: 60m
+requires_prerequisites: [acr.instance, acr.source_code_repo]
+
+steps:
+  - name: create namespace
+    run: >
+      ecctl acr namespace create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --name {{.resource_prefix}}-ns
+      --auto-create-repo=false
+    at: $.namespace
+    expect:
+      name: {eq: "{{.resource_prefix}}-ns"}
+    capture:
+      namespace_name: name
+    teardown: >
+      ecctl acr namespace delete {{.namespace_name}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - name: create repository
+    depends_on: [create namespace]
+    run: >
+      ecctl acr repository create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.namespace_name}}
+      --name {{.resource_prefix}}-repo
+      --repo-type PRIVATE
+      --summary "ecctl E2E build-record {{.run_id}}"
+    at: $.repository
+    expect:
+      id: {type: string, prefix: "crr-"}
+    capture:
+      repo_id: id
+    teardown: >
+      ecctl acr repository delete {{.repo_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --force
+
+  - name: create source binding
+    depends_on: [create repository]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl call cr CreateRepoSourceCodeRepo
+      --request '{"InstanceId":"{{.prerequisites.acr.instance.instance_id}}","RepoId":"{{.repo_id}}","CodeRepoType":"{{.prerequisites.acr.source_code_repo.code_repo_type}}","CodeRepoNamespaceName":"{{.prerequisites.acr.source_code_repo.code_repo_namespace_name}}","CodeRepoName":"{{.prerequisites.acr.source_code_repo.code_repo_name}}","AutoBuild":false}'
+      --region {{.region}} --output=json
+    assert:
+      - $.response.IsSuccess == true
+
+  - name: source binding readback
+    depends_on: [create source binding]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl call cr GetRepoSourceCodeRepo
+      --request '{"InstanceId":"{{.prerequisites.acr.instance.instance_id}}","RepoId":"{{.repo_id}}"}'
+      --region {{.region}} --output=json
+    assert:
+      - $.response.IsSuccess == true
+      - '$.response.CodeRepoName == "{{.prerequisites.acr.source_code_repo.code_repo_name}}"'
+
+  - name: create build rule master
+    depends_on: [source binding readback]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule create
+      --rule-type build
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --push-type GIT_BRANCH
+      --push-name master
+      --image-tag v1
+    at: $.rule
+    expect:
+      id: {type: string, prefix: "crbr-"}
+      push_type: {eq: GIT_BRANCH}
+      push_name: {eq: master}
+      image_tag: {eq: v1}
+    capture:
+      rule_master_id: id
+    teardown: >
+      ecctl acr rule delete {{.rule_master_id}}
+      --rule-type build
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+
+  - name: create build rule slow
+    depends_on: [source binding readback]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr rule create
+      --rule-type build
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --push-type GIT_BRANCH
+      --push-name slow
+      --image-tag slow
+    at: $.rule
+    expect:
+      id: {type: string, prefix: "crbr-"}
+      push_name: {eq: slow}
+    capture:
+      rule_slow_id: id
+    teardown: >
+      ecctl acr rule delete {{.rule_slow_id}}
+      --rule-type build
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+
+  - name: create build record by rule
+    depends_on: [create build rule master]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr repository build-record create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --rule {{.rule_master_id}}
+      --timeout 15m
+    at: $.build_record
+    expect:
+      id: {type: string}
+      build_status: {regex: "(?i)^success$"}
+      image.image_tag: {eq: v1}
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateBuildRecordByRule")]) >= 1'
+      - 'len($.actions[?(@.action_name == "GetRepoBuildRecordStatus")]) >= 1'
+      - 'len($.actions[?(@.action_name == "GetRepoBuildRecord")]) >= 1'
+    capture:
+      build_id: id
+
+  - name: get build record detail
+    depends_on: [create build record by rule]
+    run: >
+      ecctl acr repository build-record get {{.build_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    expect:
+      $.build_record.id: {eq: "{{.build_id}}"}
+      $.build_record.status: {exists: true}
+      $.build_record.start_time: {type: integer}
+      $.build_record.end_time: {type: integer}
+      $.build_record.image.image_tag: {eq: v1}
+      $.actions: {exists: false}
+
+  - name: get build record with status
+    depends_on: [get build record detail]
+    run: >
+      ecctl acr repository build-record get {{.build_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --with-status
+    expect:
+      $.build_record.id: {eq: "{{.build_id}}"}
+      $.build_record.build_status: {regex: "(?i)^success$"}
+      $.actions: {exists: false}
+
+  - name: get with status requires repository
+    depends_on: [create build record by rule]
+    run: >
+      ecctl acr repository build-record get {{.build_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --with-status
+    exit: 1
+    expect:
+      $.error.kind: {eq: client}
+      $.actions: {exists: false}
+
+  - name: rerun build from record
+    depends_on: [get build record with status, create build rule master]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr repository build-record create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --from-record {{.build_id}}
+      --timeout 15m
+    at: $.build_record
+    expect:
+      id: {type: string}
+      build_status: {regex: "(?i)^success$"}
+    assert:
+      - '$.build_record.id != "{{.build_id}}"'
+      - 'len($.actions[?(@.action_name == "CreateBuildRecordByRecord")]) >= 1'
+      - '$.actions[0].action_name == "CreateBuildRecordByRecord"'
+      - '$.build_record.id == $.actions[0].request_id'
+    capture:
+      rerun_id: id
+
+  - name: list build records first page
+    depends_on: [rerun build from record]
+    run: >
+      ecctl acr repository build-record list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --page 1 --limit 1
+    expect:
+      $.pagination.page: {eq: 1}
+      $.pagination.page_size: {eq: 1}
+      $.total: {type: integer, ge: 2}
+      $.build_records: {type: array, len: 1}
+    capture:
+      first_page_record_id: $.build_records[0].id
+
+  - name: list build records second page
+    depends_on: [list build records first page]
+    run: >
+      ecctl acr repository build-record list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --page 2 --limit 1
+    expect:
+      $.pagination.page: {eq: 2}
+      $.pagination.page_size: {eq: 1}
+      $.total: {type: integer, ge: 2}
+      $.build_records: {type: array, len: 1}
+    assert:
+      - '$.build_records[0].id != "{{.first_page_record_id}}"'
+
+  - name: raw list confirms page mapping
+    depends_on: [list build records second page]
+    run: >
+      ecctl call cr ListRepoBuildRecord
+      --request '{"InstanceId":"{{.prerequisites.acr.instance.instance_id}}","RepoId":"{{.repo_id}}","PageNo":2,"PageSize":1}'
+      --region {{.region}} --output=json
+    assert:
+      - $.response.IsSuccess == true
+      - '$.response.PageNo =~ "^2$"'
+      - '$.response.PageSize =~ "^1$"'
+      - 'len($.response.BuildRecords) == 1'
+
+  - name: read build logs
+    depends_on: [create build record by rule]
+    run: >
+      ecctl acr repository build-record logs {{.build_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --offset 0
+    expect:
+      $.build_record_logs: {type: array}
+      $.pagination.page: {type: integer}
+      $.pagination.page_size: {type: integer, ge: 1}
+      $.pagination.total: {type: integer, ge: 0}
+    capture:
+      logs_page_size: $.pagination.page_size
+
+  - name: read build logs from next offset
+    depends_on: [read build logs]
+    run: >
+      ecctl acr repository build-record logs {{.build_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --offset 1
+    expect:
+      $.build_record_logs: {type: array}
+      $.pagination.page: {type: integer}
+      $.pagination.page_size: {type: integer, ge: 1}
+      $.pagination.total: {type: integer, ge: 0}
+
+  - name: raw logs confirms offset request
+    depends_on: [read build logs]
+    run: >
+      ecctl call cr ListRepoBuildRecordLog
+      --request '{"InstanceId":"{{.prerequisites.acr.instance.instance_id}}","RepoId":"{{.repo_id}}","BuildRecordId":"{{.build_id}}","Offset":{{.logs_page_size}}}'
+      --region {{.region}} --output=json
+    assert:
+      - $.response.IsSuccess == true
+
+  - name: start slow build
+    depends_on: [create build rule slow]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr repository build-record create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --rule {{.rule_slow_id}}
+      --no-wait
+    at: $.build_record
+    expect:
+      id: {type: string}
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateBuildRecordByRule")]) == 1'
+      - 'len($.actions) == 1'
+    capture:
+      slow_build_id: id
+
+  - name: wait slow build running
+    depends_on: [start slow build]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr repository build-record get {{.slow_build_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --with-status
+    at: $.build_record
+    poll:
+      interval: 5s
+      timeout: 300s
+    expect:
+      id: {eq: "{{.slow_build_id}}"}
+      build_status: {regex: "(?i)^(running|building)$"}
+
+  - name: cancel slow build
+    depends_on: [wait slow build running]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr repository build-record cancel {{.slow_build_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --timeout 5m
+    at: $.build_record
+    expect:
+      id: {eq: "{{.slow_build_id}}"}
+      build_status: {regex: "(?i)^canceled$"}
+    assert:
+      - 'len($.actions[?(@.action_name == "CancelRepoBuildRecord")]) >= 1'
+      - 'len($.actions[?(@.action_name == "GetRepoBuildRecordStatus")]) >= 1'
+      - 'len($.actions[?(@.action_name == "GetRepoBuildRecord")]) >= 1'
+
+  - name: get missing build record is not found
+    depends_on: [create build record by rule]
+    run: >
+      ecctl acr repository build-record get 00000000-0000-0000-0000-000000000000
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: {eq: not_found}
+
+  - name: cancel terminal build record reports terminal status
+    depends_on: [create build record by rule]
+    run: >
+      ecctl acr repository build-record cancel {{.build_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+    at: $.build_record
+    expect:
+      id: {eq: "{{.build_id}}"}
+      build_status: {regex: "(?i)^success$"}
+    assert:
+      - 'len($.actions[?(@.action_name == "CancelRepoBuildRecord")]) >= 1'
+
+  - name: create with both rule and from-record is rejected
+    depends_on: [create build rule master, create build record by rule]
+    requires_prerequisites: [acr.source_code_repo]
+    run: >
+      ecctl acr repository build-record create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+      --rule {{.rule_master_id}}
+      --from-record {{.build_id}}
+    exit: 1
+    expect:
+      $.error.kind: {eq: client}
+      $.actions: {exists: false}
+
+  - name: create without rule or from-record is rejected
+    depends_on: [create repository]
+    run: >
+      ecctl acr repository build-record create
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --repository {{.repo_id}}
+    exit: 1
+    expect:
+      $.error.kind: {eq: client}
+      $.actions: {exists: false}

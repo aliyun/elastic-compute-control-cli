@@ -22,6 +22,17 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ```
 
+## acr repository build-record
+
+管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录）
+
+```bash
+ecctl acr repository build-record create --instance <cri-id> --repository <crr-id> --rule <crbr-id>
+ecctl acr repository build-record get <build-record-id> --instance <cri-id> --with-status --repository <crr-id>
+ecctl acr repository build-record list --instance <cri-id> --repository <crr-id> --page 1 --limit 100
+ecctl acr repository build-record logs <build-record-id> --instance <cri-id> --offset 0
+```
+
 ## acr chart
 
 管理 ACR 企业版实例内的 Helm Chart 命名空间与仓库

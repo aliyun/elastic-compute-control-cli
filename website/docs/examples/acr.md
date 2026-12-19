@@ -22,6 +22,17 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ```
 
+## acr repository build-record
+
+Manage image build executions (build records) of a repository in an ACR Enterprise Edition instance
+
+```bash
+ecctl acr repository build-record create --instance <cri-id> --repository <crr-id> --rule <crbr-id>
+ecctl acr repository build-record get <build-record-id> --instance <cri-id> --with-status --repository <crr-id>
+ecctl acr repository build-record list --instance <cri-id> --repository <crr-id> --page 1 --limit 100
+ecctl acr repository build-record logs <build-record-id> --instance <cri-id> --offset 0
+```
+
 ## acr chart
 
 Manage Helm Chart namespaces and repositories in an ACR Enterprise Edition instance

@@ -45,10 +45,11 @@ description: "浏览 ecctl 支持的全部公开产品和资源。"
 
 管理容器镜像服务企业版资源
 
-**9 个资源**
+**10 个资源**
 
 | 资源 | 描述 |
 |---|---|
+| [repository build-record](./resources/acr/repository-build-record.md) | 管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录） |
 | [chart](./resources/acr/chart.md) | 管理 ACR 企业版实例内的 Helm Chart 命名空间与仓库 |
 | [instance custom-domain](./resources/acr/instance-custom-domain.md) | 管理 ACR 企业版实例的自定义访问域名与 SSL 证书绑定 |
 | [instance endpoint](./resources/acr/instance-endpoint.md) | 管理 ACR 企业版实例的网络访问入口（公网 / VPC） |

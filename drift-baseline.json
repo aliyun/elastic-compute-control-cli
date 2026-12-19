@@ -2045,6 +2045,54 @@
     },
     {
       "product": "acr",
+      "resource": "build-record",
+      "binding": "cancel_build_record",
+      "api": "CancelRepoBuildRecord",
+      "parameters": [
+        "BuildRecordId",
+        "InstanceId",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildRecordId",
+        "InstanceId",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "build-record",
+      "binding": "create_by_record",
+      "api": "CreateBuildRecordByRecord",
+      "parameters": [
+        "BuildRecordId",
+        "InstanceId",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildRecordId",
+        "InstanceId",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "build-record",
+      "binding": "create_by_rule",
+      "api": "CreateBuildRecordByRule",
+      "parameters": [
+        "BuildRuleId",
+        "InstanceId",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildRuleId",
+        "InstanceId",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "chart",
       "binding": "create_chart_namespace",
       "api": "CreateChartNamespace",

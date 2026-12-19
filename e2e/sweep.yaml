@@ -361,3 +361,10 @@ non_sweepable:
   - resource: acr/privatelink-endpoint-service
     reason: provider-limitation
     review_after: "2027-01-15"
+  # ACR build records expose no delete API and cannot be selected by a run
+  # tag. The run-scoped repository owns their lifetime: the case tears down
+  # the rules, repository, and namespace, with a cleanup journal as recovery.
+  # Never scan or delete records on the protected lookup instance.
+  - resource: acr/build-record
+    reason: provider-no-delete
+    review_after: "2027-01-15"
