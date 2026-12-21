@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
+	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
 )
 
 func (c *OpenAPICaller) isACRPrivatelinkEndpoint() bool {
@@ -25,5 +26,34 @@ func (c *OpenAPICaller) acrPrivatelinkEndpointResponseError(req *openAPIRequest,
 			)
 		}
 	}
-	return openAPIBusinessError(response)
+	if err := openAPIBusinessError(response); err != nil {
+		return err
+	}
+
+	// The absent waiter treats an empty probe as proof of deletion. An
+	// unsuccessful or unidentifiable detail response is not that proof.
+	success, present := response["Success"]
+	invalid := present && success != true
+	if req.ApiName == "GetPrivateLinkEndpoint" {
+		for _, key := range []string{"EndpointId", "InstanceId", "ServiceId"} {
+			actual, present := response[key]
+			if key == "EndpointId" || present {
+				expected := req.QueryParams[key]
+				if expected == "" || actual != expected {
+					invalid = true
+				}
+			}
+		}
+	}
+	if !invalid {
+		return nil
+	}
+	message = strings.TrimSpace(callerStringMapValue(response, "Message"))
+	if message == "" {
+		message = i18n.NewLocalizer("en").Message("CloudAPIError")
+	}
+	return ecerrors.Service("CloudAPIError", message, false,
+		ecerrors.WithRequestID(strings.TrimSpace(callerStringMapValue(response, "RequestId"))),
+		ecerrors.WithRawCause(code, message),
+	)
 }

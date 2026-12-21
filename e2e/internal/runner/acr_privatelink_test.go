@@ -62,7 +62,7 @@ case "$*" in
   "acr instance get cri-a "*)
     grep -q 'instance delete cri-a' "$ACR_JOURNAL" || exit 91
     case "$ACR_MODE" in
-      instance-failed) echo '{"instance":{"status":"FAILED"}}';;
+      instance-failed) echo '{"instance":{"status":"INIT_ERROR"}}';;
       timeout) exec sleep 5;;
       *) echo '{"instance":{"status":"RUNNING"}}';;
     esac;;
@@ -95,6 +95,7 @@ esac
 			if err != nil {
 				t.Fatal(err)
 			}
+			fix, _ = splitFixtureLifetimes(fix)
 			if len(fix.Provision) != 2 || fix.Provision[0].Wait.Timeout != "15m" {
 				t.Fatal("paid readiness must outlive a single step")
 			}
@@ -112,7 +113,7 @@ esac
 			if mode == "timeout" && !strings.Contains(failed["acr_privatelink_instance"], "wait timeout") {
 				t.Fatal(failed)
 			}
-			if mode == "instance-failed" && !strings.Contains(failed["acr_privatelink_instance"], "FAILED") {
+			if mode == "instance-failed" && (!strings.Contains(failed["acr_privatelink_instance"], "INIT_ERROR") || strings.Contains(failed["acr_privatelink_instance"], "timeout")) {
 				t.Fatal(failed)
 			}
 			failures := cl.run(scope)
@@ -211,9 +212,59 @@ func TestACRPrivateLinkCleanupScope(t *testing.T) {
 	for _, command := range []string{
 		"ecctl acr instance delete cri-a --site cn --region cn-beijing --timeout 10m --delete-option default-oss-bucket",
 		"ecctl acr instance privatelink-endpoint-service delete creps-a --instance cri-a --region cn-beijing --timeout 5m",
+		"ecctl acr instance privatelink-endpoint delete crep-a --instance cri-a --service creps-a --region cn-beijing",
 	} {
+		if err := journalfile.ValidateACRCleanup(command, "cn-beijing"); err != nil {
+			t.Fatal(err)
+		}
+		for _, change := range []string{"--region=cn-hangzhou", "--region=cn-beijing --force", "'--region' cn-shanghai", "--region cn-beijing --region cn-beijing"} {
+			if journalfile.ValidateACRCleanup(strings.Replace(command, "--region cn-beijing", change, 1), "cn-beijing") == nil {
+				t.Fatal(command, change)
+			}
+		}
 		if journalfile.ValidateACRCleanup(command, "cn-hangzhou") == nil || journalfile.ValidateACRCleanup(command+" --force", "cn-beijing") == nil {
 			t.Fatal(command)
 		}
+	}
+}
+
+func TestACRPrivateLinkNetworkFailurePreventsPurchase(t *testing.T) {
+	for _, failed := range []string{"vpc", "security_group"} {
+		t.Run(failed, func(t *testing.T) {
+			t.Setenv("FAIL_NETWORK", failed)
+			opt, _, _, calls := acrTestRun(t, `
+case "$*" in
+  "vpc create "*)
+    if [ "$FAIL_NETWORK" = vpc ]; then exit 2; fi
+    echo '{"vpc":{"id":"vpc-a"}}';;
+  "ecs sg create "*) exit 2;;
+  "vpc delete vpc-a"*) echo '{"deleted":true}';;
+  *) exit 90;;
+esac
+`)
+			suite, err := scenario.Load("../../cases/acr/privatelink-endpoint-lifecycle.yaml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			opt.Suites = []*scenario.Suite{suite}
+			r, err := Run(context.Background(), opt)
+			if r == nil || len(r.Cases) == 0 || r.Cases[0].Status != report.StatusFail {
+				t.Fatalf("failed network did not fail stack: %+v, err=%v", r, err)
+			}
+			b, err := os.ReadFile(calls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			log := string(b)
+			if strings.Count(log, "vpc create ") != 1 || strings.Contains(log, "acr ") || strings.Contains(log, "call cr ") || strings.Contains(log, "vswitch create") {
+				t.Fatal(log)
+			}
+			if failed == "security_group" && (strings.Count(log, "ecs sg create ") != 1 || strings.Count(log, "vpc delete vpc-a") != 1) {
+				t.Fatal(log)
+			}
+			if failed == "vpc" && strings.Contains(log, "sg create") {
+				t.Fatal(log)
+			}
+		})
 	}
 }

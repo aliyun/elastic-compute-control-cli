@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/google/shlex"
+
 	execpkg "github.com/aliyun/elastic-compute-control-cli/e2e/internal/exec"
 )
 
@@ -15,19 +17,39 @@ import (
 var acrRefund = regexp.MustCompile(`^ecctl acr instance delete (cri-[a-zA-Z0-9-]+) --site cn --region cn-beijing --timeout 10m --delete-option default-oss-bucket$`)
 var acrService = regexp.MustCompile(`^ecctl acr instance privatelink-endpoint-service delete (creps-[a-zA-Z0-9-]+) --instance (cri-[a-zA-Z0-9-]+) --region cn-beijing --timeout 5m$`)
 
-func IsACRRefund(command string) bool {
-	command = strings.Join(strings.Fields(command), " ")
-	return strings.HasPrefix(command, "ecctl acr instance delete ") && strings.Contains(command, "--region ") && strings.Contains(command, "default-oss-bucket")
+var acrEndpoint = regexp.MustCompile(`^ecctl acr instance privatelink-endpoint delete crep-[a-zA-Z0-9-]+ --instance cri-[a-zA-Z0-9-]+ --service creps-[a-zA-Z0-9-]+ --region cn-beijing$`)
+
+// Other lifecycle fixtures use unscoped instance or service teardown.
+// Classify the scoped commands using the same tokenization as exec.Run,
+// then require the exact journal form before executing any of them.
+func acrCleanupKind(command string) *regexp.Regexp {
+	args, err := shlex.Split(command)
+	if err != nil || len(args) < 4 || args[0] != "ecctl" || args[1] != "acr" || args[2] != "instance" {
+		return nil
+	}
+	if len(args) > 4 && args[3] == "privatelink-endpoint" && args[4] == "delete" {
+		return acrEndpoint
+	}
+	for _, arg := range args {
+		if arg != "--region" && !strings.HasPrefix(arg, "--region=") {
+			continue
+		}
+		if args[3] == "delete" {
+			return acrRefund
+		}
+		if len(args) > 4 && args[3] == "privatelink-endpoint-service" && args[4] == "delete" {
+			return acrService
+		}
+	}
+	return nil
 }
 
-func IsACRServiceCleanup(command string) bool {
-	command = strings.Join(strings.Fields(command), " ")
-	return strings.HasPrefix(command, "ecctl acr instance privatelink-endpoint-service delete ") && strings.Contains(command, "--region ") && strings.Contains(command, "--timeout")
-}
+func IsACRRefund(command string) bool         { return acrCleanupKind(command) == acrRefund }
+func IsACRServiceCleanup(command string) bool { return acrCleanupKind(command) == acrService }
 
 func ValidateACRCleanup(command, region string) error {
-	command = strings.Join(strings.Fields(command), " ")
-	if (IsACRRefund(command) || IsACRServiceCleanup(command)) && (region != "cn-beijing" || !(acrRefund.MatchString(command) || acrService.MatchString(command))) {
+	kind := acrCleanupKind(command)
+	if kind != nil && (region != "cn-beijing" || !kind.MatchString(strings.Join(strings.Fields(command), " "))) {
 		return fmt.Errorf("invalid ACR PrivateLink cleanup target or region")
 	}
 	return nil

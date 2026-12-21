@@ -63,7 +63,7 @@ func TestLoadFixtureValidatesWaitProbe(t *testing.T) {
 		},
 		{
 			name: "raw list accepted",
-			run:  `ecctl call cr ListPrivateLinkEndpoint --region cn-beijing --output=json`,
+			run:  `ecctl call cr ListPrivateLinkEndpoints --region cn-beijing --output=json`,
 		},
 		{
 			name: "resource get accepted",
@@ -72,6 +72,11 @@ func TestLoadFixtureValidatesWaitProbe(t *testing.T) {
 		{
 			name: "resource list accepted",
 			run:  `ecctl acr instance privatelink-endpoint list --instance cri-a --output=json`,
+		},
+		{
+			name:    "unknown singular operation rejected",
+			run:     "ecctl call cr ListPrivateLinkEndpoint",
+			wantErr: "read-only",
 		},
 		{
 			name:    "raw mutation rejected",
