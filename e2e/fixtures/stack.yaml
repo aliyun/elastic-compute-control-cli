@@ -489,12 +489,9 @@ provision:
   # no reuse, no requires_prerequisites). The instance is a paid basic/1-month/
   # cn-site purchase in cn-beijing (the allowlisted PrivateLink region), refunded
   # in the same run; it is provisioning/cleanup only and registers no acr/instance
-  # coverage. The endpoint service is created through the raw cr API to keep the
-  # provisioning surface independent of the sibling endpoint-service resource
-  # delivered by #283; it leaves VERIFYING for RUNNING asynchronously (~10min
-  # observed), so a bounded read-only readiness wait gates the case. Teardown
-  # order is reverse topology: connection (case) -> service -> instance ->
-  # network.
+  # coverage. Persist the accepted IDs before polling. The service can stay
+  # VERIFYING for about ten minutes. Its typed delete refuses active connections
+  # and waits for absence before the refund and empty default-bucket cleanup.
   - id: acr_privatelink_instance
     resource: acr/instance
     mode: create
@@ -504,13 +501,20 @@ provision:
       --name {{.resource_prefix}}-pl
       --spec basic --period 1 --site cn
       --region cn-beijing
-      --timeout 15m
+      --no-wait
     at: $.instance
     capture:
       acr_privatelink_instance: id
+    wait:
+      run: ecctl acr instance get {{.acr_privatelink_instance}} --region cn-beijing
+      at: $.instance
+      field: status
+      equals: RUNNING
+      interval: 15s
+      timeout: 15m
     teardown: >
       ecctl acr instance delete {{.acr_privatelink_instance}}
-      --site cn --region cn-beijing --timeout 10m
+      --site cn --region cn-beijing --timeout 10m --delete-option default-oss-bucket
 
   - id: acr_privatelink_service
     resource: acr/privatelink-endpoint-service
@@ -535,9 +539,8 @@ provision:
       interval: 15s
       timeout: 12m
     teardown: >
-      ecctl call cr DeletePrivateLinkEndpointService
-      --request '{"InstanceId":"{{.acr_privatelink_instance}}","ServiceId":"{{.acr_privatelink_service}}"}'
-      --region cn-beijing --output=json
+      ecctl acr instance privatelink-endpoint-service delete {{.acr_privatelink_service}}
+      --instance {{.acr_privatelink_instance}} --region cn-beijing --timeout 5m
 
   # The endpoint connection's two availability zones are selected at runtime by the
   # privatelink-endpoint case itself: per the maintainer supplement of 2026-12-18

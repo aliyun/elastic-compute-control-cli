@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/shlex"
 	"gopkg.in/yaml.v3"
 )
 
@@ -495,4 +496,42 @@ func validateRegionRole(role string) error {
 		return fmt.Errorf("invalid role name")
 	}
 	return nil
+}
+
+// ValidateFixtureProbe checks the same read-only paths in lint, during
+// fixture loading and again after substituting captured values.
+func ValidateFixtureProbe(command string) error {
+	toks, err := shlex.Split(command)
+	if err != nil || len(toks) == 0 || toks[0] != "ecctl" {
+		return fmt.Errorf("wait.run must be an ecctl command")
+	}
+	var positionals []string
+	for _, tok := range toks[1:] {
+		if strings.HasPrefix(tok, "-") {
+			break
+		}
+		positionals = append(positionals, tok)
+	}
+	if len(positionals) > 0 && positionals[0] == "call" {
+		if len(positionals) < 3 {
+			return fmt.Errorf("wait.run must name a raw API")
+		}
+		api := positionals[2]
+		if positionals[1] == "cr" && (api == "GetPrivateLinkEndpointService" || api == "ListPrivateLinkEndpoint") {
+			return nil
+		}
+		return fmt.Errorf("wait.run must be a supported read-only Get/List/Describe/Query API")
+	}
+	// Match the actual operation path. A positional ID named "get" or
+	// "list" cannot make a different operation safe to poll.
+	if len(positionals) >= 3 && positionals[0] == "acr" && positionals[1] == "instance" {
+		op := positionals[2:]
+		if op[0] == "privatelink-endpoint" || op[0] == "privatelink-endpoint-service" {
+			op = op[1:]
+		}
+		if len(op) > 0 && (op[0] == "get" || op[0] == "list") {
+			return nil
+		}
+	}
+	return fmt.Errorf("wait.run must be a read-only get/list command")
 }

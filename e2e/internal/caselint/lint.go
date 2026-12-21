@@ -197,7 +197,7 @@ func indexStack(rep *Report, path string, stack stackContract, resources map[str
 		default:
 			rep.add(path, step.ID, "invalid_stack_lifetime", fmt.Sprintf("stack lifetime %q must be execution or run", step.Lifetime))
 		}
-		checkStackWait(rep, path, step, resources)
+		checkStackWait(rep, path, step)
 		index.byID[step.ID] = step
 		for capture := range step.Capture {
 			if previous, exists := index.captureProvider[capture]; exists {
@@ -359,7 +359,7 @@ func checkStackRequirements(rep *Report, path string, stack stackContract, polic
 // checkStackWait enforces the fixture readiness safety boundary: a bounded
 // read-only probe (raw Get/List/Describe/Query call or resource get/list) with
 // an explicit target field/value, never a retried mutation.
-func checkStackWait(rep *Report, path string, step stackStep, resources map[string]bool) {
+func checkStackWait(rep *Report, path string, step stackStep) {
 	w := step.Wait
 	if w == nil {
 		return
@@ -380,35 +380,8 @@ func checkStackWait(rep *Report, path string, step stackStep, resources map[stri
 	if err == nil && interval > timeout {
 		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.interval must not exceed wait.timeout")
 	}
-	toks, err := shlex.Split(w.Run)
-	if err != nil || len(toks) == 0 || toks[0] != "ecctl" {
-		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.run must be an ecctl command")
-		return
-	}
-	var positionals []string
-	for _, tok := range toks[1:] {
-		if strings.HasPrefix(tok, "-") {
-			break
-		}
-		positionals = append(positionals, tok)
-	}
-	if len(positionals) > 0 && positionals[0] == "call" {
-		if len(positionals) < 3 {
-			rep.add(path, step.ID, "invalid_stack_wait", "stack wait.run must name a raw API")
-			return
-		}
-		api := positionals[2]
-		for _, prefix := range []string{"Get", "List", "Describe", "Query"} {
-			if strings.HasPrefix(api, prefix) {
-				return
-			}
-		}
-		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.run must be a read-only Get/List/Describe/Query API")
-		return
-	}
-	resource, verb := commandResourceVerb(positionals, resources)
-	if resource == "" || verb != "get" && verb != "list" {
-		rep.add(path, step.ID, "invalid_stack_wait", "stack wait.run must be a read-only get/list command")
+	if err := scenario.ValidateFixtureProbe(w.Run); err != nil {
+		rep.add(path, step.ID, "invalid_stack_wait", "stack "+err.Error())
 	}
 }
 

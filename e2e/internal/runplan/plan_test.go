@@ -236,3 +236,22 @@ func TestBuildPrefersButDoesNotRequireStepPrerequisites(t *testing.T) {
 		t.Fatalf("hard requirements = %#v, want none", got)
 	}
 }
+
+func TestACRPrivateLinkRegion(t *testing.T) {
+	ordinary := &scenario.Suite{Path: "ordinary.yaml", Resource: "ecs/instance"}
+	paid := &scenario.Suite{Path: "paid.yaml", Resource: "acr/privatelink-endpoint", Needs: []string{"acr_privatelink_instance"}}
+	req := Request{Suites: []*scenario.Suite{ordinary, paid}, Profiles: []fixtureconfig.RegionProfile{profile("cn-hangzhou"), profile("cn-beijing")}}
+	units, err := Build(req)
+	if err != nil || len(units) != 2 || len(units[0].Assignments) != 2 || len(units[1].Assignments) != 1 || units[1].Assignments[0].Regions[PrimaryRole].ID != "cn-beijing" {
+		t.Fatalf("units=%+v err=%v", units, err)
+	}
+	req.PrimaryRegion = "cn-hangzhou"
+	if _, err := Build(req); err == nil {
+		t.Fatal("accepted conflicting override")
+	}
+	req.PrimaryRegion = ""
+	req.Profiles = req.Profiles[:1]
+	if _, err := Build(req); err == nil {
+		t.Fatal("accepted missing Beijing profile")
+	}
+}

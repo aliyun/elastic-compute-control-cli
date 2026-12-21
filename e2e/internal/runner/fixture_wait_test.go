@@ -89,6 +89,16 @@ func TestLoadFixtureValidatesWaitProbe(t *testing.T) {
 			wantErr: "read-only get/list command",
 		},
 		{
+			name:    "positional get rejected",
+			run:     "ecctl acr instance stop get",
+			wantErr: "read-only get/list command",
+		},
+		{
+			name:    "dynamic operation rejected",
+			run:     "ecctl acr instance {{.action}} get",
+			wantErr: "read-only get/list command",
+		},
+		{
 			name:    "non-ecctl rejected",
 			run:     `aliyun cr GetPrivateLinkEndpointService`,
 			wantErr: "must be an ecctl command",
