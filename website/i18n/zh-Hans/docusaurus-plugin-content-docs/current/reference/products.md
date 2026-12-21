@@ -45,7 +45,7 @@ description: "浏览 ecctl 支持的全部公开产品和资源。"
 
 管理容器镜像服务企业版资源
 
-**14 个资源**
+**15 个资源**
 
 | 资源 | 描述 |
 |---|---|
@@ -56,6 +56,7 @@ description: "浏览 ecctl 支持的全部公开产品和资源。"
 | [chart](./resources/acr/chart.md) | 管理 ACR 企业版实例内的 Helm Chart 命名空间与仓库 |
 | [instance custom-domain](./resources/acr/instance-custom-domain.md) | 管理 ACR 企业版实例的自定义访问域名与 SSL 证书绑定 |
 | [instance endpoint](./resources/acr/instance-endpoint.md) | 管理 ACR 企业版实例的网络访问入口（公网 / VPC） |
+| [event-rule](./resources/acr/event-rule.md) | 按企业版实例与 RuleId 管理 ACR 事件中心通知规则（规则摘要列表、派生详情、更新事件类型/范围/渠道/配置、删除，以及附加事件历史） |
 | [instance](./resources/acr/instance.md) | 查询容器镜像服务企业版实例 |
 | [namespace](./resources/acr/namespace.md) | 管理容器镜像服务企业版命名空间 |
 | [instance privatelink-endpoint-service](./resources/acr/instance-privatelink-endpoint-service.md) | 管理容器镜像服务企业版实例的 PrivateLink 终端节点服务 |

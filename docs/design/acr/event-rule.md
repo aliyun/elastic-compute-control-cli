@@ -1,0 +1,197 @@
+# acr event-rule
+
+资源：ACR 企业版事件中心通知规则（事件通知规则）。按企业版实例（InstanceId）与 RuleId 查询及维护 ACR 事件中心的通知规则：规则 ID/名称摘要列表、规则详情（派生）、更新事件类型/范围/渠道与事件配置、删除，以及规则维度的事件历史附加视图。
+
+优先级：P1（ACR 扩展，承接 #147 ACR 产品；本 Issue #249 为维护者 COLLABORATOR 提交的中文新增资源请求）。
+
+canonical ID：`acr.event-rule`（产品级资源，**无父资源**，先例 `specs/acr/rule.yaml` 的 `acr.rule`）。事件通知规则作用于整个企业版实例（事件范围可细化到命名空间/仓库，但规则本身挂在实例下），不嵌套到 `repository`/`instance` 命令路径。命令路径 `ecctl acr event-rule <action>`，schema ID `acr.event-rule`。
+
+别名：`er`（event-rule 首字母缩写；RuleId 前缀 `crecr-` 与资源名无直接缩写对应，按资源名首字母设别名，先例 `acr.repository.build-record` 别名 `br`）。别名仅作输入捷径，schema、自省与文档索引仍用 canonical 名。
+
+API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，GET|POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@0ad5159c3f0438bd776df27582e6c70335f1cf9c`（`internal/openapimeta/manifest.json`，当前 origin/main `8a2779b`）已含 `cr/2018-12-01`，本资源 4 个目标 API 全部在锁内，参数级必填性已逐项与官方帮助文档及锁内元数据核对一致（见「来源」）。本批元数据相对前批 `aeefa2238d97` 无 EventCenter API 变更（2026-12-21 本地复核）。
+
+kind：`regional`；identity.field：`id`；identity.prefix：`crecr-`（RuleId 前缀，get/update/delete 位置参数按前缀校验，不符 exit 1）；output_root：one=`event_rule`、many=`event_rules`；事件历史视图 root=`event_records`（RecordId 前缀 `crecrr-`，仅输出，不做输入校验）。
+
+本文件描述 `ecctl acr event-rule` 的 interface 级命令设计：每个操作对应哪些 ACR API、参数契约、条件必填、分页与输出归一、等待与错误归一。最终字段名与参数细节在资源 spec（`specs/acr/event-rule.yaml`，无 parent）中定义；实现时生成中文资源参考文档 `website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/resources/acr/event-rule.md`。
+
+## 设计目标与范围
+
+覆盖 Issue #249 验收的 4 个公开 API，收敛为 4 个 CLI 操作（list/get/update/delete），事件历史作为查询的附加视图：
+
+| CLI 操作 | 触发 API | 说明 |
+| --- | --- | --- |
+| `list` | ListEventCenterRuleName | 实例内规则 ID/名称摘要列表（无分页参数） |
+| `list --records` | ListEventCenterRecord | 实例级事件历史列表（页码分页，模式切换，先例 `ecs command list --invocations`） |
+| `get <rule-id>` | ListEventCenterRuleName（派生精确匹配） | 规则详情（默认）；`--with-records` 附加 ListEventCenterRecord 查询该规则事件历史 |
+| `update <rule-id>` | UpdateEventCenterRule | 更新规则名称/事件类型/范围/渠道/事件配置 |
+| `delete <rule-id>` | DeleteEventCenterRule | 删除规则 |
+
+- **无 `create`**：事件中心公开接口无 CreateEventCenterRule，规则只能经 ACR 控制台创建（见「生命周期边界」）。CLI 不暴露 create，也不把控制台创建伪装成 API create。
+- **无原生 Get**：公开接口无 GetEventCenterRule，`get` 由 ListEventCenterRuleName 派生精确匹配（先例 `acr.rule` build/trigger/sync 的派生 get）。
+- 事件历史不单独成资源/顶层 action：按验收「事件历史属于规则查询的附加视图」，规则维度历史经 `get --with-records`，实例级带过滤的历史经 `list --records` 模式切换承载（先例 `ecs command get --with-results` 与 `list --invocations`）。不拆 `record list`/`history` 等 API 形态命令。
+
+## 生命周期边界（创建来源与 EventBridge 配对）
+
+- 事件通知功能依赖事件总线 EventBridge：须先开通 EventBridge，且仅企业版实例支持。规则**只能在 ACR 控制台「实例管理 > 事件通知」创建**（公开 API 无 Create）；创建成功后 ACR 自动在 EventBridge 的 default 事件总线下创建一个**同名规则**并采用默认通知模板。
+- 通知方式支持钉钉（Webhook 地址 + 加签密钥）、HTTP、HTTPS。在 ACR 修改规则会用默认规则覆盖 EventBridge 侧修改（EventBridge 侧改通知模板不同步回 ACR）。
+- 配额与地域：每地域 ACR 与 EventBridge 各最多 10 条事件规则；华东金融云2、华南金融云1、华东金融云1、华北政务云1、伦敦地域暂不支持事件通知。EventBridge 按事件 ID 查询仅支持三天内事件。
+- **删除的跨产品副作用待 live 核实**：DeleteEventCenterRule 是否同步删除 EventBridge 配对规则，官方文档未说明。CLI 只调用 ACR DeleteEventCenterRule，不直接操作 EventBridge；配对规则清理行为记 live 观察项，并据此保守保留 delete 的 `--force` 安全门（见 delete）。
+- 对 CLI 作用域的影响：本资源是「既有规则的查询与维护」资源，不是「规则 provisioning」资源。E2E 无法自建规则，须复用维护者授权的专用规则（见「验证与清理」）。
+
+## 资源身份与定位
+
+| 参数 | 字段 | 必填范围 | 说明 |
+| --- | --- | --- | --- |
+| `--instance` | InstanceId（`cri-`） | 所有操作 | 企业版实例 ID |
+| 位置参数 `<rule-id>` | RuleId（`crecr-`） | get/update/delete | 事件规则 ID，前缀校验不符 exit 1 |
+
+- 所有操作必填 `--instance`（4 个 API 的 InstanceId 在锁内元数据均 required=true，除 DeleteEventCenterRule 见下）。
+- get/update/delete 以位置参数 `<rule-id>` 定位，前缀须为 `crecr-`。
+- **DeleteEventCenterRule 必填性口径**：锁内元数据与官方文档把 InstanceId/RuleId 均标 `required=false`，但语义上二者缺一不可（无实例/规则 ID 无法定位删除目标）。CLI 按语义把 `--instance` 与 `<rule-id>` 都设为必填（客户端缺省 exit 1），实际服务端行为留 live 核实；不向服务端发送空定位参数。
+
+## `ecctl acr event-rule update`
+
+调用 [UpdateEventCenterRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updateeventcenterrule)（POST，InstanceId+RuleId 必填）。可选参数与校验：
+
+| flag | API 参数 | 校验 |
+| --- | --- | --- |
+| `--rule-name` | RuleName | 字符串 |
+| `--event-channel` | EventChannel | 枚举 `EVENT_BRIDGE`（文档唯一取值） |
+| `--event-type` | EventType | 枚举 5 值：`cr:Artifact:DeliveryChainCompleted`/`SynchronizationCompleted`/`BuildCompleted`/`ScanCompleted`/`SigningCompleted` |
+| `--event-scope` | EventScope | 枚举 `INSTANCE`/`NAMESPACE`/`REPO`（API 默认 INSTANCE） |
+| `--namespaces` | Namespaces | 字符串数组，`param_style=json`（Go hook 折叠点键，先例 `acr.instance.endpoint` Entries） |
+| `--repo-names` | RepoNames | 字符串数组，`param_style=json` |
+| `--repo-tag-filter-pattern` | RepoTagFilterPattern | 正则字符串 |
+| `--event-config` | EventConfig | JSON 字符串，客户端结构校验（见下） |
+
+- **场景触发的条件必填**（按事件范围语义，留 live 核实服务端是否强制）：`--event-scope NAMESPACE` ⇒ `--namespaces` 必填；`--event-scope REPO` ⇒ `--namespaces` 与 `--repo-names` 必填（`require_when`）。`INSTANCE` 范围不需要命名空间/仓库。客户端缺省 exit 1，不产生云调用。
+- **事件渠道与配置结构校验**（验收「更新按实际事件渠道和配置结构校验」）：`--event-config` 须为合法 JSON（客户端解析失败 exit 1；官方文档示例含尾随逗号属非法 JSON，CLI 拒绝并不照搬该示例）。解析成功后校验顶层 `notifyMethod`（若提供）属枚举 `http`/`https`/`dingding`；`notifyConfig`/`notifyFilter` 为对象。各通知方式 `notifyConfig` 的必需键（钉钉 Webhook+加签密钥、http/https 的 Url 等）官方仅给示例无完整 schema，**不做推测性强制键校验**，按 JSON 结构 + notifyMethod 枚举校验后透传服务端，实际服务端拒绝码留 live 观察。
+- 数组参数 `--namespaces`/`--repo-names` 锁内 `param_style=json`：沿用 `acr.instance.endpoint` 的 Go hook 折叠点键编码（spec 无法表达该 RPC JSON 数组编码），不下发重复点键。
+- update 是同步接口，响应 `Code`（integer，成功值 200）、`RequestId`、`RuleId`。**回读能力边界**：ListEventCenterRuleName 只返回 `RuleId`/`RuleName`，`find_event_rule` 亦只产出 `rule_id`/`rule_name`，故默认回读只确认规则仍存在且名称与提交一致（present_after_update waiter，同步默认）；事件类型/范围/渠道/事件配置不被任何公开读接口返回，**不声称可回读**。这些字段的提交正确性由离线请求断言（参数编码、条件必填、枚举、event-config JSON 校验）与 UpdateEventCenterRule 的 API 结果分别判定。支持 `--no-wait`/`--timeout`。
+- 至少提供一个可修改字段（纯定位无变更字段）客户端 exit 1，避免空更新。
+
+## `ecctl acr event-rule delete`
+
+调用 [DeleteEventCenterRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteeventcenterrule)（POST，InstanceId+RuleId，CLI 按语义必填，见「资源身份与定位」）。响应 `Code`（string，成功值 `success`）、`RequestId`。
+
+- **`--force=false` 安全默认 + 存在性预检**：默认在 delete binding 的 before hook 经 `find_event_rule`（ListEventCenterRuleName 精确匹配）预检目标存在；缺失以客户端 NotFound（exit 4）拒绝，不调用 DeleteEventCenterRule。`--force` 跳过预检直接删除。预检与删除是两次独立调用，存在竞态窗口（先例 `acr.chart`/`acr.repository.release`/`acr.instance.privatelink-endpoint-service` 的 force 预检）。
+- 保留 force 门的理由：删除可能波及 EventBridge 配对规则（跨产品副作用未证实，见「生命周期边界」），保守保留存在性预检 + force 跳过，符合 cli-design-rules「delete 必须保持 --force=false 安全默认」。若 live 证实纯单对象删除且无跨产品级联，可在后续按 `acr.rule`（无级联即无 force）简化，本期保守保留。
+- 删除后默认等待 absent：经 `find_event_rule` hook 精确匹配耗尽确认目标消失（absent_after_delete waiter，同步默认）；支持 `--no-wait`/`--timeout`。
+- 预检以 `api_calls` 登记 ListEventCenterRuleName preflight 供 drift 覆盖（先例 privatelink-endpoint-service）。
+
+## `ecctl acr event-rule get`
+
+调用 ListEventCenterRuleName，在同一 InstanceId 的 `RuleNames` 中按 RuleId **精确匹配**（公开 API 无 GetEventCenterRule，派生 get，先例 `acr.rule` trigger/sync）。
+
+- 派生语义：命中即返回该规则视图（`rule_id`/`rule_name`）；遍历耗尽仍缺失归一项目通用 NotFound（exit 4）。查询失败（`Code != success` 或 `IsSuccess=false`，含 HTTP200 业务码形态）按失败透传，不得因 HTTP200 视为成功或误判 absent。ListEventCenterRuleName 无分页，单次全量返回后客户端精确匹配。
+- **实现落点（复用既有引擎扩展，零引擎改动）**：沿用 `acr.rule`（#243）已交付的 opt-in 声明式 workflow `hook` step——spec 以 `hook: find_event_rule` 声明派生读，配 `api_calls` 透明登记 ListEventCenterRuleName、`not_found: error` 复用 NotFound 语义；Go hook（`specs/acr/event-rule.go`）只承担「全量列表精确匹配 + NotFound」这一 spec 无法表达的派生，经 `CallRaw` 调用并在 `actions[]` 留痕。该 hook step 已存在于引擎，本资源仅新增一个资源专属 hook 函数，不改动既有 probe/binding/workflow 行为，附边界测试证明零回归。update 的回读与 delete 的消失断言复用同一 hook。
+- `--with-records`（附加事件历史）：显式开启后附加调用 ListEventCenterRecord（InstanceId + RuleId 固定为该规则），把该规则的事件历史合并进 get 视图（`records[]` + 历史分页）。条件暴露 `--page`/`--limit` 用于历史页（`require_when`：`with_records` ⇒ 分页参数可用；默认 limit 100 或 API 最大值）。历史为空时返回空 `records[]`（规则存在但无事件是合法状态，不判 NotFound）。历史查询失败按失败透传，不影响规则本体已命中的事实由 actions[] 留痕。先例 `ecs command get --with-results`、`acr.repository get --with-tags`（merge:true probe）。
+
+## `ecctl acr event-rule list`
+
+默认调用 [ListEventCenterRuleName](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listeventcenterrulename)（GET，仅 InstanceId 必填），返回 `RuleNames[].{RuleId,RuleName}`。
+
+- **无分页**：该 API 锁内元数据与文档均无 PageNo/PageSize/NextToken 参数，一次返回全部规则摘要（先例 `acr.rule` trigger list 全量返回、`ack.version` list）。不暴露 `--page`/`--limit`/`--next-token`，输出省略顶层 total/pagination，不用当前数量冒充 total。
+- **无服务端筛选**：API 无业务过滤参数，不提供 `--filter`；如需按字段过滤由调用方对输出做客户端过滤。
+- 输出 `event_rules[]`，每项 `rule_id`/`rule_name`（snake_case，不泄漏 PascalCase 包装层）。响应 `Code`（string，成功值 `success`）、`IsSuccess`（bool）按成功判定处理（见「错误归一」）。
+
+### `list --records`（事件历史模式切换）
+
+指定 `--records` 时改调 [ListEventCenterRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listeventcenterrecord)（GET，InstanceId 必填），查询实例级事件历史（先例 `ecs command list --invocations` 模式切换）。
+
+- 页码分页：暴露 `--page`（PageNo，默认 1）与 `--limit`（PageSize，默认 100 或 API 最大值；文档示例 PageSize=30，实际上限留 live 核验），不暴露 `--next-token`（锁内无 token 分页）。输出顶层 `total`（TotalCount）与 `pagination.limit/returned/has_more`。
+- 筛选全部走 `--filter key=value`（不设独立筛选 flag）：`event-type=`（EventType）、`rule-id=`（RuleId）、`repo-namespace=`（RepoNamespaceName）、`repo=`（RepoName）。
+- 输出 root 切换为 `event_records[]`，字段 snake_case 归一：`record_id`/`rule_id`/`instance_id`/`rule_name`/`namespace`/`repo_name`/`tag`/`event_type`/`event_channel`/`event_notify_id`/`event_notify_method`/`create_time`/`update_time`。`CreateTime`/`UpdateTime` 为毫秒时间戳整数，按整数原样输出（不做时区/格式转换，避免臆测语义），文档注明单位毫秒。
+- `--records` 与默认规则摘要列表互斥（同一 list 的两种模式），输出 root 随模式切换。
+
+## 错误归一（cr HTTP200 业务码）
+
+cr/2018-12-01 大量错误以 HTTP200 + 响应体业务码返回，绕过 SDK 传输错误路径的 NotFound 归一（先例 `pkg/aliyun/acr_repository.go` per-product 业务码映射，经 `resourceResponseError` 分派）。本资源沿用该模式，在候选内新增 `pkg/aliyun/acr_event_rule.go` 对业务码做显式归一，保留原始 code/message/request_id 到 `actions[]`（`ecerrors.WithRawCause` + `WithRequestID`）：
+
+- get（派生）：列表精确匹配耗尽缺失 → 客户端直接归一 NotFound（exit 4）；查询业务码失败按失败透传，不误判 absent。
+- update/delete：服务端返回「规则不存在」业务码 → 归一 NotFound（exit 4），**按 live 实证码映射，不得凭操作名臆测**（未观察到的业务码不做推测性映射）。
+- 成功判定：ListEventCenterRuleName/ListEventCenterRecord/DeleteEventCenterRule 的 `Code` 为 string（成功 `success`）、UpdateEventCenterRule 的 `Code` 为 integer（成功 200），`openAPIBusinessFields` 已把 {"","0","200","ok","success","successful"} 视为成功；各操作 `Code`/`IsSuccess` 实际类型与成功值原样保留，实际值记 live 观察。
+- 前置/能力问题（实例未开通 EventBridge、地域不支持、配额超限）不归一 NotFound，按服务错误透传（exit 2）保留原始信息。
+- 客户端校验错误（前缀不符、条件必填缺失、枚举非法、event-config JSON 非法、空更新）exit 1 且不产生云调用；云侧拒绝 exit 2 原样透传。
+
+## 敏感值处理（event_config 通知凭据）
+
+`--event-config` 的 `notifyConfig` 可能携带钉钉 Webhook 地址、加签密钥或 http/https 回调 URL（含 token），属敏感值。沿用项目现有脱敏机制（`pkg/aliyun/caller.go` 的 URL/赋值脱敏与 `e2e/internal/report/redact.go` 报告脱敏），不新增脱敏分支；`actions[]`/报告中不回显完整敏感地址/密钥。E2E 用隔离、占位的通知目标（不指向真实生产回调）。**配置内容不可回读**：公开读接口不返回 `event_config`，验收不以「配置回读一致」为断言，改以离线请求断言校验结构校验与脱敏行为、以 UpdateEventCenterRule 的 API 结果判定提交成功，且不实际触发回调。测试环境标识一律用占位符。
+
+## 权限与计费前提
+
+RAM 授权项（均为实例级资源 `acs:cr:{#regionId}:{#accountId}:instance/{#InstanceId}`，以官方授权表为准）：
+
+| API | RAM action | 访问级别 |
+| --- | --- | --- |
+| ListEventCenterRuleName | cr:ListEventCenterRuleName | get |
+| ListEventCenterRecord | cr:ListEventCenterRecord | get |
+| UpdateEventCenterRule | cr:UpdateEventCenterRule | update |
+| DeleteEventCenterRule | cr:DeleteEventCenterRule | delete |
+
+- 流控：update/delete 5 次/秒，list 类 10 次/秒。
+- 功能前提：企业版实例 + 已开通 EventBridge；地域须支持事件通知（见「生命周期边界」 unsupported 列表）；每地域 ACR/EventBridge 各 10 条规则配额。
+- 计费：ACR 事件通知本身不额外收取 ACR 费用；事件经 EventBridge default 总线路由，可能产生 EventBridge 侧事件路由费用（按 EventBridge 计费规则）。本资源 E2E 复用既有授权实例与专用规则，不新建付费实例，增量计算成本为零；事件历史查询为只读。
+
+## 兼容性
+
+- 纯新增产品级资源：`specs/acr/product.yaml` 的 resources 列表**仅追加 `event-rule`**，不重写已交付的 instance/namespace/repository/chart/instance-custom-domain/instance-endpoint/instance-privatelink-endpoint-service/repository-release/repository-artifact-build-rule/rule/repository-build-record 等共享条目。
+- 新增 `specs/acr/event-rule.yaml`、`specs/acr/event-rule.go`（find_event_rule hook + 数组 JSON 编码 + event-config 校验）、`pkg/aliyun/acr_event_rule.go`（业务码归一）；`resourceResponseError` 分派表追加本资源入口，不改既有资源分支。
+- **零引擎改动**：派生 get/回读/消失断言复用 `acr.rule`（#243）已交付的 opt-in workflow `hook` step，仅新增资源专属 hook 函数；不改动既有 probe/binding/workflow 行为，附边界测试证明零回归。
+- 改 specs 后运行 `make generate` 并提交生成物 `pkg/spec/catalog_generated.go`；离线阶段跑 spec lint 与全能力面检查，确认既有 binding/probe 不受影响。
+- 分支覆盖键 `acr/event-rule`；live delta 仅本资源 4 个操作（list/get/update/delete，list 含 --records 模式、get 含 --with-records 附加视图断言）。`e2e/coverage.yaml`/`e2e/sweep.yaml` 只追加不重写已交付内容。
+- 交付物：资源规格 `specs/acr/event-rule.yaml`、本设计、中文资源参考文档、生命周期 E2E 用例 `e2e/cases/acr/event-rule-lifecycle.yaml`；合并评审通知附中文资源文档链接。
+
+## 验证与清理（E2E）
+
+授权执行端、身份、地域：沿用本工作项既有授权的 E2E 测试身份（AccountId `<account-id>`、RAMUser `<ram-user-id>`、可信 STS pin、私有配置 `ECCTL_CONFIG_PATH=<private-config-path>` profile `<e2e-profile>`）。真实账号/用户标识、配置路径与 profile 名仅存执行端私有配置与 run-local 私有记录，不写入仓库、设计文档或操作日志。地域 cn-beijing（共享保护实例所在地域，支持事件通知）。run-scoped 资源用 run-id 前缀命名，public 面。
+
+**关键前置（服务专属测试源，须维护者提供）**：事件中心无公开 Create API，规则只能控制台创建，执行 Agent 无法自建。按验收「验收复用授权的专用规则和通知目标」，E2E 复用维护者授权的**专用一次性事件规则**与隔离通知目标：
+
+- 受保护 lookup 实例 `<cri-id>`（cn-beijing 企业版，零变更：禁止退订/删除/改配置；可复用维护者授权的既有共享保护实例，真实实例 ID 经私有配置注入，须 live 预检确认其已开通 EventBridge 且支持事件通知）。
+- 维护者授权的专用规则 `<crecr-rule-id>`（控制台创建，通知目标为隔离占位 http/https/钉钉 Webhook，不指向真实生产回调）：该规则授权本轮**可删除**（delete 验收即清理），删除后不恢复；或维护者按轮提供新的专用规则。环境标识（实例/规则/通知目标/凭证）仅经执行端本地私有配置注入，不进入仓库与任何公开材料。
+- 缺少可用专用规则/通知目标或实例未开通 EventBridge 时，按 RequestId 在 Harness 反馈维护者建立人工 Gate，不盲目重试、不扫描/删除无关规则。
+
+canonical 用例 `e2e/cases/acr/event-rule-lifecycle.yaml`（一个资源一个 canonical lifecycle case），surface public。live 前先 `make -C e2e lint`；public 用例 runner 参数 `--ecctl-bin e2e/bin/ecctl-public --surface public`。顺序断言：
+
+1. `list --instance <cri-id>`：断言专用规则 `<crecr-rule-id>` 在 `event_rules[]` 中（rule_id/rule_name 匹配）。
+2. `get <crecr-rule-id> --instance <cri-id>`：派生精确匹配命中，rule_id 一致；不存在规则 ID 负例 → NotFound exit 4。
+3. `get <crecr-rule-id> --instance <cri-id> --with-records`：附加事件历史视图（可为空 `records[]`），分页字段存在。
+4. `list --records --instance <cri-id> [--filter rule-id=<crecr-rule-id>] --limit 1`：实例级历史页码分页、total/pagination 断言。
+5. `update <crecr-rule-id> --instance <cri-id> --event-type <type> --event-scope INSTANCE --rule-name <run-id-name>`：回读只断言规则仍存在且 `rule_id`/`rule_name` 与提交一致（ListEventCenterRuleName 仅返回这两个字段）；事件类型/范围/配置不做回读断言，其提交正确性由离线请求断言与 UpdateEventCenterRule 的 API 结果判定；条件必填负例（`--event-scope NAMESPACE` 缺 `--namespaces`）exit 1；非法 `--event-config` JSON exit 1。
+6. `delete <crecr-rule-id> --instance <cri-id>`：默认预检通过 → 删除 → absent 回读（list/get 不再命中）；不存在规则 delete 负例 → NotFound exit 4。
+
+清理顺序：update 断言 → delete（teardown，删除专用规则即清理）→ absent 回读确认。delete 失败时 cleanup journal 仅重放经校验的 `ecctl acr event-rule delete`（匹配 region/surface/binary）。本轮不新建实例/仓库/命名空间，无其它需清理资源；EventBridge 配对规则清理行为 live 观察并记录（不直接操作 EventBridge）。`e2e/sweep.yaml` 为 `acr/event-rule` 登记 non_sweepable（provider-limitation：无 Create API、不可 run-tag 选择，run teardown delete + cleanup journal 为恢复路径；绝不扫描/删除无关规则或受保护实例）。
+
+**live 授权前置（当前状态）**：维护者已确认执行端签发服务与 STS 身份核验恢复，凭证不再构成阻塞。但本轮设计修订**不授权**更新/删除规则、发送通知或执行新增 live 运行：live_e2e 仍须先取得「维护者授权的专用一次性规则 + 隔离通知目标」的明确授权，缺失时继续离线工作并按真实阻塞建立人工 Gate，不得以凭证可用推定操作授权。
+
+## 待核实契约（live 观察项，不阻塞设计）
+
+- DeleteEventCenterRule 服务端对 InstanceId/RuleId 缺失的实际拒绝码（元数据/文档标 required=false，CLI 按语义必填）；删除是否级联清理 EventBridge 配对规则。
+- update/delete 的「规则不存在」业务码（用于 NotFound 归一，须实证后映射，不臆测）。
+- `--event-scope NAMESPACE/REPO` 时服务端是否强制 namespaces/repo_names（条件必填的服务端口径）。
+- `--event-config` 各 notifyMethod 的 notifyConfig 必需键与服务端拒绝码（官方仅示例无完整 schema）。
+- ListEventCenterRecord PageSize 实际上限/默认（文档示例 30）；CreateTime/UpdateTime 毫秒时间戳语义。
+- 各操作 Code/IsSuccess 实际类型与成功值（List/Delete string success、Update integer 200）的 live 一致性。
+- 受保护实例是否已开通 EventBridge、是否存在可用专用规则（live 预检）。
+
+## 暂不进入主命令面的 API
+
+- 规则创建：无公开 CreateEventCenterRule API，控制台专属，本期不支持 CLI create。
+- 独立 Get 详情：无公开 GetEventCenterRule API，get 由 ListEventCenterRuleName 派生。
+- EventBridge 侧规则/事件目标管理：属 EventBridge 产品（eventbridge），不在本资源（cr）范围；CLI 不直接操作 EventBridge。
+- 个人版（`cr/2016-06-07` ROA）：不在固定元数据锁，本期不支持。
+- 已交付 `acr.rule` 的七类规则（build/trigger/scan/chain/subscription/lifecycle/sync）：与本资源不重叠，不重复。
+
+## 来源
+
+- 官方帮助文档（2026-12-21 本地抓取核对，参数必填性/授权项/响应字段逐项比对；抓取副本存执行端 run-local 私有目录，不入仓库）：
+  - [ListEventCenterRuleName](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listeventcenterrulename)（InstanceId 必填；RuleNames[].RuleId/RuleName；无分页；Code string success/IsSuccess bool；cr:ListEventCenterRuleName get）
+  - [UpdateEventCenterRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updateeventcenterrule)（InstanceId/RuleId 必填；RuleName/EventChannel(EVENT_BRIDGE)/EventType(5 枚举)/EventScope(INSTANCE/NAMESPACE/REPO 默认 INSTANCE)/Namespaces(json array)/RepoNames(json array)/RepoTagFilterPattern/EventConfig(JSON string) 可选；Code integer 200/RequestId/RuleId；cr:UpdateEventCenterRule update）
+  - [DeleteEventCenterRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteeventcenterrule)（InstanceId/RuleId 元数据+文档标 required=false，语义必填；Code string success/RequestId；cr:DeleteEventCenterRule delete）
+  - [ListEventCenterRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listeventcenterrecord)（InstanceId 必填；EventType/RuleId/RepoNamespaceName/RepoName/PageNo/PageSize 可选；Code/IsSuccess/PageNo/PageSize/TotalCount/Records[].{RecordId(crecrr-)/RuleId/InstanceId/RuleName/Namespace/RepoName/Tag/EventType/EventChannel/EventNotifyId/EventNotifyMethod(http/https/dingding)/CreateTime/UpdateTime(ms int)}；cr:ListEventCenterRecord get）
+  - [使用EB创建事件通知](https://help.aliyun.com/zh/acr/user-guide/create-an-event-notification)（控制台创建、EventBridge 同名规则自动创建、钉钉/HTTP/HTTPS 通知、10 条/地域配额、unsupported 地域、ACR 修改覆盖 EventBridge、事件历史三天查询）
+- 固定元数据锁 `aliyun/aliyun-openapi-meta@0ad5159c3f0438bd776df27582e6c70335f1cf9c`（cr/2018-12-01；4 个目标 API 参数级必填性/param_style 与官方文档一致，2026-12-21 本地复核：ListEventCenterRuleName InstanceId required=true 无分页；UpdateEventCenterRule InstanceId/RuleId required=true、Namespaces/RepoNames param_style=json；DeleteEventCenterRule InstanceId/RuleId required=false；ListEventCenterRecord InstanceId required=true、PageNo/PageSize int）。
+- 先例：`specs/acr/rule.yaml` 与 `docs/design/acr/rule.md`（产品级规则资源、派生 get、opt-in workflow hook step、无分页 list、cr HTTP200 业务码归一、force 预检）；`specs/acr/repository-build-record.yaml`/`docs/design/acr/repository-build-record.md`（--with-* 附加视图、require_when 条件必填、页码分页、live 观察项不阻塞设计）；`specs/ecs/command.yaml`/`docs/design/ecs/command.md`（get --with-results 与 list --invocations 模式切换）；`specs/acr/instance_endpoint.go`（param_style=json 数组 Go hook 折叠点键）；`docs/design/cli-design-rules.md`（Action 词表、分页、--with-*、--filter、delete --force=false、章节顺序）。
+- 既有授权与实证：本工作项 clarify 分类（taskType=resource_new、cr/2018-12-01、4 接口无 Create/Get）；E2E 测试身份 pin 与共享保护实例标识（cn-beijing Enterprise_Basic RUNNING，lookup-only）仅存执行端私有配置与 run-local 私有记录。Workspace 记忆 `b732b220`（cr HTTP200 业务码归一）、`584bc5d5`（instance endpoint param_style=json 折叠点键）、`b5832e8a`（离线 Go 探针方法）。
+- 2026-12-21 只读复核：worktree fast-forward 至 origin/main `8a2779b`，`make metadata-prepare`（364 产品/28078 操作）+ `make build` 通过；4 个 EventCenter API 在新锁内无变更。契约核准以官方文档+锁内元数据为准，live 观察项留 live_e2e（须先取得专用规则与隔离通知目标的明确授权）。

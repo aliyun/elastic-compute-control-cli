@@ -1,0 +1,116 @@
+---
+generated: true
+generated_by: "website/scripts/gen-reference.mjs"
+generated_command: "make build && npm --prefix website run gen:reference"
+title: acr event-rule
+sidebar_label: event-rule
+description: "Manage event center notification rules of an ACR Enterprise Edition instance by instance and RuleId (list rule summaries, derived get, update event type/scope/channel/config, delete, and attach event history)"
+---
+
+# acr event-rule
+
+Manage event center notification rules of an ACR Enterprise Edition instance by instance and RuleId (list rule summaries, derived get, update event type/scope/channel/config, delete, and attach event history)
+
+Run `ecctl acr event-rule <action> -h` for usage, or `ecctl schema acr.event-rule.<action> --full` for the complete, agent-readable spec of every parameter and behavior.
+
+## update
+
+```bash
+ecctl acr event-rule update <id> [flags]
+```
+
+Update an event notification rule's name/event type/scope/channel/config, then read back its id and name
+
+- Kind: `mutation` · Risk: medium
+- Synchronous: waits for `present` (waiter `present_after_update`, timeout `300s`); use `--no-wait` to skip.
+
+| API | When called | Purpose |
+|---|---|---|
+| `UpdateEventCenterRule` | Every time the command runs. | Perform the resource operation. |
+| `ListEventCenterRuleName` | When `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
+| `ListEventCenterRuleName` | When `--no-wait` is not specified. | Read back the updated rule's id and name by exact RuleId match; the list API returns no other rule fields. (repeated) |
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
+| `--region` | string | ✓ | Alibaba Cloud region |
+| `--event-channel` | string |  | event channel (EventChannel); the only documented value is EVENT_BRIDGE |
+| `--event-config` | string |  | event notification configuration as a JSON string (EventConfig); notifyMethod must be http/https/dingding when present |
+| `--event-scope` | string |  | event scope (EventScope); the API defaults to INSTANCE |
+| `--event-type` | string |  | event type (EventType) |
+| `--namespaces` | string |  | namespaces where the rule takes effect (Namespaces, JSON array; required for NAMESPACE/REPO scope) |
+| `--repo-names` | string |  | repository names where the rule takes effect (RepoNames, JSON array; required for REPO scope) |
+| `--repo-tag-filter-pattern` | string |  | repository tag filter regular expression (RepoTagFilterPattern) |
+| `--rule-name` | string |  | rule name (RuleName) |
+
+## delete
+
+```bash
+ecctl acr event-rule delete <id> [flags]
+```
+
+Delete an event notification rule and wait until it is absent; without --force the CLI confirms the rule exists first
+
+- Kind: `mutation` · Risk: high
+- Synchronous: waits for `absent` (waiter `absent_after_delete`, timeout `300s`); use `--no-wait` to skip.
+
+| API | When called | Purpose |
+|---|---|---|
+| `ListEventCenterRuleName` | When `--force` does not equal `true`. | Confirm the event rule exists by exact RuleId match before deleting it without --force. |
+| `DeleteEventCenterRule` | Every time the command runs. | Perform the resource operation. |
+| `ListEventCenterRuleName` | When `--no-wait` is not specified. | Wait until the event rule is absent by exact RuleId match. (repeated) |
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
+| `--region` | string | ✓ | Alibaba Cloud region |
+| `--force` | boolean |  | skip the CLI existence preflight and let the delete API decide the result (default: `false`) |
+
+## get
+
+```bash
+ecctl acr event-rule get <id> [flags]
+```
+
+Get an event notification rule by exact RuleId match (derived from the rule list); --with-records attaches the rule's event history
+
+- Kind: `read` · Risk: low
+
+| API | When called | Purpose |
+|---|---|---|
+| `ListEventCenterRuleName` | Every time the command runs. | Find the event rule by exact RuleId match within the instance. (repeated) |
+| `ListEventCenterRecord` | When `--with-records` is specified. | Read the resource view. |
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
+| `--region` | string | ✓ | Alibaba Cloud region |
+| `--fields` | string |  | comma-separated resource fields to include |
+| `--limit` | integer |  | maximum event history records to return per page (default: `100`) |
+| `--page` | integer |  | event history results page to return (default: `1`) |
+| `--with-records` | boolean |  | attach the rule's event history to the get view |
+
+## list
+
+```bash
+ecctl acr event-rule list [flags]
+```
+
+List event notification rule summaries, or event history records with --records
+
+- Kind: `read` · Risk: low
+
+| API | When called | Purpose |
+|---|---|---|
+| `ListEventCenterRecord` | When `--records` is specified. | Read the resource view. |
+| `ListEventCenterRuleName` | When `--records` is not specified. | Read the resource view. |
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
+| `--region` | string | ✓ | Alibaba Cloud region |
+| `--fields` | string |  | comma-separated resource fields to include |
+| `--filter` | key_value |  | filter expression key=value for event history (event-type/rule-id/repo-namespace/repo) |
+| `--limit` | integer |  | maximum event history records to return per page (default: `100`) |
+| `--page` | integer |  | event history results page to return (default: `1`) |
+| `--records` | boolean |  | list event history records instead of rule summaries |

@@ -390,3 +390,12 @@ non_sweepable:
   - resource: acr/sync-task
     reason: provider-no-delete
     review_after: "2027-01-15"
+  # ACR event center rules cannot be tagged or selected by a run tag and have
+  # no public Create API (console-only), so a sweep cannot target them. The
+  # case reuses a maintainer-provided dedicated rule, registers a delete
+  # teardown on its first mutation, and confirms absence after delete; the
+  # cleanup journal replays only the validated delete. Never scan or delete
+  # unrelated rules or the protected lookup instance.
+  - resource: acr/event-rule
+    reason: provider-limitation
+    review_after: "2027-01-29"

@@ -98,6 +98,17 @@ ecctl acr instance endpoint update internet --instance <cri-id> --acl-entry +192
 ecctl acr instance endpoint enable --instance <cri-id> --module Chart
 ```
 
+## acr event-rule
+
+按企业版实例与 RuleId 管理 ACR 事件中心通知规则（规则摘要列表、派生详情、更新事件类型/范围/渠道/配置、删除，以及附加事件历史）
+
+```bash
+ecctl acr event-rule list --instance <cri-id>
+ecctl acr event-rule get <crecr-id> --instance <cri-id>
+ecctl acr event-rule update <crecr-id> --instance <cri-id> --event-type cr:Artifact:BuildCompleted --event-scope INSTANCE
+ecctl acr event-rule delete <crecr-id> --instance <cri-id>
+```
+
 ## acr instance
 
 查询容器镜像服务企业版实例
