@@ -1380,3 +1380,43 @@ func mustWriteSweep(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 }
+
+func TestReplayACRServiceBeforeRefund(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses shell")
+	}
+	dir := canonicalJournalTestDir(t)
+	path, bin, calls := filepath.Join(dir, "cleanup.json"), filepath.Join(dir, "ecctl"), filepath.Join(dir, "calls")
+	t.Setenv("ACR_CALLS", calls)
+	j := report.CleanupJournal{Version: 2, JournalPath: path, RunID: "test", ExecutionID: "unit", RegionRole: "primary", Region: "cn-beijing", Surface: "public", EcctlBin: bin, Entries: []report.Resource{
+		{Scope: "stack", Teardown: "ecctl acr instance delete cri-a --site cn --region cn-beijing --timeout 10m --delete-option default-oss-bucket"},
+		{Scope: "stack", Teardown: "ecctl acr instance privatelink-endpoint-service delete creps-a --instance cri-a --region cn-beijing --timeout 5m"},
+	}}
+	b, err := json.Marshal(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte(`#!/bin/sh
+echo "$*" >> "$ACR_CALLS"
+case "$*" in
+  "acr instance privatelink-endpoint-service delete creps-a --instance cri-a "*) echo '{"deleted":true}';;
+  "acr instance privatelink-endpoint-service get creps-a --instance cri-a "*) echo '{"error":{"kind":"not_found"}}'; exit 4;;
+  *) exit 91;;
+esac
+`), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []int{1, 0} {
+		res, err := ReplayJournalWithOptions(context.Background(), path, ReplayOptions{RunID: j.RunID, Surface: j.Surface, Config: execpkg.Config{Bin: bin, Region: j.Region}})
+		if err != nil || res.Deleted != want || res.Errors != 1 || !strings.Contains(strings.Join(res.Details, " "), "reconciliation") {
+			t.Fatalf("result=%+v err=%v", res, err)
+		}
+	}
+	log, err := os.ReadFile(calls)
+	if err != nil || strings.Count(string(log), "\n") != 2 || strings.Contains(string(log), "instance delete") {
+		t.Fatalf("calls=%s err=%v", log, err)
+	}
+}

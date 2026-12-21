@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/scenario"
-	"github.com/google/shlex"
 
 	"gopkg.in/yaml.v3"
 )
@@ -93,41 +92,10 @@ func validateWait(step ProvisionStep) error {
 	if _, _, err := w.Durations(); err != nil {
 		return fmt.Errorf("provision step %q: %w", step.ID, err)
 	}
-	toks, err := shlex.Split(w.Run)
-	if err != nil || len(toks) == 0 || toks[0] != "ecctl" {
-		return fmt.Errorf("provision step %q wait.run must be an ecctl command", step.ID)
+	if err := scenario.ValidateFixtureProbe(w.Run); err != nil {
+		return fmt.Errorf("provision step %q: %w", step.ID, err)
 	}
-	var positionals []string
-	for _, tok := range toks[1:] {
-		if strings.HasPrefix(tok, "-") {
-			break
-		}
-		positionals = append(positionals, tok)
-	}
-	if len(positionals) > 0 && positionals[0] == "call" {
-		if len(positionals) < 3 {
-			return fmt.Errorf("provision step %q wait.run must name a raw API", step.ID)
-		}
-		api := positionals[2]
-		for _, prefix := range []string{"Get", "List", "Describe", "Query"} {
-			if strings.HasPrefix(api, prefix) {
-				return nil
-			}
-		}
-		return fmt.Errorf("provision step %q wait.run must be a read-only Get/List/Describe/Query API", step.ID)
-	}
-	for i, token := range positionals {
-		if i == 0 || i > 3 {
-			continue
-		}
-		switch token {
-		case "get", "list":
-			return nil
-		case "create", "delete", "update", "modify", "release", "refund":
-			return fmt.Errorf("provision step %q wait.run must be a read-only get/list command", step.ID)
-		}
-	}
-	return fmt.Errorf("provision step %q wait.run must be a read-only get/list command", step.ID)
+	return nil
 }
 
 // FixtureDependency is the stable, inspectable identity of one fixture node.

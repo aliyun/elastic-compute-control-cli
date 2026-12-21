@@ -16,6 +16,17 @@ import (
 
 const PrimaryRole = "primary"
 
+// The paid ACR PrivateLink fixtures and their client network must share
+// the allowlisted region, including when other suites can run elsewhere.
+func usesACRPrivateLink(suite *scenario.Suite) bool {
+	for _, id := range suite.Needs {
+		if id == "acr_privatelink_instance" || id == "acr_privatelink_service" {
+			return true
+		}
+	}
+	return suite.Resource == "acr/privatelink-endpoint"
+}
+
 // SuiteUsesVolumeFixture marks a suite whose assignment must include the
 // Hangzhou Volume fixture, including cross-resource coverage and commands.
 func SuiteUsesVolumeFixture(suite *scenario.Suite) bool {
@@ -162,6 +173,9 @@ func Build(request Request) ([]ExecutionUnit, error) {
 			}
 		}
 		signature := requirementSignature(requirements, distinct)
+		if usesACRPrivateLink(suite) {
+			signature += ";fixture=acr-privatelink-beijing"
+		}
 		// Region selection applies to an entire execution unit. Keep the
 		// regional product separate from global E2B and other products.
 		if SuiteUsesRegionalSandbox(suite) {
@@ -206,7 +220,14 @@ func Build(request Request) ([]ExecutionUnit, error) {
 
 	for i := range units {
 		units[i].ID = fmt.Sprintf("execution-%02d", i+1)
-		units[i].Assignments = buildAssignments(units[i], request.Profiles, strings.TrimSpace(request.PrimaryRegion))
+		primary := strings.TrimSpace(request.PrimaryRegion)
+		if usesACRPrivateLink(units[i].Suites[0]) {
+			if primary != "" && primary != "cn-beijing" {
+				return nil, fmt.Errorf("ACR PrivateLink requires cn-beijing, got %s", primary)
+			}
+			primary = "cn-beijing"
+		}
+		units[i].Assignments = buildAssignments(units[i], request.Profiles, primary)
 		if len(units[i].Assignments) == 0 {
 			paths := make([]string, len(units[i].Suites))
 			for j, suite := range units[i].Suites {

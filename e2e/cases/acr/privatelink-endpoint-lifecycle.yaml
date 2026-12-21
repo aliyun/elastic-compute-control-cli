@@ -16,7 +16,8 @@
 # also rejects a single-zone Zones array (InvalidParameter.Zones, live R2): the
 # official user guide requires >=2 zones. The account must be allowlisted for ACR
 # PrivateLink access control (a preflight capability, not a resource prerequisite).
-# create waits for RUNNING and reads back; delete waits for absent; get then confirms
+# Capture the accepted connection before polling get for RUNNING. Delete waits for
+# absence and a final get confirms
 # NotFound (exit 4) through the ENDPOINT_NOT_EXIST business-code normalization.
 # Cleanup is reverse topology: connection -> case vswitches (LIFO step teardown) ->
 # service -> instance -> network.
@@ -95,24 +96,12 @@ steps:
       --sg {{.stack.security_group}}
       --zone zone-id={{.ple_zone1}},vswitch={{.ple_vswitch1}}
       --zone zone-id={{.ple_zone2}},vswitch={{.ple_vswitch2}}
-      --region cn-beijing
+      --region cn-beijing --no-wait
     at: $.privatelink_endpoint
     expect:
       id: { type: string, prefix: crep- }
-      status: { eq: RUNNING }
-      instance: { eq: "{{.stack.acr_privatelink_instance}}" }
-      service: { eq: "{{.stack.acr_privatelink_service}}" }
-      vpc: { eq: "{{.stack.vpc}}" }
-      security_group: { eq: "{{.stack.security_group}}" }
-      zones: { type: array, min_len: 2 }
     assert:
       - 'len($.actions[?(@.action_name == "CreatePrivateLinkEndpoint")]) == 1'
-      - 'len($.actions[?(@.action_name == "GetPrivateLinkEndpoint")]) >= 1'
-      - 'len($.privatelink_endpoint.zones) == 2'
-      - 'len($.privatelink_endpoint.zones[?(@.zone_id == "{{.ple_zone1}}")]) == 1'
-      - 'len($.privatelink_endpoint.zones[?(@.zone_id == "{{.ple_zone2}}")]) == 1'
-      - 'len($.privatelink_endpoint.zones[?(@.vswitch == "{{.ple_vswitch1}}")]) == 1'
-      - 'len($.privatelink_endpoint.zones[?(@.vswitch == "{{.ple_vswitch2}}")]) == 1'
     capture:
       ple_id: id
     teardown: >
@@ -123,6 +112,9 @@ steps:
 
   - name: get
     depends_on: [create]
+    poll:
+      interval: 5s
+      timeout: 5m
     run: >
       ecctl acr instance privatelink-endpoint get {{.ple_id}}
       --instance {{.stack.acr_privatelink_instance}}
@@ -140,13 +132,14 @@ steps:
       zones[0].ip: { type: string, min_len: 1 }
       zones[1].ip: { type: string, min_len: 1 }
     assert:
+      - 'len($.privatelink_endpoint.zones) == 2'
       - 'len($.privatelink_endpoint.zones[?(@.zone_id == "{{.ple_zone1}}")]) == 1'
       - 'len($.privatelink_endpoint.zones[?(@.zone_id == "{{.ple_zone2}}")]) == 1'
       - 'len($.privatelink_endpoint.zones[?(@.vswitch == "{{.ple_vswitch1}}")]) == 1'
       - 'len($.privatelink_endpoint.zones[?(@.vswitch == "{{.ple_vswitch2}}")]) == 1'
 
   - name: list contains connection
-    depends_on: [create]
+    depends_on: [get]
     run: >
       ecctl acr instance privatelink-endpoint list
       --instance {{.stack.acr_privatelink_instance}}
@@ -156,7 +149,7 @@ steps:
       - 'len($.privatelink_endpoints[?(@.id == "{{.ple_id}}")]) == 1'
 
   - name: list first page
-    depends_on: [create]
+    depends_on: [get]
     run: >
       ecctl acr instance privatelink-endpoint list
       --instance {{.stack.acr_privatelink_instance}}
