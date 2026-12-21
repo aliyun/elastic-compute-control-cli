@@ -1,0 +1,342 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: artifact-build-task
+kind: regional
+aliases: [abt]
+display_name:
+  en: accelerated image build task
+  zh-CN: 加速镜像构建任务
+description:
+  en: Query details and build logs of accelerated image build tasks in an ACR Enterprise Edition instance and cancel an active task
+  zh-CN: 查询 ACR 企业版实例内加速镜像构建任务的详情与构建日志，并取消进行中的任务
+examples:
+  - ecctl acr artifact-build-task get <build-task-id> --instance <cri-id>
+  - ecctl acr artifact-build-task logs <build-task-id> --instance <cri-id> --page 1 --limit 100
+  - ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id>
+  - ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> --no-wait
+
+identity:
+  field: build_task_id
+  output_root:
+    one: build_task
+    many: build_tasks
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: accelerated image build task ID (BuildTaskId, no stable ID prefix)
+        zh-CN: 加速镜像构建任务 ID（BuildTaskId，无稳定 ID 前缀）
+    build_task_id:
+      type: string
+      description:
+        en: accelerated image build task ID (BuildTaskId)
+        zh-CN: 加速镜像构建任务 ID（BuildTaskId）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    status:
+      type: string
+      description:
+        en: task status (TaskStatus); PENDING is scheduling, BUILDING is creating, SUCCESS is created, FAILED is creation failed
+        zh-CN: 任务状态（TaskStatus）；PENDING 调度中、BUILDING 制作中、SUCCESS 制作成功、FAILED 制作失败
+    artifact_build_type:
+      type: string
+      description:
+        en: artifact build type (ArtifactBuildType); IMAGE_TO_ACCELERATED_IMAGE builds ACK accelerated images, IMAGE_TO_ECI_ACCELERATED_IMAGE builds ECI accelerated artifacts
+        zh-CN: 制品构建类型（ArtifactBuildType）；IMAGE_TO_ACCELERATED_IMAGE 为 ACK 场景加速镜像，IMAGE_TO_ECI_ACCELERATED_IMAGE 为 ECI 场景加速制品
+    priority:
+      type: integer
+      description:
+        en: task priority (Priority)
+        zh-CN: 任务优先级（Priority）
+    start_time:
+      type: integer
+      description:
+        en: task start time (UNIX timestamp in seconds)
+        zh-CN: 任务开始时间（UNIX 秒时间戳）
+    end_time:
+      type: integer
+      description:
+        en: task end time (UNIX timestamp in seconds)
+        zh-CN: 任务结束时间（UNIX 秒时间戳）
+    source_artifact:
+      type: object
+      description:
+        en: source artifact of the build (SourceArtifact)
+        zh-CN: 构建的源制品（SourceArtifact）
+      fields:
+        repo_id:
+          type: string
+          description:
+            en: image repository ID of the source artifact
+            zh-CN: 源制品所属镜像仓库 ID
+        version:
+          type: string
+          description:
+            en: image tag of the source artifact
+            zh-CN: 源制品的镜像版本
+        artifact_type:
+          type: string
+          description:
+            en: source artifact type; currently only IMAGE
+            zh-CN: 源制品类型；当前仅 IMAGE
+        size:
+          type: integer
+          description:
+            en: source artifact size in bytes
+            zh-CN: 源制品大小（字节）
+        layer_count:
+          type: integer
+          description:
+            en: number of layers of the source artifact
+            zh-CN: 源制品层数
+    target_artifact:
+      type: object
+      description:
+        en: accelerated artifact produced by the build (TargetArtifact); its repository must match the source repository
+        zh-CN: 构建产出的加速制品（TargetArtifact）；所属仓库须与源仓库一致
+      fields:
+        repo_id:
+          type: string
+          description:
+            en: image repository ID of the accelerated artifact
+            zh-CN: 加速制品所属镜像仓库 ID
+        version:
+          type: string
+          description:
+            en: image tag of the accelerated artifact
+            zh-CN: 加速制品的镜像版本
+        artifact_type:
+          type: string
+          description:
+            en: accelerated artifact type; currently only IMAGE
+            zh-CN: 加速制品类型；当前仅 IMAGE
+        size:
+          type: integer
+          description:
+            en: accelerated artifact size in bytes
+            zh-CN: 加速制品大小（字节）
+        layer_count:
+          type: integer
+          description:
+            en: number of layers of the accelerated artifact
+            zh-CN: 加速制品层数
+    artifact_compression:
+      type: object
+      description:
+        en: artifact compression parameters (ArtifactCompression)
+        zh-CN: 制品压缩参数（ArtifactCompression）
+      fields:
+        start_layer_digest:
+          type: string
+          description:
+            en: digest of the layer where compression starts
+            zh-CN: 压缩起始层 Digest
+        squash_keep_layers:
+          type: integer
+          description:
+            en: number of layers kept during compression
+            zh-CN: 压缩保留层数
+        platform:
+          type: string
+          description:
+            en: operating system and architecture of the artifact
+            zh-CN: 制品的操作系统与架构
+    instructions:
+      type: array
+      items:
+        type: string
+      description:
+        en: reserved field list of the task (Instructions); the provider keeps the elements empty
+        zh-CN: 任务保留字段列表（Instructions）；服务端保持元素为空
+    line_number:
+      type: integer
+      description:
+        en: log line number within the build task
+        zh-CN: 日志在构建任务内的行号
+    message:
+      type: string
+      description:
+        en: build log content
+        zh-CN: 构建日志内容
+
+controls:
+  no_wait:
+    type: boolean
+    description:
+      en: skip waiting for the task to leave the active state and read the task back once
+      zh-CN: 跳过等待任务离开活动态，仅回读任务一次
+  timeout:
+    type: duration
+    description:
+      en: cancel wait timeout (defaults to 5m)
+      zh-CN: 取消等待超时时间（默认 5m）
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum log entries to return per page (PageSize, provider upper bound 100)
+      zh-CN: 每页最多返回的日志条数（PageSize，服务端上限 100）
+  page:
+    type: integer
+    default: 1
+    description:
+      en: log page to return (Page)
+      zh-CN: 返回的日志页码（Page）
+
+probes:
+  detail:
+    api: GetArtifactBuildTask
+    request:
+      InstanceId: $.instance
+      BuildTaskId: $.build_task_id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.BuildTaskId
+      fields:
+        id: $.BuildTaskId
+        build_task_id: $.BuildTaskId
+        status: $.TaskStatus
+        artifact_build_type: $.ArtifactBuildType
+        priority:
+          int: $.Priority
+        start_time:
+          int: $.StartTime
+        end_time:
+          int: $.EndTime
+        source_artifact: $.SourceArtifact
+        target_artifact: $.TargetArtifact
+        artifact_compression: $.ArtifactCompression
+        instructions: $.Instructions
+  wait_status:
+    api: GetArtifactBuildTask
+    request:
+      InstanceId: $.instance
+      BuildTaskId: $.build_task_id
+    hooks:
+      after: [normalize_artifact_build_task_wait_status]
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.BuildTaskId
+      fields:
+        id: $.BuildTaskId
+        status: $.TaskStatus
+  logs:
+    api: ListArtifactBuildTaskLog
+    request:
+      InstanceId: $.instance
+      BuildTaskId: $.build_task_id
+      Page: $.page
+      PageSize: $.limit
+    response:
+      items: $.BuildTaskLogs
+      total: $.TotalCount
+      request_id: $.RequestId
+      fields:
+        line_number:
+          int: $.LineNumber
+        message: $.Message
+
+waiters:
+  terminal_after_cancel:
+    probe: wait_status
+    target: terminal
+    match:
+      state_only: true
+    interval: 5s
+    timeout: 300s
+
+bindings:
+  cancel_build_task:
+    api: CancelArtifactBuildTask
+    request:
+      InstanceId: $.instance
+      BuildTaskId: $.build_task_id
+    request_id_from: $.RequestId
+
+operations:
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr artifact-build-task get <build-task-id> --instance <cri-id>
+    description:
+      en: Get an accelerated image build task
+      zh-CN: 查询加速镜像构建任务详情
+    input:
+      fields:
+        - build_task_id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+    workflow:
+      - probe: detail
+        ids:
+          - $input.build_task_id
+        not_found: error
+  logs:
+    examples:
+      - ecctl acr artifact-build-task logs <build-task-id> --instance <cri-id> --page 1 --limit 100
+      - ecctl acr artifact-build-task logs <build-task-id> --instance <cri-id> --page 2 --limit 2
+    description:
+      en: Read build logs of an accelerated image build task with page-number pagination
+      zh-CN: 按页码分页读取加速镜像构建任务的构建日志
+    input:
+      fields:
+        - build_task_id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+      controls:
+        - limit
+        - page
+    workflow:
+      - probe: logs
+        ids:
+          - $input.build_task_id
+        many: true
+    output:
+      fields:
+        logs: $result.items
+        total: $result.total
+        pagination: $result.pagination
+  cancel:
+    examples:
+      - ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id>
+      - ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> --no-wait
+    description:
+      en: Cancel an accelerated image build task; the provider decides whether the task can be canceled, and by default the task is read back after it leaves the active state
+      zh-CN: 取消加速镜像构建任务；是否允许取消由服务端裁定，默认等待任务离开活动态后回读
+    input:
+      fields:
+        - build_task_id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: cancel_build_task
+      - wait: terminal_after_cancel
+        ids:
+          - $input.build_task_id
+        unless: input.no_wait
+      - probe: detail
+        ids:
+          - $input.build_task_id
+        not_found: error
+    output:
+      fields:
+        actions: $result.actions
+        build_task: $result.item

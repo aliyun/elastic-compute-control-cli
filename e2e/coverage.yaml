@@ -4,12 +4,15 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 77
-  operations: 359
-  missing_cases: 2
+  resources: 78
+  operations: 362
+  missing_cases: 5
   passed: 338
   not_passed: 19
 exclusions:
+  - resource: acr/artifact-build-task
+    reason: 加速镜像构建任务无公开 create/list/trigger API，BuildTaskId 仅能从控制台取得，ecctl 无法自建或枚举任务；测试账号仅有 Enterprise_Basic/Economy 实例，不支持完整加速构建（CreateArtifactBuildRule 实证 INSTANCE_SPECIFICATION_NOT_SUPPORT，需标准版/高级版），且无维护者提供的专用测试任务，终态查询、日志分页、可取消任务取消与回读、终态取消裁定四项实质验收无法 live 实证；契约断言由离线 fake-caller 单测覆盖，任务无关 live 探针（三 API absence 均 HTTP200 Code=InternalError 透传 CloudAPIError、logs --limit 101 本地拒绝 InvalidLimit、受保护实例零变更）已实证
+    approval: 工作项 67dcd531 维护者 2026-12-21 13:37（+08）对 live_e2e R1 阻塞提问的回复（approve_exclusion「批准资源级 E2E 排除」，comment 46545808-0818-44df-bf9d-1fe09e7175ea）
   - resource: acr/release
     reason: Chart 版本 fixture 仅能经数据面 helm push 创建；共享实例（push 500 oss NoSuchBucket）与新建专属实例（Chart 公网端点 Enable 无法生效，Registry 对照正常）的 Chart 数据面均不可用，cr 公开 API 无存储/组件初始化接口，维护者控制台初始化未解决；版本依赖断言由离线 fake-caller 单测覆盖，版本无关 live 探针（空列表、delete-absent NotFound）已实证
     approval: 工作项 ce4a5594 维护者 2026-12-16 11:37 对 live_e2e R3 阻塞提问的回复（optAlternative「改专属实例或调整验收范围」，comment 6141768f-a96e-43bb-a6cf-6095e5ccd9a9）

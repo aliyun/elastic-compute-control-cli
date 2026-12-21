@@ -2065,6 +2065,20 @@
     },
     {
       "product": "acr",
+      "resource": "artifact-build-task",
+      "binding": "cancel_build_task",
+      "api": "CancelArtifactBuildTask",
+      "parameters": [
+        "BuildTaskId",
+        "InstanceId"
+      ],
+      "covered": [
+        "BuildTaskId",
+        "InstanceId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "build-record",
       "binding": "cancel_build_record",
       "api": "CancelRepoBuildRecord",
