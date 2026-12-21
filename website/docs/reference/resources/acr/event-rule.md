@@ -49,21 +49,24 @@ Update an event notification rule's name/event type/scope/channel/config, then r
 ecctl acr event-rule delete <id> [flags]
 ```
 
-Delete an event notification rule and wait until it is absent; without --force the CLI confirms the rule exists first
+Delete the ACR rule only by default. Use --cleanup-eventbridge with a verified snapshot to remove the paired rule too.
 
 - Kind: `mutation` · Risk: high
 - Synchronous: waits for `absent` (waiter `absent_after_delete`, timeout `300s`); use `--no-wait` to skip.
 
 | API | When called | Purpose |
 |---|---|---|
-| `ListEventCenterRuleName` | When `--force` does not equal `true`. | Confirm the event rule exists by exact RuleId match before deleting it without --force. |
-| `DeleteEventCenterRule` | Every time the command runs. | Perform the resource operation. |
+| `ListEventCenterRuleName` | When the preceding step did not produce `acr_already_absent` and `--force` does not equal `true`. | Confirm the event rule exists by exact RuleId match before deleting it without --force. |
+| `DeleteEventCenterRule` | When the preceding step did not produce `acr_already_absent`. | Perform the resource operation. |
 | `ListEventCenterRuleName` | When `--no-wait` is not specified. | Wait until the event rule is absent by exact RuleId match. (repeated) |
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
 | `--region` | string | ✓ | Alibaba Cloud region |
+| `--cleanup-eventbridge` | boolean |  | Also delete the verified EventBridge rule. Requires its original name and pre-update fingerprint. Incompatible with --no-wait and --force. |
+| `--eventbridge-fingerprint` | string |  | Original pairing fingerprint from get --with-eventbridge |
+| `--eventbridge-rule-name` | string |  | Original default bus rule name recorded before any ACR rename |
 | `--force` | boolean |  | skip the CLI existence preflight and let the delete API decide the result (default: `false`) |
 
 ## get
@@ -88,6 +91,7 @@ Get an event notification rule by exact RuleId match (derived from the rule list
 | `--fields` | string |  | comma-separated resource fields to include |
 | `--limit` | integer |  | maximum event history records to return per page (default: `100`) |
 | `--page` | integer |  | event history results page to return (default: `1`) |
+| `--with-eventbridge` | boolean |  | Verify the original same-name rule on the default bus before renaming. Return its fingerprint without target secrets. Requires a pinned account. |
 | `--with-records` | boolean |  | attach the rule's event history to the get view |
 
 ## list

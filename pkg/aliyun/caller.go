@@ -875,7 +875,10 @@ func (c *OpenAPICaller) executeOpenAPIRequest(ctx context.Context, operation str
 		attempts = defaultThrottleMaxAttempts
 	}
 	// A later reply cannot settle an uncertain earlier mutation attempt.
-	if protectedProofMutation(req) && !strings.EqualFold(req.Product, "ram") {
+	// A paired EventBridge delete is keyed by name. Any retry must first
+	// revalidate the original generation in the ACR workflow.
+	pairedDelete := c.Resource == "event-rule" && strings.EqualFold(req.Product, "eventbridge") && operation == "DeleteRule"
+	if pairedDelete || (protectedProofMutation(req) && !strings.EqualFold(req.Product, "ram")) {
 		attempts = 1
 	}
 	base := c.retryBaseInterval
