@@ -7,8 +7,8 @@ summary:
   resources: 79
   operations: 365
   missing_cases: 5
-  passed: 341
-  not_passed: 19
+  passed: 336
+  not_passed: 24
 exclusions:
   - resource: acr/artifact-build-task
     reason: 加速镜像构建任务无公开 create/list/trigger API，BuildTaskId 仅能从控制台取得，ecctl 无法自建或枚举任务；测试账号仅有 Enterprise_Basic/Economy 实例，不支持完整加速构建（CreateArtifactBuildRule 实证 INSTANCE_SPECIFICATION_NOT_SUPPORT，需标准版/高级版），且无维护者提供的专用测试任务，终态查询、日志分页、可取消任务取消与回读、终态取消裁定四项实质验收无法 live 实证；契约断言由离线 fake-caller 单测覆盖，任务无关 live 探针（三 API absence 均 HTTP200 Code=InternalError 透传 CloudAPIError、logs --limit 101 本地拒绝 InvalidLimit、受保护实例零变更）已实证
@@ -776,32 +776,32 @@ resources:
         create:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
-          time: "2026-12-21T13:15:23.80458079+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-21T15:49:20.649250633+08:00"
           reason: case-changed
         delete:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
-          time: "2026-12-21T13:15:23.80458079+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-21T15:49:20.649250633+08:00"
           reason: case-changed
         get:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
-          time: "2026-12-21T13:15:23.80458079+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-21T15:49:20.649250633+08:00"
           reason: case-changed
         list:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
-          time: "2026-12-21T13:15:23.80458079+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-21T15:49:20.649250633+08:00"
           reason: case-changed
         update:
           status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
-          time: "2026-12-21T13:15:23.80458079+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-21T15:49:20.649250633+08:00"
           reason: case-changed
   agentrun:
     sandbox:

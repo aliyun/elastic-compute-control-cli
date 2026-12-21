@@ -17,11 +17,14 @@
 #
 # Capability gate kept honest offline until its exact case bytes pass live:
 #   - build steps require acr.source_code_repo (a bound source platform account +
-#     Dockerfile-bearing source repo). The test account has no source-platform
-#     account binding (CreateRepoSourceCodeRepo -> SOURCE_ACCOUNT_NOT_AVAILABLE;
-#     binding needs console OAuth, not self-serviceable via API), so the build
-#     branch stays offline until the maintainer provides the binding. AutoBuild is
-#     false so no build is triggered; the binding is removed with the repository.
+#     Dockerfile-bearing source repo). Account-level source binding exists for the
+#     test identity (verified 2026-12-16/2026-12-18: binding probes passed the
+#     account check and a full build lifecycle was live-verified), so the missing
+#     prerequisite is a run-scoped source repo, not the account binding. Whether a
+#     newly purchased instance inherits that binding is still unverified, so the
+#     build branch stays gated until the run confirms both the binding probe and
+#     an authorized run-scoped repo. AutoBuild is false so no build is triggered;
+#     the binding is removed with the repository.
 #
 # No images are pushed and no build/callback/sync/subscription execution is
 # triggered: sync uses explicit INITIATIVE (manual), lifecycle uses auto=false,
