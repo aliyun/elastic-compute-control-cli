@@ -45,7 +45,7 @@ ecctl acr sync-task cancel <rst-id> --instance <cri-source-id>
 - spec：`specs/acr/sync-task.yaml`（`resource: sync-task`，无 parent，`aliases: [rst]`），并在 `specs/acr/product.yaml` 的 resources 列表追加 `sync-task`。
 - 前置资源能力均已合入 main：`acr.instance`（实例 create/get/delete）、`acr.namespace`、`acr.repository`（含 `--tag-immutability`）、`acr.rule --rule-type sync`（手动同步规则）。本资源不新增对它们的改动。
 - 共享文件只做增量：`pkg/spec/catalog_generated.go`（`make generate`）、`pkg/aliyun/acr_sync_task.go`（新增 per-product 业务码归一）、`docs/design/cli-design-rules.md` 第 7 节登记、`drift-baseline.json` 新增 binding/probe 条目、`e2e/coverage.yaml` 与 `e2e/cases/acr/sync-task-lifecycle.yaml`、website 中英文资源参考页（`gen:reference` 再生成）。
-- 实施 base 为最新 `origin/main`（本工作项开发分支在送审与实现时均已对齐），避免重复修改已交付的共享文件。
+- 实施 base 为最新 `origin/main`：实现阶段先核对候选与 `testInputs` 并 rebase 到当时的最新 main，避免重复修改已交付的共享文件（本轮送审时 main 已含 #293 的 `pkg/schema` 探针 hook API 调用缓存修复；本资源 spec 未声明 `api_calls`，该修复不改变本资源的 schema 输出）。
 
 ## `ecctl acr sync-task create`
 
@@ -216,7 +216,7 @@ E2E 前置另需（均已由既有资源覆盖）：`cr:CreateSyncRule`/`cr:List
 
 授权执行端与身份：本机 ARUN（live_e2e 阶段执行 Agent），使用 `e2e.local.yaml` region profile 中的既有测试身份（可信 STS pin、私有配置中的明确地域，AdministratorAccess）。真实账号、实例 ID、凭证与配置路径只存在于执行端私有配置与本地证据目录，不进入仓库与公开材料。
 
-地域与预算：主地域为 region profile 的主地域（`cn-beijing`），目标地域取 `distinct_from: primary` 的另一公共云地域（跨地域同步）。预算上限＝2 个 run-scoped 企业版实例 × 1 个月订阅（源 `--spec advanced`、目标 `--spec basic`），测完经 `ecctl acr instance delete`（BSS RefundInstance，ImmediatelyRelease=1）退订释放并回读；命名空间、仓库、同步规则、同步任务记录均免费；目标侧同步产生的少量 OSS 存储随实例退订清理。退订仅退还实付金额、不可恢复；下单/自动支付与退订可用性为 live 预检项，不可用时按 RequestId 交维护者，不静默跳过。
+地域与预算：主地域为 region profile 的主地域（`cn-beijing`），目标地域取 `distinct_from: primary` 的另一公共云地域（跨地域同步）。预算上限＝2 个 run-scoped 企业版实例 × 1 个月订阅（源 `--spec advanced`、目标 `--spec basic`），测完经 `ecctl acr instance delete`（BSS RefundInstance，ImmediatelyRelease=1）退订释放并回读；命名空间、仓库、同步规则、同步任务记录均免费。同步镜像托管在实例的默认 OSS Bucket，可能产生少量存储费用；**实例退订不自动删除该 Bucket**（R3 实测：两个 run-scoped 实例退订后默认桶 `<instance>-registry` 仍保留），桶的存储费用与清理按「清理顺序」的授权与证据要求单独处理，不假定随退订消失。退订仅退还实付金额、不可恢复；下单/自动支付与退订可用性为 live 预检项，不可用时按 RequestId 交维护者，不静默跳过。
 
 最小依赖（全部 run 自建自清，名称带 run 前缀，不复用任何既有实例——维护者 2026-12-15「E2E 的 ACR 实例也须新建」指示）：
 
@@ -233,15 +233,34 @@ canonical 用例 `e2e/cases/acr/sync-task-lifecycle.yaml`（coverage 资源键 `
 3. 详情：`get <rst-id>` 回读字段与创建一致（`SUCCESS` 含 `layer_tasks` 形状；`ERROR`/`CANCELED` 实测不返回 `LayerTasks`/`SyncedSize`，输出省略对应键，`progress=0`）；缺 `--instance` 或 ID 前缀不符 → exit 1 且零云调用；不存在 ID 按 live 实测的 absence 行为断言（未实证前不假定 NotFound）。
 4. 分页与筛选：`list --limit 1 --page 1` 断言 `pagination` 与 `total`（只读成功输出不含 `actions`）；`--page 2` 取下一页且 ID 与第一页不同；`--filter sync-record=<batch-id>` 命中同批任务。筛选按实测条件依赖传完整组合：`--filter namespace=<ns>`、`--filter namespace=<ns> --filter repo=<repo>`、三参数全给各命中一次，三参数全给 + 不存在 tag 不命中（0 条）一次。客户端负例：只给 `--filter repo`（缺 namespace）、只给 `--filter tag`（缺 namespace 或 repo）→ exit 1 `MissingParameter` 且零云调用。PageNo/PageSize 与筛选参数映射用原始 `ecctl call cr ListRepoSyncTask` 核对。
 5. 失败回读：先向开启版本不可变的目标仓库同步 `tag-a` 到目标 tag `<run-tag>-conflict` 成功；再以 `tag-b` 同步到同一目标 tag（内容不同）→ 终态 `status=ERROR`、`progress=0`、`issue` 非空（预期 `TAG_CONFLICT`，以实测为准），`get` 回读同状态；命令对 `ERROR` 仍 exit 0。
-6. 可取消状态：用体积/层数更大的运行专属镜像 `create --no-wait` 拉开 `PENDING`/`SYNCHRONIZING` 窗口，随后立即 `cancel <rst-id>` → 等待并回读 `status=CANCELED`。若实测任务在取消前已到终态（竞态），记录 RequestId 并在三轮预算内用更大 fixture 复跑；仍无法复现可取消窗口时按 RequestId 交维护者，不弱化断言。
+6. 可取消状态：用体积/层数更大的运行专属镜像 `create --no-wait` 拉开 `PENDING`/`SYNCHRONIZING` 窗口，随后立即 `cancel <rst-id>` → 等待并回读 `status=CANCELED`。该路径已在 R3 live-pass（更大镜像稳定命中运行态并到达 `CANCELED`）；create 的三个 live 轮次已用尽，本设计不再安排新的 create 复跑。若后续实测出现取消前已到终态的竞态，记录 RequestId 交维护者决定是否授权新轮次，不自行复跑、不弱化断言。
 7. 终态任务取消：对已 `SUCCESS` 的任务调用 `cancel` → 服务端受理（`CancelRepoSyncTask` action 仅 request_id，无业务 code/message），任务保持 `SUCCESS`；命令以 exit 2 `WaitFailed` 结束（`error.kind=service`、`current_state=SUCCESS`、`expected_states=["CANCELED"]`），`actions[]` 保留 Cancel 与 Get 的 request_id，事后 `get` 复核仍为 `SUCCESS`。
 8. 客户端负例：`--rule` 与 `--target-*` 同传 → exit 1（ConflictingParameters）；手动分支缺 `--target-tag` → exit 1 且零云调用；`cancel` 不存在 ID → exit 4 `NotFound`（`SYNC_TASK_NOT_EXIST` 归一）。
 
-清理顺序（同步任务记录无 delete API，随仓库/实例释放消失）：同步规则 delete → 目标/源仓库 delete（`--force`）→ 目标/源命名空间 delete → 目标实例退订、源实例退订，逐级回读确认无残留。每个 create 步骤注册 teardown，失败路径同样清理；清理 journal 只回放已校验的 `ecctl` delete 命令，exit 4 视为已清理。
+清理顺序（同步任务记录无 delete API，随仓库/实例释放消失）：同步规则 delete → 目标/源仓库 delete（`--force`）→ 目标/源命名空间 delete → 目标实例退订、源实例退订，逐级回读确认无残留。每个 create 步骤注册 teardown，失败路径同样清理；清理 journal 只回放本轮尚未完成且已校验的 `ecctl` delete 命令，exit 4 视为已清理；已清理完成的操作不重放。
 
-门禁：先 `make -C e2e lint`；public 用例 runner 参数 `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线检查整个匹配能力面并拒绝无效条目；live 只跑本资源变更/新增操作（create/get/list/cancel）及必要依赖（实例、命名空间、仓库、同步规则的创建与清理，镜像推送前置，ListRepoTag 回读），逐项 `live-pass`、无新增 `offline`/invalid、清理已确认。每个操作 live 轮次上限 3（复现、一次诊断重跑、最终公开验证）。
+默认 OSS Bucket 不随实例退订消失（R3 实测保留两个 `<instance>-registry` 桶）。桶清理只在「本轮明确授权 + 归属证据完整」时执行，并逐项留证：① 归属证据链——桶名＝本轮实例 ID + `-registry`、`GetBucketInfo` 的 Owner.ID 等于本轮可信 STS 身份、CreationDate 落在本轮窗口、且不在 run 前桶清单；② 全量对象与版本枚举（含 delete marker），逐键校验均属本轮 fixture 路径；③ 逐版本删除后做空桶探测；④ `DeleteBucket` 后 `GetBucketInfo` 回读 NotFound。缺授权、归属存疑或键校验不通过 → 停下上报维护者，不删桶、不猜测归属、不以「退订已清理」代替回读。
 
-修复候选（R5 修订）的 live 预算与回归断言：create 三条路径（手动/规则/冲突）、`--no-wait`、可取消窗口与目标镜像回读已在 R3 全部 live-pass，create 的三个 live 轮次（R1 复现、D1 诊断、R3 最终公开验证）已用尽，本轮不新增 create 断言。本轮修复只涉及 list 的条件依赖客户端校验与 list/终态取消用例断言，最终公开 live 复跑同一公开用例（create/get 步骤作为 list/cancel 的数据来源与必要依赖随用例执行）：list 完整组合命中/不命中正确、缺依赖负例 exit 1 且零云调用、成功视图无 `actions`；终态 cancel 为 `WaitFailed`（exit 2，`current_state=SUCCESS`）且 `get` 回读保持 `SUCCESS`。离线侧新增/更新 list `require_when` 契约单测（repo⇒namespace、tag⇒namespace+repo，缺参 exit 1 零 API 调用，完整组合通过）、e2e 用例 lint 与 coverage registry 核对，并重跑 `make generate` 核对 catalog。
+离线门禁：先 `make -C e2e lint`；离线检查整个匹配能力面并拒绝无效条目；`make generate` 核对 catalog、`make build`、相关单测与 coverage registry 核对。public 用例 runner 参数为 `--ecctl-bin e2e/bin/ecctl-public --surface public`（隐藏面用 `ecctl-full`/`--surface full`）。
+
+### 设计/开发批准与执行授权分离（R6 修订 2026-12-21）
+
+本设计评审只批准**设计与离线开发**（spec、测试、文档、生成物与离线门禁），不授予任何新的 live 执行授权；live 执行授权须由维护者单独确认。
+
+逐操作 live 轮次（上限 3：复现、一次诊断重跑、最终公开验证）：
+
+- `create`（手动/规则/冲突/`--no-wait`）：R1 复现、D1 诊断、R3 最终公开验证，**三轮已用尽**，R3 全部 live-pass。原用例会重新下单并实际触发多次 create，把 create/get 步骤改称「数据来源/必要依赖」或「不新增断言」都不能豁免轮次上限，因此不再安排复跑同一公开用例来间接执行 create。
+- `get`：R3 live-pass。`cancel`（运行态取消）：R3 live-pass。`list`：R3 部分通过——namespace/sync-record 过滤与原始参数映射通过，repo/tag 过滤因服务端条件必填失败，第一页成功但用例断言错误，**第二页当时 skipped，不得记为 live-pass**。`cancel`（终态任务）：R3 实测为受理 + `WaitFailed`，用例断言待修。
+- coverage 中 `acr.sync-task` 四条操作在真实 live 通过前保持 `offline`/`not-run`，不提前写回 `live-pass`。
+
+离线修复顺序（本设计批准后可执行，无需 live 授权）：
+
+1. 先基于最新 `origin/main` 核对候选 base/head/tree 与 `testInputs`（含 `designSha256`），必要时 rebase 并重跑生成物核对。
+2. 落地 list 的 `require_when` 条件依赖与 list/终态取消用例断言修复（保留 R5 的三处修正：list 条件必填、只读成功列表无 `actions`、终态取消 `WaitFailed`）。
+3. 用 R3 脱敏响应作为离线 fixture，配合离线单测覆盖：`namespace`+`tag` 缺 `repo`、`repo` 缺 `namespace`、`tag` 缺 `namespace` 的客户端缺参分支（exit 1、零云调用）；分页（page 1/page 2、`has_more`/`total`、第二页 ID 不同于第一页）；取消分支（运行态 → `CANCELED`；终态受理 → `WaitFailed`、`current_state=SUCCESS`）。
+4. 重跑 `make -C e2e lint`、e2e 单测、coverage registry 核对与相关 Go 单测；`skipped` 的第二页在离线只验证断言与 DAG 依赖，不声称 live 通过。
+
+若补齐门禁仍需新增 live 轮次、购买实例或跨候选沿用证据：执行前集中列明**最终候选**（base/head/tree 与 binary sha256）、**逐操作已用轮次**、**最小执行范围**、**成本**（实例订阅/退订与 OSS 存储）与**清理条件**，向维护者单独申请授权；未获授权前不执行任何新的 live 调用或资源购买。
 
 ## 已实证契约（live R1/D1/R3 实测记录）
 
@@ -256,6 +275,8 @@ canonical 用例 `e2e/cases/acr/sync-task-lifecycle.yaml`（coverage 资源键 `
 - `CancelRepoSyncTask` 对已 `SUCCESS` 任务：服务端受理（无业务错误码），任务保持 `SUCCESS`，canceled waiter 以 `WaitFailed`（exit 2，`current_state=SUCCESS`）结束（详见 `cancel` 节）。
 - 可取消窗口：更大体积的运行专属镜像 `create --no-wait` 后立即 `cancel` 可稳定命中运行态并到达 `CANCELED`（R3 通过）；小镜像窗口过窄。
 - run-scoped 新建实例的 Registry 数据面可用（托管 OSS Bucket 就绪，镜像推送与目标回读成功）。
+- 实例退订不删除默认 OSS Bucket：R3 两个 run-scoped 实例退订后默认桶 `<instance>-registry` 仍保留，经归属证据链 + 全量对象版本校验 + 逐版本删除 + 空桶探测 + `DeleteBucket` 后 `GetBucketInfo` 回读 NotFound 才完成清理（详见「清理顺序」）。
+- `list` 第二页在 R3 为 `skipped`（被第一页断言失败的 DAG 阻塞），未 live 验证；第一页成功输出不含 `actions`，`pagination`/`total` 正确。
 
 ## 待核实契约（live 观察项，不阻塞设计）
 
