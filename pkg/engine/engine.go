@@ -1005,6 +1005,11 @@ func recordAction(actions *[]ecerrors.Action, action ecerrors.Action) {
 	*actions = append(*actions, action)
 }
 
+// dedupeActions deduplicates the whole input slice by action value. It has no
+// production caller and exists only as the test-side semantic probe for
+// actionFingerprint. Production rejection paths deduplicate through
+// appendDistinctActions, which keeps its input actions verbatim and only
+// deduplicates the candidates appended to them.
 func dedupeActions(actions []ecerrors.Action) []ecerrors.Action {
 	seen := make(map[string]struct{}, len(actions))
 	deduped := make([]ecerrors.Action, 0, len(actions))
@@ -1024,6 +1029,8 @@ func dedupeActions(actions []ecerrors.Action) []ecerrors.Action {
 // actionFingerprint encodes the whole action value so every field participates
 // in deduplication, including fields added later. Actions that cannot be
 // encoded are reported as ok=false and must be retained.
+// Action fields must therefore be exported and JSON-encodable: a json:"-" tag
+// or an unexported field would be invisible to the key.
 func actionFingerprint(action ecerrors.Action) (string, bool) {
 	encoded, err := json.Marshal(action)
 	if err != nil {
@@ -1032,8 +1039,11 @@ func actionFingerprint(action ecerrors.Action) (string, bool) {
 	return string(encoded), true
 }
 
-// appendDistinctActions keeps actions intact and appends only candidates whose
-// fingerprint is not already present in actions or a previous candidate.
+// appendDistinctActions is the production deduplication entry point for
+// rejection paths. Unlike the test-only dedupeActions probe, it keeps the input
+// actions intact (including duplicates already recorded there) and appends only
+// candidates whose fingerprint is not already present in actions or a previous
+// candidate.
 func appendDistinctActions(actions []ecerrors.Action, candidates ...ecerrors.Action) []ecerrors.Action {
 	seen := make(map[string]struct{}, len(actions)+len(candidates))
 	for _, action := range actions {

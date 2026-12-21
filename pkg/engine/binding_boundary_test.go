@@ -172,6 +172,15 @@ func TestDedupeActionsKeepsFieldValueDifferences(t *testing.T) {
 		if got := dedupeActions([]ecerrors.Action{pair[0], pair[0]}); len(got) != 1 {
 			t.Fatalf("identical action values kept twice: %#v -> %#v", pair[0], got)
 		}
+		if got := appendDistinctActions(nil, pair[0], pair[1]); len(got) != 2 {
+			t.Fatalf("appendDistinctActions merged distinct action values: %#v -> %#v", pair, got)
+		}
+		if got := appendDistinctActions(nil, pair[0], pair[0]); len(got) != 1 {
+			t.Fatalf("appendDistinctActions kept identical action values twice: %#v -> %#v", pair[0], got)
+		}
+		if got := appendDistinctActions([]ecerrors.Action{pair[0]}, pair[0]); len(got) != 1 {
+			t.Fatalf("appendDistinctActions kept a candidate identical to an existing action: %#v -> %#v", pair[0], got)
+		}
 	}
 }
 
@@ -236,17 +245,23 @@ func runDedupeRejectionBinding(t *testing.T, resource string, caller Caller, res
 		API:   "DeletePrivateLinkEndpointService",
 		Hooks: spec.BindingHooks{Before: hookNames, RecordAPICalls: true},
 	}
+	err := runDedupeBinding(t, resource, caller, result, binding)
+	var appErr *ecerrors.AppError
+	if !stderrors.As(err, &appErr) {
+		t.Fatalf("expected AppError rejection, got %v", err)
+	}
+	return appErr.Actions()
+}
+
+func runDedupeBinding(t *testing.T, resource string, caller Caller, result *Result, binding spec.Binding) error {
+	t.Helper()
 	executor := NewExecutor(spec.ResourceSpec{
 		Product:  "engine-dedupe-probe",
 		Resource: resource,
 		Bindings: map[string]spec.Binding{"bind": binding},
 	}, caller)
 	_, err := executor.runSingleBinding(context.Background(), Request{Action: "delete", Input: map[string]any{}}, spec.WorkflowStep{Binding: "bind"}, binding, ExecutionContext{}, result)
-	var appErr *ecerrors.AppError
-	if !stderrors.As(err, &appErr) {
-		t.Fatalf("expected AppError rejection, got %v", err)
-	}
-	return appErr.Actions()
+	return err
 }
 
 func TestBeforeHookRejectionKeepsPriorEmptyRequestIDRecords(t *testing.T) {
@@ -359,6 +374,72 @@ func TestBeforeHookRejectionDedupesOnlyFailingHookRecords(t *testing.T) {
 		if action.ActionName != wantOrder[index] || action.RequestID != "" {
 			t.Fatalf("record order or value changed at %d: %#v", index, actions)
 		}
+	}
+	if len(result.Actions) != 0 {
+		t.Fatalf("result.Actions mutated: %#v", result.Actions)
+	}
+}
+
+func TestBeforeHookUnknownHookKeepsPriorRecords(t *testing.T) {
+	spechooks.RegisterBeforeOperation("engine-dedupe-probe", "unknown-hook", "prior-calls", func(ctx context.Context, caller spechooks.OperationCaller, request map[string]any) (map[string]any, error) {
+		for attempt := 0; attempt < 2; attempt++ {
+			if _, err := caller.CallRaw(ctx, "ListPrivateLinkEndpoints", map[string]any{}); err != nil {
+				return nil, err
+			}
+		}
+		return request, nil
+	})
+	binding := spec.Binding{
+		API:   "DeletePrivateLinkEndpointService",
+		Hooks: spec.BindingHooks{Before: []string{"prior-calls", "missing-hook"}, RecordAPICalls: true},
+	}
+	result := &Result{}
+	err := runDedupeBinding(t, "unknown-hook", dedupeProbeCaller{response: map[string]any{}}, result, binding)
+	var appErr *ecerrors.AppError
+	if !stderrors.As(err, &appErr) {
+		t.Fatalf("expected AppError rejection, got %v", err)
+	}
+	if appErr.Payload().Code != "UnknownHook" {
+		t.Fatalf("unknown hook rejection code changed: %s", appErr.Payload().Code)
+	}
+	actions := appErr.Actions()
+	if len(actions) != 2 {
+		t.Fatalf("prior hook records lost: got %d want 2: %#v", len(actions), actions)
+	}
+	for _, action := range actions {
+		if action.ActionName != "ListPrivateLinkEndpoints" || action.RequestID != "" {
+			t.Fatalf("prior hook record changed: %#v", actions)
+		}
+	}
+	if len(result.Actions) != 0 {
+		t.Fatalf("result.Actions mutated: %#v", result.Actions)
+	}
+}
+
+func TestBeforeHookRejectionWithoutRecordAPICallsReturnsErrorUnchanged(t *testing.T) {
+	rejection := ecerrors.Service("Rejected", "denied", false)
+	calls := 0
+	spechooks.RegisterBeforeOperation("engine-dedupe-probe", "record-off", "record-and-reject", func(ctx context.Context, caller spechooks.OperationCaller, request map[string]any) (map[string]any, error) {
+		if _, err := caller.CallRaw(ctx, "ListPrivateLinkEndpoints", map[string]any{}); err != nil {
+			return nil, err
+		}
+		calls++
+		return nil, rejection
+	})
+	binding := spec.Binding{
+		API:   "DeletePrivateLinkEndpointService",
+		Hooks: spec.BindingHooks{Before: []string{"record-and-reject"}, RecordAPICalls: false},
+	}
+	result := &Result{}
+	err := runDedupeBinding(t, "record-off", dedupeProbeCaller{response: map[string]any{"RequestId": "req-list"}}, result, binding)
+	if err != rejection {
+		t.Fatalf("RecordAPICalls=false must return the hook error unchanged: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("hook did not run before rejection: calls=%d", calls)
+	}
+	if actions := rejection.Actions(); len(actions) != 0 {
+		t.Fatalf("RecordAPICalls=false attached actions: %#v", actions)
 	}
 	if len(result.Actions) != 0 {
 		t.Fatalf("result.Actions mutated: %#v", result.Actions)
