@@ -31,6 +31,8 @@ ecctl acr sync-task cancel <rst-id> --instance <cri-source-id>
 
 命令面共 4 个 action：`create`、`get`、`list`、`cancel`（`cancel` 在 Action 词表内，语义为任务取消；先例 `ack task cancel`）。
 
+`list` 的筛选组合有服务端条件依赖：`repo` 须同时给 `namespace`，`tag` 须同时给 `namespace` 与 `repo`（客户端 `require_when` 校验，详见 `list` 章节）。
+
 不在本期范围：
 
 - `update` / `delete`：`cr/2018-12-01` 无 `UpdateRepoSyncTask` / `DeleteRepoSyncTask`（锁内确认不存在）。同步任务是执行记录，不可修改、不可删除；记录随所属实例释放消失，清理路径是仓库/实例而非任务本身。
@@ -91,7 +93,7 @@ ecctl acr sync-task cancel <rst-id> --instance <cri-source-id>
 
 - 两个 create API 的响应只有 `SyncTaskId`（`rst-` 前缀）与 `Code`/`IsSuccess`/`RequestId`，binding 以 `id_from: $.SyncTaskId` 取 ID。
 - 同步默认：create 后等待任务到达终态，再经 `GetRepoSyncTask` 回读完整视图（`actions[]` 含 create 与回读调用）。终态集合为 `SUCCESS`/`ERROR`/`CANCELED`；过渡态含官方记载的 `PENDING`/`SYNCHRONIZING` 与实测补充的 `RECORDED`/`SECOND_PHASE`（见「状态机与等待语义」）。waiter 正向匹配终态：waiter 专用只读 probe `wait_status`（同一 `GetRepoSyncTask`，`response.fields` 仅 `id`/`status`）的 after hook `mark_sync_task_settled` 派生内部指示字段 `settled`，settled waiter 用既有 `match.fields: {settled: "true"}` 单值相等判定（机制决策见「状态机与等待语义」）；回读仍用干净的 `detail` probe，输出不含 `settled`。不使用 `match.excludes` 负向排除（live R1 实证官方未记载中间态会提前误判 settled），也不使用 `failure.states` 把 `ERROR` 判成命令失败。
-- `ERROR` 是任务的正常终态而非 CLI 失败：命令以 exit 0 返回资源视图（`status=ERROR`、`progress=0`、`task_issue` 给出失败原因），由调用方按状态分支；只有云 API 拒绝或等待超时才非零退出。
+- `ERROR` 是任务的正常终态而非 CLI 失败：命令以 exit 0 返回资源视图（`status=ERROR`、`progress=0`、`issue` 给出失败原因），由调用方按状态分支；只有云 API 拒绝或等待超时才非零退出。
 - `--no-wait`：跳过终态等待与回读，直接返回任务 ID（供外部编排轮询 `get`）；`--timeout` 覆盖等待预算。create 默认等待预算 900s（镜像同步耗时随镜像体积与跨地域链路变化）。
 - 无幂等 token：两个 API 均无 `ClientToken`，重复 create 会创建新任务，不做客户端去重。
 
@@ -129,11 +131,13 @@ ecctl acr sync-task cancel <rst-id> --instance <cri-source-id>
 | `tag` | Tag | 源镜像版本 |
 | `sync-record` | SyncRecordId | 同步任务记录 ID，即输出中的 `sync_batch_task_id`（SyncBatchTaskId） |
 
-分页跟随底层 API：`ListRepoSyncTask` 只有 `PageNo`/`PageSize`，锁内确认无 token 分页，故暴露 `--page`/`--limit`（默认 `page=1`、`limit=100`），输出 `pagination.page/next_page/has_more/returned` 与顶层 `total`，不混用 `next_token`（同 `acr.repository`、`acr.rule`）。`TotalCount` 元数据类型为 string，实测可能返回数值（`ListRepoTag` 先例），解析兼容两种形态后按数值输出；无有效总数时省略顶层 `total`，不用当前页条数代替。
+**筛选条件依赖（R5 修订 2026-12-21，live R3 实测）**：官方文档与锁内元数据把四个筛选参数都标为可选，但服务端有条件必填——`repo` 过滤必须同时给 `namespace`（否则 400 `MissingRepoNamespaceName`），`tag` 过滤必须同时给 `namespace` 与 `repo`（缺 namespace → `MissingRepoNamespaceName`，缺 repo → `MissingRepoName`）；`namespace` 单独、`sync-record` 单独均被服务端接受。CLI 在客户端提前拒绝缺依赖的组合，避免必然失败的服务端调用：用 spec 原生 `require_when` 在 list 上声明三条规则（`when_any: [repo]` ⇒ `require_any: [namespace]`；`when_any: [tag]` ⇒ `require_any: [namespace]`；`when_any: [tag]` ⇒ `require_any: [repo]`；`require_any` 是「至少其一」语义，故 tag 的两个依赖拆成两条）。`require_when` 可引用 filter target（loader `operationInputNames` 在存在 `filter` 控件时展开 filters；运行时 `applyFilterInput` 先于 `validateResourceActionInput`），已合入先例 `specs/tag/resource.yaml` list（`require_any: [tag]`）与 `specs/ack/operation-plan.yaml` list（`state` ⇒ `by_region`）。缺依赖 → 客户端 `MissingParameter`（exit 1，零云调用），错误信息按引擎既有显示规则指向 `--filter`（不细化到具体 key，属共享 CLI 行为，本次不改）。不选资源级 before hook（spec 已能表达；Go hook 只用于 schema 无法表达的场景，`acr.rule` 的 `reject_invalid_list_filter` 是按 `rule_type` 取值禁用字段、schema 无法表达）；也不选「仅文档化依赖」（会让文档化的 flag 组合必然 400）。`require_when` 属 spec 原生声明，不登记 cli-design-rules 转译。
 
-列表项输出：`id`、`sync_batch_task_id`、`sync_rule_id`、`status`、`trigger`、`issue`、`priority`、`cross_user`、`custom_link`（CustomLink）、`link_id`（LinkId）、`sync_trans_accelerate`、`image_from`/`image_to`、`create_time`、`modified_time`。时间字段为 UNIX 毫秒，原样透传整数不改写；API 同时声明 `ModifiedTime` 与拼写变体 `ModifedTime`，读取以 `ModifiedTime` 为主、缺失时回退 `ModifedTime`（实际返回形态见「待核实契约」）。
+分页跟随底层 API：`ListRepoSyncTask` 只有 `PageNo`/`PageSize`，锁内确认无 token 分页，故暴露 `--page`/`--limit`（默认 `page=1`、`limit=100`），输出 `pagination.page/next_page/has_more/returned` 与顶层 `total`，不混用 `next_token`（同 `acr.repository`、`acr.rule`）。`TotalCount` 元数据类型为 string，R3 实测原始响应为 JSON 数值（`3`），解析兼容两种形态后按数值输出；无有效总数时省略顶层 `total`，不用当前页条数代替。
 
-列表不含层任务与进度（API 未返回），需要详情时用 `get`，不为列表伪造字段。
+列表项输出：`id`、`sync_batch_task_id`、`sync_rule_id`、`status`、`trigger`、`issue`、`priority`、`cross_user`、`custom_link`（CustomLink）、`link_id`（LinkId）、`sync_trans_accelerate`、`image_from`/`image_to`、`create_time`、`modified_time`。时间字段为 UNIX 毫秒，原样透传整数不改写；API 同时声明 `ModifiedTime` 与拼写变体 `ModifedTime`，读取以 `ModifiedTime` 为主、缺失时回退 `ModifedTime`（R3 实测原始响应只出现 `ModifedTime`，回退映射生效，见「已实证契约」）。
+
+列表不含层任务与进度（API 未返回），需要详情时用 `get`，不为列表伪造字段。只读 list 成功输出不含 `actions`（与 `get` 一致）；PageNo/PageSize 与筛选参数映射用原始 `ecctl call cr ListRepoSyncTask` 核对。
 
 ## `ecctl acr sync-task cancel`
 
@@ -145,7 +149,7 @@ ecctl acr sync-task cancel <rst-id> --instance <cri-source-id>
 定位同 `get`：位置参数 `<sync-task-id>` + `--instance <cri-id>` 必填。
 
 - 取消异步且不可恢复，默认等待 `status=CANCELED` 后回读返回；`--no-wait` 只返回请求受理（`actions[]` 保留原始调用），`--timeout` 覆盖等待预算，默认 300s。
-- 已进入 `SUCCESS`/`ERROR` 终态的任务能否取消由服务端裁定，CLI 不做客户端拦截、不预检状态（先例 `ack task cancel`）。若取消请求受理后任务仍先到达其它终态，等待以 `WaitFailed` 结束并保留 `current_state`，不静默报成功。
+- 已进入 `SUCCESS`/`ERROR` 终态的任务能否取消由服务端裁定，CLI 不做客户端拦截、不预检状态（先例 `ack task cancel`）。若取消请求受理后任务仍先到达其它终态，等待以 `WaitFailed` 结束并保留 `current_state`，不静默报成功。R3 实测：对已 `SUCCESS` 的任务，`CancelRepoSyncTask` 被服务端受理（响应无业务错误码，`actions[]` 仅保留 request_id），任务保持 `SUCCESS`，canceled waiter 以 `WaitFailed` 结束（exit 2，`error.kind=service`、`error.code=WaitFailed`、`current_state=SUCCESS`、`expected_states=["CANCELED"]`），事后只读 `get` 复核仍为 `SUCCESS`。
 - `CancelRepoSyncTask` 响应只有 `Code`/`IsSuccess`/`RequestId`，无资源视图；`actions[]` 保留原始 code/message/request_id。
 
 ## 状态机与等待语义
@@ -173,7 +177,7 @@ cr/2018-12-01 部分接口以 HTTP 200 + 业务码表达失败，通用 caller �
 - `cancel`：官方已文档化 `400 SYNC_TASK_NOT_EXIST`（Sync task is not exist.）→ 顶层 `NotFound`（exit 4）。该映射写入 `docs/design/cli-design-rules.md` 第 7 节并经本次设计人工 review。
 - `get`：官方未文档化 absence 码，候选先只映射已实证/已文档化的码；live 首轮实测后按 API 族落地，未观察到的业务码不做推测性映射，按 `CloudAPIError` 透传（exit 2）。
 - 前置与能力问题不归一 `NotFound`，原样透传（exit 2）：`INSATNCE_UNSUPPORT_CAPABILITY`（源实例规格不支持同步，服务端拼写如此，Enterprise_Basic 实测命中）、`NoPrivilege`、`AUTHENTICATION_FAILED`、`SystemError`。
-- 客户端校验错误（分支互斥、手动分支条件必填缺失、ID 前缀不符）exit 1，且不产生任何云调用。
+- 客户端校验错误（分支互斥、手动分支条件必填缺失、list 筛选条件依赖缺失、ID 前缀不符）exit 1，且不产生任何云调用。
 
 ## 权限与计费前提
 
@@ -206,6 +210,7 @@ E2E 前置另需（均已由既有资源覆盖）：`cr:CreateSyncRule`/`cr:List
 - 新增 `pkg/aliyun/acr_sync_task.go` 的业务码映射只作用于本资源的 5 个 API，不影响其它 cr 资源的归一结果。
 - 共享文件（catalog 生成物、drift-baseline、e2e coverage、website 参考页、cli-design-rules 第 7 节）均为追加式增量。
 - 等待修复（R3/R4）不改共享引擎与 waiter schema：仅在本资源内新增 waiter 专用只读 probe `wait_status`（同一 `GetRepoSyncTask`，仅 `id`/`status`）及其 after hook，并调整本资源 spec 的 settled waiter（probe 改 `wait_status`、`match.fields` 正向匹配 `settled`）、status 枚举与 create 帮助文案（「等待任务离开 PENDING/SYNCHRONIZING」改为「等待任务到达终态 SUCCESS/ERROR/CANCELED」）；`detail` probe 与 get/list/create/cancel 回读视图不变，`settled` 仅存在于 waiter 轮询结果、不进入任何命令输出；`canceled` waiter（`state_only` + `failure.states`，probe `detail`）不变。
+- list 筛选条件依赖（R5）用 spec 原生 `require_when` 声明（`repo`⇒`namespace`；`tag`⇒`namespace`、`tag`⇒`repo`），不新增 Go hook、不改共享引擎与 CLI 校验逻辑；只改变本资源 list 的客户端缺参判定，其它资源的输入输出与 schema 文案不受影响（`require_when` 不进入 `pkg/schema` 的 API 调用/条件文案）。
 
 ## 验证与清理（E2E）
 
@@ -225,30 +230,38 @@ canonical 用例 `e2e/cases/acr/sync-task-lifecycle.yaml`（coverage 资源键 `
 
 1. 手动同步成功：`create --instance --repository --tag --target-region --target-instance --target-namespace --target-repo --target-tag` → exit 0，`id` 前缀 `rst-`；回读 `status=SUCCESS`、`progress=1`、`image_from`/`image_to` 与请求一致、`sync_rule_id` 为空；目标仓库经 `ecctl call cr ListRepoTag` 回读目标 tag 可见。
 2. 按规则触发：`create ... --rule <crsr-id>` → exit 0，`id` 前缀 `rst-`，回读 `sync_rule_id` 等于该规则 ID、到达终态；`--priority` 显式给定时回读一致。
-3. 详情：`get <rst-id>` 回读字段与创建一致（含 `layer_tasks` 形状）；缺 `--instance` 或 ID 前缀不符 → exit 1 且零云调用；不存在 ID 按 live 实测的 absence 行为断言（未实证前不假定 NotFound）。
-4. 分页与筛选：`list --limit 1 --page 1` 断言 `pagination` 与 `total`；`--page 2` 取下一页；`--filter sync-record=<batch-id>` 命中同批任务；`--filter namespace/repo/tag` 命中与不命中各一；用原始 `ecctl call` 或 `actions[]` 核对 PageNo/PageSize 与筛选参数映射。
+3. 详情：`get <rst-id>` 回读字段与创建一致（`SUCCESS` 含 `layer_tasks` 形状；`ERROR`/`CANCELED` 实测不返回 `LayerTasks`/`SyncedSize`，输出省略对应键，`progress=0`）；缺 `--instance` 或 ID 前缀不符 → exit 1 且零云调用；不存在 ID 按 live 实测的 absence 行为断言（未实证前不假定 NotFound）。
+4. 分页与筛选：`list --limit 1 --page 1` 断言 `pagination` 与 `total`（只读成功输出不含 `actions`）；`--page 2` 取下一页且 ID 与第一页不同；`--filter sync-record=<batch-id>` 命中同批任务。筛选按实测条件依赖传完整组合：`--filter namespace=<ns>`、`--filter namespace=<ns> --filter repo=<repo>`、三参数全给各命中一次，三参数全给 + 不存在 tag 不命中（0 条）一次。客户端负例：只给 `--filter repo`（缺 namespace）、只给 `--filter tag`（缺 namespace 或 repo）→ exit 1 `MissingParameter` 且零云调用。PageNo/PageSize 与筛选参数映射用原始 `ecctl call cr ListRepoSyncTask` 核对。
 5. 失败回读：先向开启版本不可变的目标仓库同步 `tag-a` 到目标 tag `<run-tag>-conflict` 成功；再以 `tag-b` 同步到同一目标 tag（内容不同）→ 终态 `status=ERROR`、`progress=0`、`issue` 非空（预期 `TAG_CONFLICT`，以实测为准），`get` 回读同状态；命令对 `ERROR` 仍 exit 0。
 6. 可取消状态：用体积/层数更大的运行专属镜像 `create --no-wait` 拉开 `PENDING`/`SYNCHRONIZING` 窗口，随后立即 `cancel <rst-id>` → 等待并回读 `status=CANCELED`。若实测任务在取消前已到终态（竞态），记录 RequestId 并在三轮预算内用更大 fixture 复跑；仍无法复现可取消窗口时按 RequestId 交维护者，不弱化断言。
-7. 终态任务取消：对已 `SUCCESS` 的任务调用 `cancel`，断言服务端拒绝（exit 2，保留原始 code/message/request_id）；若实测为其它行为/码，按实测修订并记录。
+7. 终态任务取消：对已 `SUCCESS` 的任务调用 `cancel` → 服务端受理（`CancelRepoSyncTask` action 仅 request_id，无业务 code/message），任务保持 `SUCCESS`；命令以 exit 2 `WaitFailed` 结束（`error.kind=service`、`current_state=SUCCESS`、`expected_states=["CANCELED"]`），`actions[]` 保留 Cancel 与 Get 的 request_id，事后 `get` 复核仍为 `SUCCESS`。
 8. 客户端负例：`--rule` 与 `--target-*` 同传 → exit 1（ConflictingParameters）；手动分支缺 `--target-tag` → exit 1 且零云调用；`cancel` 不存在 ID → exit 4 `NotFound`（`SYNC_TASK_NOT_EXIST` 归一）。
 
 清理顺序（同步任务记录无 delete API，随仓库/实例释放消失）：同步规则 delete → 目标/源仓库 delete（`--force`）→ 目标/源命名空间 delete → 目标实例退订、源实例退订，逐级回读确认无残留。每个 create 步骤注册 teardown，失败路径同样清理；清理 journal 只回放已校验的 `ecctl` delete 命令，exit 4 视为已清理。
 
 门禁：先 `make -C e2e lint`；public 用例 runner 参数 `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线检查整个匹配能力面并拒绝无效条目；live 只跑本资源变更/新增操作（create/get/list/cancel）及必要依赖（实例、命名空间、仓库、同步规则的创建与清理，镜像推送前置，ListRepoTag 回读），逐项 `live-pass`、无新增 `offline`/invalid、清理已确认。每个操作 live 轮次上限 3（复现、一次诊断重跑、最终公开验证）。
 
-修复候选（R4）的 live 预算：R1（复现）与 D1（唯一诊断轮）已消耗，仅余最终公开验证一轮；回归断言为 create（手动/规则/冲突路径）回读必为终态（`SUCCESS`/`ERROR`/`CANCELED`），不得停在 `RECORDED`/`SECOND_PHASE` 等中间态，且回读视图不含内部派生字段 `settled`。离线侧新增 hook 单测（终态/中间态/未知状态分支）、waiter 匹配契约测试与输出不泄漏断言（waiter 挂 `wait_status` 时 get/create 回读键集合与声明字段一致），并重跑 `make generate` 核对 catalog。
+修复候选（R5 修订）的 live 预算与回归断言：create 三条路径（手动/规则/冲突）、`--no-wait`、可取消窗口与目标镜像回读已在 R3 全部 live-pass，create 的三个 live 轮次（R1 复现、D1 诊断、R3 最终公开验证）已用尽，本轮不新增 create 断言。本轮修复只涉及 list 的条件依赖客户端校验与 list/终态取消用例断言，最终公开 live 复跑同一公开用例（create/get 步骤作为 list/cancel 的数据来源与必要依赖随用例执行）：list 完整组合命中/不命中正确、缺依赖负例 exit 1 且零云调用、成功视图无 `actions`；终态 cancel 为 `WaitFailed`（exit 2，`current_state=SUCCESS`）且 `get` 回读保持 `SUCCESS`。离线侧新增/更新 list `require_when` 契约单测（repo⇒namespace、tag⇒namespace+repo，缺参 exit 1 零 API 调用，完整组合通过）、e2e 用例 lint 与 coverage registry 核对，并重跑 `make generate` 核对 catalog。
+
+## 已实证契约（live R1/D1/R3 实测记录）
+
+以下为执行端实测事实，官方文档与锁内元数据未记载或口径不同；证据留在执行端本地证据目录，不进入仓库。
+
+- 状态机：`RECORDED`/`SECOND_PHASE` 是真实中间态（官方未记载）；小镜像（144B 层）跨地域同步约 18s 达 `SUCCESS`。settled waiter 必须正向匹配终态，负向排除会在未记载中间态提前误判（R1 缺陷、R4 修复、R3 回归通过）。
+- `ListRepoSyncTask` 筛选条件依赖：`repo` 须带 `namespace`，`tag` 须带 `namespace`+`repo`；`namespace` 单独、`sync-record` 单独可用；三参数全给 + 不存在 tag 返回 0 条（详见 `list` 节）。
+- `ListRepoSyncTask` 响应形态：原始 `TotalCount` 为 JSON 数值（实测 `3`），列表项时间键只出现拼写变体 `ModifedTime`（无 `ModifiedTime`），CLI `first` 回退映射到 `modified_time` 正常。
+- `TaskTrigger`：手动与按规则创建的任务均为 `INITIATIVE`（list 项与原始响应一致）；`get` 详情实测不返回 `trigger`/`cross_user`/`sync_trans_accelerate`，CLI 输出省略对应键。
+- `TaskIssue`：目标仓库开启版本不可变且目标 tag 已存在不同内容镜像时为 `TAG_CONFLICT`（`status=ERROR`、`progress=0`，`get` 回读一致）；`CANCELED` 任务实测为 `UNKNOWN_ERROR`（不在已知枚举，按未知值原样透传，不判命令失败）。
+- 终态字段形态：`SUCCESS` 详情含 `layer_tasks`（每层 `id`/`digest`/`artifact_digest`/`status`/`size`/`synced_size`）与 `progress=1`；`ERROR`/`CANCELED` 详情 `progress=0` 且不返回 `LayerTasks`/`SyncedSize`，CLI 省略对应键，不伪造空数组或 0 值；任务级 `synced_size` 在实测响应中未出现（层任务内有）。
+- `CancelRepoSyncTask` 对已 `SUCCESS` 任务：服务端受理（无业务错误码），任务保持 `SUCCESS`，canceled waiter 以 `WaitFailed`（exit 2，`current_state=SUCCESS`）结束（详见 `cancel` 节）。
+- 可取消窗口：更大体积的运行专属镜像 `create --no-wait` 后立即 `cancel` 可稳定命中运行态并到达 `CANCELED`（R3 通过）；小镜像窗口过窄。
+- run-scoped 新建实例的 Registry 数据面可用（托管 OSS Bucket 就绪，镜像推送与目标回读成功）。
 
 ## 待核实契约（live 观察项，不阻塞设计）
 
-1. `GetRepoSyncTask` 对不存在 `SyncTaskId` 的失败形态（HTTP 状态码还是 200 + 业务码）与具体码；实测后按 per-product 模式登记第 7 节。
-2. `CancelRepoSyncTask` 对已终态任务的行为与业务码（官方只列 `SYNC_TASK_NOT_EXIST`/`NoPrivilege`/`AUTHENTICATION_FAILED`/`SystemError`）。
-3. `CreateRepoSyncTask` 是否要求目标仓库预先存在、是否自动创建目标仓库（官方指南对按仓库同步要求目标同名仓库存在）。
-4. 手动 create 与按规则 create 返回任务的 `TaskTrigger` 实际取值（预期 `INITIATIVE`）。
-5. `TaskIssue` 实测取值与触发条件（`TAG_CONFLICT` 是否确由目标版本不可变触发；`--override=true` 时的行为）。
-6. `ListRepoSyncTask` 的 `TotalCount` 实际 JSON 类型，以及 `ModifiedTime`/`ModifedTime` 双键的实际返回。
-7. `Progress`、`SyncedSize`、`LayerTasks` 在失败/取消终态下的返回形态。
-8. 可取消窗口宽度（决定可取消用例的 fixture 规模）：D1 已实测小镜像（144B 层）跨地域同步约 18s 达 `SUCCESS`，窗口过窄；最终轮按既有计划用更大镜像拉开 `PENDING`/`SYNCHRONIZING` 窗口。
-9. run-scoped 新建实例的 Registry 数据面可用性（托管 OSS Bucket 是否就绪）；不可用按 RequestId 交维护者。
+1. `GetRepoSyncTask` 对不存在 `SyncTaskId` 的失败形态（HTTP 状态码还是 200 + 业务码）与具体码；候选不做推测性映射，实证后按 per-product 模式登记第 7 节。
+2. `CreateRepoSyncTask` 是否要求目标仓库预先存在、是否自动创建目标仓库（官方指南对按仓库同步要求目标同名仓库存在）。用例始终显式预建目标命名空间与仓库，不依赖自动创建。
+3. `--override=true` 对已存在目标 tag（含开启版本不可变）的实际行为与相应 `TaskIssue` 取值；本轮验收不覆盖该分支与跨账号同步。
 
 ## 暂不进入主命令面的 API
 
@@ -270,5 +283,5 @@ canonical 用例 `e2e/cases/acr/sync-task-lifecycle.yaml`（coverage 资源键 `
 - [GetAuthorizationToken](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getauthorizationtoken) / [CreateRepoTag](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createrepotag) / [ListRepoTag](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepotag)（E2E 前置与回读）
 - 固定元数据锁 `aliyun/aliyun-openapi-meta@0ad5159c3f0438bd776df27582e6c70335f1cf9c`（`cr/2018-12-01`；2026-12-18 对旧锁 `aeefa2238d97` 逐项离线核对 5 个 API 的参数必填性/类型/响应字段，与上述官方页面一致；2026-12-21 复核新旧锁 canonical JSON 语义逐项一致）
 - [Issue #250](https://github.com/aliyun/elastic-compute-control-cli/issues/250)（范围与验收）；承接 [#147](https://github.com/aliyun/elastic-compute-control-cli/issues/147)，关联 [#241](https://github.com/aliyun/elastic-compute-control-cli/issues/241)（已并入 `acr.rule`）
-- 既有实测与设计先例：`docs/design/acr/rule.md`（sync 规则、run-scoped 实例与清理）、`docs/design/acr/instance-endpoint.md`（稳态 waiter 的 match 表达先例）、`docs/design/ack/task.md`（任务取消语义）、`docs/design/acr/repository-release.md`（per-product 业务码归一与 E2E 前置写法）、`specs/acr/repository.yaml`（probe after hook 规范化先例 `normalize_repository_tags_page`）、`specs/acr/repository-build-record.yaml`（waiter 专用 probe `wait_status` + after hook 派生指示值、回读用干净 `detail` 的已合入先例，#289）
-- Harness Memory：`eb5258f1`（Enterprise_Basic 不支持 sync，`INSATNCE_UNSUPPORT_CAPABILITY`）、`b732b220`（cr HTTP200 业务码需显式 NotFound 归一）、`80f867aa`（RAM 授权项以官方授权表为准）、`552b0624`（ListRepoTag TotalCount 实测类型、托管 Bucket 重建后镜像推送恢复）、`72275b60`（sync-task 实测状态机 RECORDED/SECOND_PHASE 与正向终态等待，#250 live R1+D1）、`c57a4263`（输出不按声明字段裁剪，waiter 派生指示字段须挂 waiter 专用 probe，#250 implement R4）
+- 既有实测与设计先例：`docs/design/acr/rule.md`（sync 规则、run-scoped 实例与清理）、`docs/design/acr/instance-endpoint.md`（稳态 waiter 的 match 表达先例）、`docs/design/ack/task.md`（任务取消语义）、`docs/design/acr/repository-release.md`（per-product 业务码归一与 E2E 前置写法）、`specs/acr/repository.yaml`（probe after hook 规范化先例 `normalize_repository_tags_page`）、`specs/acr/repository-build-record.yaml`（waiter 专用 probe `wait_status` + after hook 派生指示值、回读用干净 `detail` 的已合入先例，#289）、`specs/tag/resource.yaml` 与 `specs/ack/operation-plan.yaml`（list `require_when` 引用 filter target 的已合入先例）、`pkg/spec/loader.go` `operationInputNames` 与 `pkg/cli/resource.go` `applyFilterInput`/`validateOperationRequireWhen`（filter target 条件必填的声明与运行时校验路径）
+- Harness Memory：`eb5258f1`（Enterprise_Basic 不支持 sync，`INSATNCE_UNSUPPORT_CAPABILITY`）、`b732b220`（cr HTTP200 业务码需显式 NotFound 归一）、`80f867aa`（RAM 授权项以官方授权表为准）、`552b0624`（ListRepoTag TotalCount 实测类型、托管 Bucket 重建后镜像推送恢复）、`72275b60`（sync-task 实测状态机 RECORDED/SECOND_PHASE 与正向终态等待，#250 live R1+D1；R3 补充 list 条件依赖、只读 list 无 actions、终态取消受理与 WaitFailed）、`c57a4263`（输出不按声明字段裁剪，waiter 派生指示字段须挂 waiter 专用 probe，#250 implement R4）
