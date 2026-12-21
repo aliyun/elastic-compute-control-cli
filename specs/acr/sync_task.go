@@ -2,6 +2,7 @@ package acr
 
 import (
 	"context"
+	"strings"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
@@ -10,6 +11,7 @@ import (
 
 func init() {
 	spechooks.RegisterBeforeOperation("acr", "sync-task", "validate_sync_task_create", validateACRSyncTaskCreate)
+	spechooks.RegisterAfterProbe("acr", "sync-task", "mark_sync_task_settled", markACRSyncTaskSettled)
 	spechooks.RegisterFieldMapper("acr", "sync-task", "total_count", normalizeACRSyncTaskTotalCount)
 }
 
@@ -38,6 +40,35 @@ func validateACRSyncTaskCreate(_ context.Context, _ spechooks.OperationCaller, r
 		}
 	}
 	return request, nil
+}
+
+// markACRSyncTaskSettled derives the positive terminal indicator the waiter
+// schema cannot express as an any-of match: only SUCCESS, ERROR, and CANCELED
+// (case-insensitive) settle the create wait. Every other status, including
+// undocumented intermediate states such as RECORDED and SECOND_PHASE, keeps
+// settled false so the waiter keeps polling (fail-closed). The hook runs only
+// on the waiter-only wait_status probe, so the derived field never reaches
+// command output.
+func markACRSyncTaskSettled(_ context.Context, _ spechooks.OperationCaller, _ map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {
+	normalized := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		view := make(map[string]any, len(item)+1)
+		for key, value := range item {
+			view[key] = value
+		}
+		view["settled"] = acrSyncTaskSettled(stringValue(item["status"]))
+		normalized = append(normalized, view)
+	}
+	return spechooks.AfterProbeResult{Items: normalized, Filtered: true}, nil
+}
+
+func acrSyncTaskSettled(status string) string {
+	switch strings.ToUpper(strings.TrimSpace(status)) {
+	case "SUCCESS", "ERROR", "CANCELED":
+		return "true"
+	default:
+		return "false"
+	}
 }
 
 // normalizeACRSyncTaskTotalCount accepts the documented string TotalCount as

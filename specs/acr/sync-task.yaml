@@ -118,9 +118,9 @@ schema:
     status:
       type: string
       description:
-        en: sync task status
-        zh-CN: 同步任务状态
-      enum: [PENDING, SYNCHRONIZING, SUCCESS, ERROR, CANCELED]
+        en: sync task status (known set; unknown values pass through unchanged)
+        zh-CN: 同步任务状态（已知集合；未知值原样透传）
+      enum: [PENDING, RECORDED, SYNCHRONIZING, SECOND_PHASE, SUCCESS, ERROR, CANCELED]
     trigger:
       type: string
       description:
@@ -339,6 +339,21 @@ probes:
             status: $.TaskStatus
             size: $.Size
             synced_size: $.SyncedSize
+  wait_status:
+    api: GetRepoSyncTask
+    request:
+      InstanceId: $.instance
+      SyncTaskId: $.id
+    hooks:
+      after: [mark_sync_task_settled]
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.SyncTaskId
+      state: $.TaskStatus
+      fields:
+        id: $.SyncTaskId
+        status: $.TaskStatus
   list:
     api: ListRepoSyncTask
     request:
@@ -377,13 +392,13 @@ probes:
 
 waiters:
   settled:
-    probe: detail
+    probe: wait_status
     target: settled
     interval: 2s
     timeout: 900s
     match:
-      excludes:
-        status: '["PENDING","SYNCHRONIZING"]'
+      fields:
+        settled: "true"
   canceled:
     probe: detail
     target: CANCELED
@@ -456,8 +471,8 @@ operations:
       en: Create an image sync task manually or by a manual sync rule, wait for a terminal state, and read the task back
       zh-CN: 手动或按手动同步规则创建镜像同步任务，等待终态并回读任务详情
     help:
-      en: "Without --rule the task is created by CreateRepoSyncTask and requires --target-region, --target-instance, --target-namespace, --target-repo and --target-tag. With --rule (a manual sync rule, SyncTrigger=INITIATIVE) it is created by CreateRepoSyncTaskByRule and the target flags conflict. By default the command waits until the task leaves PENDING/SYNCHRONIZING and reads GetRepoSyncTask back; ERROR is a normal terminal state and still exits 0. --no-wait skips the wait and readback and returns only the task ID."
-      zh-CN: "未指定 --rule 时调用 CreateRepoSyncTask，必须同时提供 --target-region、--target-instance、--target-namespace、--target-repo、--target-tag；指定 --rule（手动同步规则，SyncTrigger=INITIATIVE）时调用 CreateRepoSyncTaskByRule，并与目标参数互斥。默认等待任务离开 PENDING/SYNCHRONIZING 并经 GetRepoSyncTask 回读；ERROR 是正常终态，命令仍以 0 退出。--no-wait 跳过等待与回读，仅返回任务 ID。"
+      en: "Without --rule the task is created by CreateRepoSyncTask and requires --target-region, --target-instance, --target-namespace, --target-repo and --target-tag. With --rule (a manual sync rule, SyncTrigger=INITIATIVE) it is created by CreateRepoSyncTaskByRule and the target flags conflict. By default the command waits until the task reaches a terminal state (SUCCESS/ERROR/CANCELED) and reads GetRepoSyncTask back; ERROR is a normal terminal state and still exits 0. --no-wait skips the wait and readback and returns only the task ID."
+      zh-CN: "未指定 --rule 时调用 CreateRepoSyncTask，必须同时提供 --target-region、--target-instance、--target-namespace、--target-repo、--target-tag；指定 --rule（手动同步规则，SyncTrigger=INITIATIVE）时调用 CreateRepoSyncTaskByRule，并与目标参数互斥。默认等待任务到达终态 SUCCESS/ERROR/CANCELED 并经 GetRepoSyncTask 回读；ERROR 是正常终态，命令仍以 0 退出。--no-wait 跳过等待与回读，仅返回任务 ID。"
     input:
       fields:
         - instance:

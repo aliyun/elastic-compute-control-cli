@@ -73,7 +73,10 @@ func TestACRSyncTaskCreateManualWaitsAndReadsBack(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{responses: []map[string]any{
 		{"RequestId": "req-create", "Code": "success", "IsSuccess": true, "SyncTaskId": "rst-manual-1"},
-		fakeACRSyncTaskDetail("rst-manual-1", "PENDING"),
+		fakeACRSyncTaskDetail("rst-manual-1", "RECORDED"),
+		fakeACRSyncTaskDetail("rst-manual-1", "SYNCHRONIZING"),
+		fakeACRSyncTaskDetail("rst-manual-1", "SECOND_PHASE"),
+		fakeACRSyncTaskDetail("rst-manual-1", "SUCCESS"),
 		fakeACRSyncTaskDetail("rst-manual-1", "SUCCESS"),
 	}}
 	runCLI := acrSyncTaskCaller(t, fake)
@@ -86,8 +89,13 @@ func TestACRSyncTaskCreateManualWaitsAndReadsBack(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("create exit %d stderr=%s stdout=%s", code, stderr, stdout)
 	}
-	if len(fake.calls) != 3 || fake.calls[0].operation != "CreateRepoSyncTask" || fake.calls[1].operation != "GetRepoSyncTask" || fake.calls[2].operation != "GetRepoSyncTask" {
+	if len(fake.calls) != 6 || fake.calls[0].operation != "CreateRepoSyncTask" {
 		t.Fatalf("calls = %#v", fake.calls)
+	}
+	for _, call := range fake.calls[1:] {
+		if call.operation != "GetRepoSyncTask" || call.request["InstanceId"] != "cri-src" || call.request["SyncTaskId"] != "rst-manual-1" {
+			t.Fatalf("wait/readback call = %#v", call)
+		}
 	}
 	request := fake.calls[0].request
 	for key, want := range map[string]any{
@@ -111,13 +119,14 @@ func TestACRSyncTaskCreateManualWaitsAndReadsBack(t *testing.T) {
 	}
 	out := decodeObject(t, stdout)
 	actions, _ := out["actions"].([]any)
-	if len(actions) != 3 {
+	if len(actions) != 6 {
 		t.Fatalf("actions = %#v; stdout=%s", actions, stdout)
 	}
 	task, _ := out["sync_task"].(map[string]any)
 	if task == nil || task["id"] != "rst-manual-1" || task["status"] != "SUCCESS" || task["progress"] != float64(1) {
 		t.Fatalf("sync_task = %#v; stdout=%s", task, stdout)
 	}
+	assertACRSyncTaskReadbackKeys(t, task)
 	if task["sync_batch_task_id"] != "batch-1" || task["trigger"] != "INITIATIVE" || task["priority"] != float64(3) || task["synced_size"] != float64(2048) {
 		t.Fatalf("readback fields = %#v; stdout=%s", task, stdout)
 	}
@@ -139,10 +148,62 @@ func TestACRSyncTaskCreateManualWaitsAndReadsBack(t *testing.T) {
 	}
 }
 
+func assertACRSyncTaskReadbackKeys(t *testing.T, task map[string]any) {
+	t.Helper()
+	declared := map[string]bool{
+		"id": true, "sync_rule_id": true, "sync_batch_task_id": true,
+		"status": true, "trigger": true, "issue": true, "progress": true,
+		"priority": true, "synced_size": true, "cross_user": true,
+		"sync_trans_accelerate": true, "image_from": true, "image_to": true,
+		"layer_tasks": true,
+	}
+	for key := range task {
+		if !declared[key] {
+			t.Fatalf("readback leaks undeclared field %q: %#v", key, task)
+		}
+	}
+	if _, ok := task["settled"]; ok {
+		t.Fatalf("readback must not expose the waiter indicator: %#v", task)
+	}
+}
+
+func TestACRSyncTaskCreateUnknownStateFailsClosed(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		responses: []map[string]any{
+			{"RequestId": "req-create", "Code": "success", "IsSuccess": true, "SyncTaskId": "rst-unknown-1"},
+		},
+		responseWhenExhausted: fakeACRSyncTaskDetail("rst-unknown-1", "FUTURE_UNKNOWN_STATE"),
+	}
+	runCLI := acrSyncTaskCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "sync-task", "create",
+		"--instance", "cri-src", "--repository", "crr-src", "--tag", "tag-a",
+		"--rule", "crsr-rule-1", "--timeout", "10ms", "--region", "cn-beijing")
+	if code == 0 {
+		t.Fatalf("unknown state must not settle the wait: %s", stdout)
+	}
+	if got := errorCode(t, stdout); got != "WaitTimeout" {
+		t.Fatalf("error.code = %q, want WaitTimeout; stdout=%s", got, stdout)
+	}
+	if strings.Contains(stdout, `"sync_task"`) {
+		t.Fatalf("unknown state must not return a settled task view: %s", stdout)
+	}
+	if len(fake.calls) < 2 || len(fake.calls) > 8 {
+		t.Fatalf("waiter must keep polling on unknown states: %#v", fake.calls)
+	}
+	for _, call := range fake.calls[1:] {
+		if call.operation != "GetRepoSyncTask" {
+			t.Fatalf("wait call = %#v", call)
+		}
+	}
+}
+
 func TestACRSyncTaskCreateManualForwardsOptionalParameters(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{responses: []map[string]any{
 		{"RequestId": "req-create", "Code": "success", "IsSuccess": true, "SyncTaskId": "rst-manual-2"},
+		fakeACRSyncTaskDetail("rst-manual-2", "SUCCESS"),
 		fakeACRSyncTaskDetail("rst-manual-2", "SUCCESS"),
 	}}
 	runCLI := acrSyncTaskCaller(t, fake)
@@ -174,6 +235,11 @@ func TestACRSyncTaskCreateRuleBranch(t *testing.T) {
 			detail["SyncRuleId"] = "crsr-rule-1"
 			return detail
 		}(),
+		func() map[string]any {
+			detail := fakeACRSyncTaskDetail("rst-rule-1", "SUCCESS")
+			detail["SyncRuleId"] = "crsr-rule-1"
+			return detail
+		}(),
 	}}
 	runCLI := acrSyncTaskCaller(t, fake)
 
@@ -183,7 +249,7 @@ func TestACRSyncTaskCreateRuleBranch(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("create exit %d stderr=%s stdout=%s", code, stderr, stdout)
 	}
-	if len(fake.calls) != 2 || fake.calls[0].operation != "CreateRepoSyncTaskByRule" || fake.calls[1].operation != "GetRepoSyncTask" {
+	if len(fake.calls) != 3 || fake.calls[0].operation != "CreateRepoSyncTaskByRule" || fake.calls[1].operation != "GetRepoSyncTask" || fake.calls[2].operation != "GetRepoSyncTask" {
 		t.Fatalf("calls = %#v", fake.calls)
 	}
 	request := fake.calls[0].request
@@ -199,6 +265,7 @@ func TestACRSyncTaskCreateRuleBranch(t *testing.T) {
 	if task == nil || task["sync_rule_id"] != "crsr-rule-1" {
 		t.Fatalf("sync_task = %#v; stdout=%s", task, stdout)
 	}
+	assertACRSyncTaskReadbackKeys(t, task)
 }
 
 func TestACRSyncTaskCreateNoWaitReturnsOnlyID(t *testing.T) {
@@ -232,6 +299,7 @@ func TestACRSyncTaskCreateErrorTerminalExitsZero(t *testing.T) {
 		{"RequestId": "req-create", "Code": "success", "IsSuccess": true, "SyncTaskId": "rst-error-1"},
 		fakeACRSyncTaskDetail("rst-error-1", "PENDING"),
 		fakeACRSyncTaskDetail("rst-error-1", "ERROR"),
+		fakeACRSyncTaskDetail("rst-error-1", "ERROR"),
 	}}
 	runCLI := acrSyncTaskCaller(t, fake)
 
@@ -245,6 +313,7 @@ func TestACRSyncTaskCreateErrorTerminalExitsZero(t *testing.T) {
 	if task == nil || task["status"] != "ERROR" || task["issue"] != "TAG_CONFLICT" || task["progress"] != float64(0) {
 		t.Fatalf("error terminal sync_task = %#v; stdout=%s", task, stdout)
 	}
+	assertACRSyncTaskReadbackKeys(t, task)
 }
 
 func TestACRSyncTaskCreateValidation(t *testing.T) {
@@ -322,6 +391,7 @@ func TestACRSyncTaskGetMapsDetail(t *testing.T) {
 	if task == nil || task["id"] != "rst-get-1" || task["status"] != "SUCCESS" || task["progress"] != float64(1) || task["synced_size"] != float64(2048) {
 		t.Fatalf("sync_task = %#v; stdout=%s", task, stdout)
 	}
+	assertACRSyncTaskReadbackKeys(t, task)
 }
 
 func TestACRSyncTaskGetMissingNotFound(t *testing.T) {

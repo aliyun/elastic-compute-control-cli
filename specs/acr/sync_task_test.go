@@ -9,11 +9,114 @@ import (
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
+	spechooks "github.com/aliyun/elastic-compute-control-cli/specs"
 )
 
 func TestACRSyncTaskSpecIsValid(t *testing.T) {
 	if _, err := spec.LoadResource("..", "acr", "sync-task"); err != nil {
 		t.Fatalf("sync-task spec must be valid for catalog inclusion: %v", err)
+	}
+}
+
+func TestACRSyncTaskSettledWaiterContract(t *testing.T) {
+	resource, err := spec.LoadResource("..", "acr", "sync-task")
+	if err != nil {
+		t.Fatalf("load spec: %v", err)
+	}
+	settled := resource.Waiters["settled"]
+	if settled.Probe != "wait_status" || settled.Target != "settled" || settled.Interval != "2s" || settled.Timeout != "900s" {
+		t.Fatalf("settled waiter = %#v", settled)
+	}
+	if !reflect.DeepEqual(settled.Match.Fields, map[string]string{"settled": "true"}) {
+		t.Fatalf("settled match.fields = %#v, want positive settled=true match", settled.Match.Fields)
+	}
+	if len(settled.Match.Excludes) != 0 || settled.Match.StateOnly || len(settled.Failure.States) != 0 {
+		t.Fatalf("settled waiter must not exclude states or fail on ERROR: %#v", settled)
+	}
+	waitProbe := resource.Probes["wait_status"]
+	if waitProbe.API != "GetRepoSyncTask" {
+		t.Fatalf("wait_status probe = %#v", waitProbe)
+	}
+	if !reflect.DeepEqual(waitProbe.Request, map[string]any{"InstanceId": "$.instance", "SyncTaskId": "$.id"}) {
+		t.Fatalf("wait_status request = %#v", waitProbe.Request)
+	}
+	if !reflect.DeepEqual(waitProbe.Hooks.After, []string{"mark_sync_task_settled"}) {
+		t.Fatalf("wait_status hooks.after = %#v", waitProbe.Hooks.After)
+	}
+	if len(waitProbe.Response.Fields) != 2 || waitProbe.Response.Fields["id"].Path != "$.SyncTaskId" || waitProbe.Response.Fields["status"].Path != "$.TaskStatus" {
+		t.Fatalf("wait_status response.fields = %#v, want only id/status", waitProbe.Response.Fields)
+	}
+	detail := resource.Probes["detail"]
+	if len(detail.Hooks.After) != 0 {
+		t.Fatalf("detail probe must stay clean for readback: %#v", detail.Hooks)
+	}
+	canceled := resource.Waiters["canceled"]
+	if canceled.Probe != "detail" || !canceled.Match.StateOnly || !reflect.DeepEqual(canceled.Failure.States, []string{"SUCCESS", "ERROR"}) {
+		t.Fatalf("canceled waiter must stay unchanged: %#v", canceled)
+	}
+	status := resource.Schema.Fields["status"]
+	for _, want := range []string{"PENDING", "RECORDED", "SYNCHRONIZING", "SECOND_PHASE", "SUCCESS", "ERROR", "CANCELED"} {
+		found := false
+		for _, value := range status.Enum {
+			if value == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("status enum %#v missing %s", status.Enum, want)
+		}
+	}
+}
+
+func TestMarkACRSyncTaskSettled(t *testing.T) {
+	hook, ok := spechooks.AfterProbeHook("acr", "sync-task", "mark_sync_task_settled")
+	if !ok {
+		t.Fatal("mark_sync_task_settled hook is missing")
+	}
+	items := []map[string]any{
+		{"id": "rst-1", "status": "SUCCESS"},
+		{"id": "rst-2", "status": "ERROR"},
+		{"id": "rst-3", "status": "CANCELED"},
+		{"id": "rst-4", "status": "success"},
+		{"id": "rst-5", "status": "Canceled"},
+		{"id": "rst-6", "status": "PENDING"},
+		{"id": "rst-7", "status": "RECORDED"},
+		{"id": "rst-8", "status": "SYNCHRONIZING"},
+		{"id": "rst-9", "status": "SECOND_PHASE"},
+		{"id": "rst-10", "status": "FUTURE_UNKNOWN_STATE"},
+		{"id": "rst-11", "status": ""},
+		{"id": "rst-12"},
+	}
+	result, err := hook(context.Background(), nil, map[string]any{}, items)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if !result.Filtered || len(result.Items) != len(items) {
+		t.Fatalf("result = %#v", result)
+	}
+	wantSettled := []string{"true", "true", "true", "true", "true", "false", "false", "false", "false", "false", "false", "false"}
+	for index, item := range result.Items {
+		if item["settled"] != wantSettled[index] {
+			t.Fatalf("item %d (%v) settled = %v, want %q", index, items[index]["status"], item["settled"], wantSettled[index])
+		}
+		if item["id"] != items[index]["id"] || item["status"] != items[index]["status"] {
+			t.Fatalf("item %d must preserve declared fields: %#v", index, item)
+		}
+	}
+	if _, ok := items[0]["settled"]; ok {
+		t.Fatalf("hook must not mutate the source items: %#v", items[0])
+	}
+}
+
+func TestMarkACRSyncTaskSettledEmpty(t *testing.T) {
+	hook, ok := spechooks.AfterProbeHook("acr", "sync-task", "mark_sync_task_settled")
+	if !ok {
+		t.Fatal("mark_sync_task_settled hook is missing")
+	}
+	result, err := hook(context.Background(), nil, map[string]any{}, nil)
+	if err != nil || !result.Filtered || len(result.Items) != 0 {
+		t.Fatalf("result = %#v err = %v", result, err)
 	}
 }
 
