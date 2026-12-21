@@ -22,6 +22,27 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ```
 
+## acr repository artifact-build-rule
+
+管理 ACR 企业版实例内镜像仓库的加速镜像构建规则
+
+```bash
+ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id>
+ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id> --parameters '{"image_index_only":false,"priority":3}'
+ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --repository <crr-id>
+```
+
+## acr repository build-record
+
+管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录）
+
+```bash
+ecctl acr repository build-record create --instance <cri-id> --repository <crr-id> --rule <crbr-id>
+ecctl acr repository build-record get <build-record-id> --instance <cri-id> --with-status --repository <crr-id>
+ecctl acr repository build-record list --instance <cri-id> --repository <crr-id> --page 1 --limit 100
+ecctl acr repository build-record logs <build-record-id> --instance <cri-id> --offset 0
+```
+
 ## acr chart
 
 管理 ACR 企业版实例内的 Helm Chart 命名空间与仓库
@@ -76,6 +97,17 @@ ecctl acr namespace create --instance <cri-id> --name <namespace-name>
 ecctl acr namespace delete <namespace-name> --instance <cri-id>
 ```
 
+## acr instance privatelink-endpoint-service
+
+管理容器镜像服务企业版实例的 PrivateLink 终端节点服务
+
+```bash
+ecctl acr instance privatelink-endpoint-service list --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service get <service-id> --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service create --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service delete <service-id> --instance <cri-id>
+```
+
 ## acr repository release
 
 管理 ACR 企业版实例内 Chart 仓库下的 Helm Chart 版本
@@ -96,4 +128,15 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository get <crr-id> --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ecctl acr repository update <crr-id> --instance <cri-id> --repo-type PUBLIC --summary <text>
+```
+
+## acr rule
+
+管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型
+
+```bash
+ecctl acr rule list --rule-type build --instance <cri-id> --repository <crr-id>
+ecctl acr rule get <crscnr-id> --rule-type scan --instance <cri-id>
+ecctl acr rule create --rule-type trigger --instance <cri-id> --repository <crr-id> --trigger-name <name> --trigger-url <webhook-url> --trigger-type ALL
+ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
 ```

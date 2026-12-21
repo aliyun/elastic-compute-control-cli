@@ -40,7 +40,7 @@ Update endpoint attributes (internet whitelist or linked VPCs)
 | `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
 | `--region` | string | ✓ | Alibaba Cloud region |
 | `--acl-entry` | string |  | internet whitelist change; prefix with + to add or - to remove a CIDR, inline object +entry=&lt;cidr>,comment=&lt;text> for a comment |
-| `--create-dns-record` | boolean |  | Applies only when linking a VPC. The default (false) skips creation of the PrivateZone service-linked role. If the role already exists, ACR still creates DNS records automatically. Set to true to create the role if needed and add DNS records. |
+| `--create-dns-record` | boolean |  | only applies to vpc link additions; true creates the PrivateZone service-linked role if missing and automatically creates DNS records; false (default) skips creating the service-linked role, but DNS records are still created automatically when the role already exists |
 | `--linked-vpc` | string |  | linked VPC change; prefix with + to link or - to unlink, as +vpc=&lt;vpc-id>,vswitch=&lt;vsw-id> |
 | `--module` | string |  | access module the endpoint belongs to (default: `Registry`) |
 

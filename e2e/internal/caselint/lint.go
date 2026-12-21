@@ -537,6 +537,9 @@ func checkSuite(rep *Report, suite *scenario.Suite, inputsDir string, resources 
 		}
 		info := checkCommandShape(rep, suite, st, resources)
 		resource, verb := commandResourceVerb(info.Positionals, resources)
+		if st.Poll != nil {
+			checkPollPolicy(rep, suite, st, info, verb)
+		}
 		checkTemplateRefs(rep, suite.Path, st.Name, "run", st.Run, inputs, stepDefined, declaredGlobal, global, declaredParams, parameterPolicy, stackCaptures, regionPrerequisites)
 		if st.Local != nil {
 			checkTemplateRefs(rep, suite.Path, st.Name, "local.source", st.Local.Source, inputs, stepDefined, declaredGlobal, global, declaredParams, parameterPolicy, stackCaptures, regionPrerequisites)
@@ -546,9 +549,12 @@ func checkSuite(rep *Report, suite *scenario.Suite, inputsDir string, resources 
 			checkTemplateRefs(rep, suite.Path, st.Name, "lock", lock, inputs, stepDefined, declaredGlobal, global, declaredParams, parameterPolicy, stackCaptures, regionPrerequisites)
 		}
 		if info.Valid && !info.Call && (verb == "create" || resource == "sandbox/volume" && verb == "new") {
-			checkCreateTags(rep, suite.Path, st.Name, resource, st.Run)
-			if strings.TrimSpace(st.Teardown) == "" && !allowsFixtureOwnedCreate(suite, resource) {
-				rep.add(suite.Path, st.Name, "missing_teardown", "create command requires teardown")
+			expectedFailure := st.Exit != nil && *st.Exit != 0
+			if !expectedFailure {
+				checkCreateTags(rep, suite.Path, st.Name, resource, st.Run)
+				if strings.TrimSpace(st.Teardown) == "" && !allowsFixtureOwnedCreate(suite, resource) {
+					rep.add(suite.Path, st.Name, "missing_teardown", "create command requires teardown")
+				}
 			}
 		}
 		if resource == "sandbox/volume" && (verb == "create" || verb == "new") {
@@ -780,7 +786,11 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/namespace" ||
 		resource == "acr/chart" ||
 		resource == "acr/custom-domain" ||
+		resource == "acr/rule" ||
+		resource == "acr/artifact-build-rule" ||
 		resource == "acr/instance" ||
+		resource == "acr/privatelink-endpoint-service" ||
+		resource == "acr/build-record" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||
@@ -824,6 +834,15 @@ func allowsFixtureOwnedCreate(suite *scenario.Suite, resource string) bool {
 	case "ack/check", "ack/report", "ack/vuls", "lingjun/net-test":
 		// These APIs create immutable task/report history and expose no delete
 		// operation. The disposable cluster/node fixture owns their lifetime.
+		return true
+	case "acr/build-record":
+		// Build records expose no delete API; the run-scoped repository owns
+		// their lifetime and its teardown removes them with the repository.
+		return true
+	case "acr/artifact-build-rule":
+		// The API family exposes no delete operation and deleting the repository
+		// does not remove the rule; the run-scoped dedicated instance owns the
+		// rule's lifetime and is released on teardown.
 		return true
 	case "ack/diagnosis":
 		for _, need := range suite.Needs {
@@ -887,6 +906,27 @@ func checkCommandShape(rep *Report, suite *scenario.Suite, st scenario.Step, res
 		}
 	}
 	return info
+}
+
+// checkPollPolicy enforces the safety boundary of assertion-level polling:
+// only read-only get/list run commands without teardown may retry, so a
+// failing assertion can never re-run a mutation or a runner-local action.
+func checkPollPolicy(rep *Report, suite *scenario.Suite, st scenario.Step, info commandInfo, verb string) {
+	if st.Local != nil || !info.Valid || info.Call {
+		rep.add(suite.Path, st.Name, "invalid_poll", "poll requires a parseable resource get/list run command")
+		return
+	}
+	if verb != "get" && verb != "list" {
+		rep.add(suite.Path, st.Name, "invalid_poll", fmt.Sprintf("poll is only allowed on read-only get/list commands, got %q", verb))
+		return
+	}
+	if strings.TrimSpace(st.Teardown) != "" || strings.TrimSpace(st.TeardownRegion) != "" {
+		rep.add(suite.Path, st.Name, "invalid_poll", "poll steps must not declare teardown")
+		return
+	}
+	if _, _, err := st.Poll.Durations(); err != nil {
+		rep.add(suite.Path, st.Name, "invalid_poll", err.Error())
+	}
 }
 
 func parseCommand(run string) commandInfo {

@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 73
-  operations: 343
+  resources: 77
+  operations: 359
   missing_cases: 2
-  passed: 322
+  passed: 338
   not_passed: 19
 exclusions:
   - resource: acr/release
@@ -496,6 +496,52 @@ resources:
           time: "2026-07-28T18:10:09.278946+08:00"
           reason: live-verified
   acr:
+    artifact-build-rule:
+      operations:
+        create:
+          status: live-pass
+          case: cases/acr/artifact-build-rule-lifecycle.yaml
+          fingerprint: sha256:79db54d0285b1456ba0f0bbe7f1ca974f9734c60114a24f7769ee4206bffd5b2
+          time: "2026-12-19T09:46:45+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/artifact-build-rule-lifecycle.yaml
+          fingerprint: sha256:79db54d0285b1456ba0f0bbe7f1ca974f9734c60114a24f7769ee4206bffd5b2
+          time: "2026-12-19T09:46:45+08:00"
+          reason: live-verified
+    build-record:
+      operations:
+        cancel:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
+        create:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
+        logs:
+          status: live-pass
+          case: cases/acr/repository-build-record-lifecycle.yaml
+          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
+          time: "2026-12-19T05:34:46+08:00"
+          reason: live-verified
     chart:
       operations:
         create:
@@ -644,37 +690,95 @@ resources:
           fingerprint: sha256:8ea40e32f0e3c2ba541ef889a1bbaa0506e1ffa8e9c6f71a019d94783ba521e5
           time: "2026-11-30T11:08:39+08:00"
           reason: live-verified
+    privatelink-endpoint-service:
+      operations:
+        create:
+          status: live-pass
+          case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:44:45+08:00"
+          reason: live-verified
+        delete:
+          status: live-pass
+          case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:44:45+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:44:45+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/privatelink-endpoint-service-lifecycle.yaml
+          fingerprint: sha256:c8afb3116d7139c3ad03e41d16a1028e6a498a240e76e7c5031ed9accbf3c291
+          time: "2026-12-18T18:44:45+08:00"
+          reason: live-verified
     repository:
       operations:
         create:
           status: live-pass
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
-          time: "2026-11-30T16:40:24+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:35:23+08:00"
           reason: live-verified
         delete:
           status: live-pass
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
-          time: "2026-11-30T16:40:24+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:35:23+08:00"
           reason: live-verified
         get:
           status: live-pass
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
-          time: "2026-11-30T16:40:24+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:35:23+08:00"
           reason: live-verified
         list:
           status: live-pass
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
-          time: "2026-11-30T16:40:24+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:35:23+08:00"
           reason: live-verified
         update:
           status: live-pass
           case: cases/acr/repository-lifecycle.yaml
-          fingerprint: sha256:77d3d86c62711921cca532e7db02b022ade582ecca7d019a6cc4f7e3e3ff1cfd
-          time: "2026-11-30T16:40:24+08:00"
+          fingerprint: sha256:359c1d36048e64ee7bf65444855e09add22db87881ac90548d1ca6fc9d673503
+          time: "2026-12-17T12:35:23+08:00"
+          reason: live-verified
+    rule:
+      operations:
+        create:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
+          time: "2026-12-17T16:58:04+08:00"
+          reason: live-verified
+        delete:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
+          time: "2026-12-17T16:58:04+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
+          time: "2026-12-17T16:58:04+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
+          time: "2026-12-17T16:58:04+08:00"
+          reason: live-verified
+        update:
+          status: live-pass
+          case: cases/acr/rule-lifecycle.yaml
+          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
+          time: "2026-12-17T16:58:04+08:00"
           reason: live-verified
   agentrun:
     sandbox:

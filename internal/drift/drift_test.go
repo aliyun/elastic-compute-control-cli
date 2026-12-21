@@ -382,6 +382,9 @@ func resourceAPICalls(resource spec.ResourceSpec) map[string]resourceAPICall {
 	calls := map[string]resourceAPICall{}
 	for name, probe := range resource.Probes {
 		calls["probes."+name] = resourceAPICall{api: probe.API, product: probe.APIProduct}
+		for index, call := range probe.Hooks.APICalls {
+			calls[fmt.Sprintf("probes.%s.hooks.api_calls.%d", name, index)] = resourceAPICall{api: call.API}
+		}
 	}
 	for name, binding := range resource.Bindings {
 		calls["bindings."+name] = resourceAPICall{api: binding.API, product: binding.APIProduct}
@@ -535,6 +538,13 @@ probes:
     api_product: ecs
   workflow:
     api: DescribeDisks
+    hooks:
+      after: [derive]
+      api_calls:
+        - hook: derive
+          api: DescribeImages
+          phase: derive
+          purpose: Derive the filtered disks
   waiter:
     api: DescribeTasks
 bindings:
@@ -574,12 +584,13 @@ operations:
 		t.Fatal(err)
 	}
 	want := map[string]resourceAPICall{
-		"probes.call":                     {api: "DescribeInstances", product: "ecs"},
-		"probes.workflow":                 {api: "DescribeDisks"},
-		"probes.waiter":                   {api: "DescribeTasks"},
-		"bindings.used":                   {api: "RunInstances"},
-		"bindings.used.hooks.api_calls.0": {api: "DescribeImages"},
-		"bindings.unreferenced":           {api: "CloneDisks"},
+		"probes.call":                       {api: "DescribeInstances", product: "ecs"},
+		"probes.workflow":                   {api: "DescribeDisks"},
+		"probes.workflow.hooks.api_calls.0": {api: "DescribeImages"},
+		"probes.waiter":                     {api: "DescribeTasks"},
+		"bindings.used":                     {api: "RunInstances"},
+		"bindings.used.hooks.api_calls.0":   {api: "DescribeImages"},
+		"bindings.unreferenced":             {api: "CloneDisks"},
 	}
 	if got := resourceAPICalls(resource); !reflect.DeepEqual(got, want) {
 		t.Fatalf("resourceAPICalls = %v, want %v", got, want)

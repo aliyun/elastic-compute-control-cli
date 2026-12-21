@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
@@ -302,7 +303,28 @@ func (d apiConditionDescriber) inputDisplay(name string) string {
 		}
 		return value
 	}
+	if d.hasFilterControl() {
+		keys := make([]string, 0, len(d.operation.Filters))
+		for key, filter := range d.operation.Filters {
+			if filter.Target == name {
+				keys = append(keys, key)
+			}
+		}
+		if len(keys) > 0 {
+			sort.Strings(keys)
+			return "--filter " + keys[0] + "="
+		}
+	}
 	return "--" + flagName(name)
+}
+
+func (d apiConditionDescriber) hasFilterControl() bool {
+	for _, control := range d.operation.Input.Controls {
+		if control.Name == "filter" {
+			return true
+		}
+	}
+	return false
 }
 
 func (d apiConditionDescriber) join(parts []string, operator string) string {

@@ -2045,6 +2045,74 @@
     },
     {
       "product": "acr",
+      "resource": "artifact-build-rule",
+      "binding": "create_artifact_build_rule",
+      "api": "CreateArtifactBuildRule",
+      "parameters": [
+        "ArtifactType",
+        "InstanceId",
+        "Parameters",
+        "ScopeId",
+        "ScopeType"
+      ],
+      "covered": [
+        "ArtifactType",
+        "InstanceId",
+        "Parameters",
+        "ScopeId",
+        "ScopeType"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "build-record",
+      "binding": "cancel_build_record",
+      "api": "CancelRepoBuildRecord",
+      "parameters": [
+        "BuildRecordId",
+        "InstanceId",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildRecordId",
+        "InstanceId",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "build-record",
+      "binding": "create_by_record",
+      "api": "CreateBuildRecordByRecord",
+      "parameters": [
+        "BuildRecordId",
+        "InstanceId",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildRecordId",
+        "InstanceId",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "build-record",
+      "binding": "create_by_rule",
+      "api": "CreateBuildRecordByRule",
+      "parameters": [
+        "BuildRuleId",
+        "InstanceId",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildRuleId",
+        "InstanceId",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "chart",
       "binding": "create_chart_namespace",
       "api": "CreateChartNamespace",
@@ -2472,6 +2540,48 @@
     },
     {
       "product": "acr",
+      "resource": "privatelink-endpoint-service",
+      "binding": "create_privatelink_endpoint_service",
+      "api": "CreatePrivateLinkEndpointService",
+      "parameters": [
+        "InstanceId",
+        "ModuleName"
+      ],
+      "covered": [
+        "InstanceId",
+        "ModuleName"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "privatelink-endpoint-service",
+      "binding": "delete_privatelink_endpoint_service",
+      "api": "DeletePrivateLinkEndpointService",
+      "parameters": [
+        "InstanceId",
+        "ServiceId"
+      ],
+      "covered": [
+        "InstanceId",
+        "ServiceId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "privatelink-endpoint-service",
+      "binding": "delete_privatelink_endpoint_service_force",
+      "api": "DeletePrivateLinkEndpointService",
+      "parameters": [
+        "InstanceId",
+        "ServiceId"
+      ],
+      "covered": [
+        "InstanceId",
+        "ServiceId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "release",
       "binding": "delete_chart_release",
       "api": "DeleteChartRelease",
@@ -2556,6 +2666,517 @@
         "RepoType",
         "Summary",
         "TagImmutability"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "create_build_rule",
+      "api": "CreateRepoBuildRule",
+      "parameters": [
+        "BuildArgs",
+        "DockerfileLocation",
+        "DockerfileName",
+        "ImageTag",
+        "InstanceId",
+        "Platforms",
+        "PushName",
+        "PushType",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildArgs",
+        "DockerfileLocation",
+        "DockerfileName",
+        "ImageTag",
+        "InstanceId",
+        "Platforms",
+        "PushName",
+        "PushType",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "create_chain",
+      "api": "CreateChain",
+      "parameters": [
+        "ChainConfig",
+        "Description",
+        "InstanceId",
+        "Name",
+        "RepoName",
+        "RepoNamespaceName",
+        "ScopeExclude"
+      ],
+      "covered": [
+        "ChainConfig",
+        "Description",
+        "InstanceId",
+        "RepoName",
+        "ScopeExclude"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "create_lifecycle",
+      "api": "CreateArtifactLifecycleRule",
+      "parameters": [
+        "Auto",
+        "DryRun",
+        "EnableDeleteTag",
+        "EnableDeleteUntaggedManifest",
+        "InstanceId",
+        "NamespaceName",
+        "RepoName",
+        "RetentionTagCount",
+        "ScheduleTime",
+        "Scope",
+        "TagRegexp"
+      ],
+      "covered": [
+        "Auto",
+        "DryRun",
+        "EnableDeleteTag",
+        "EnableDeleteUntaggedManifest",
+        "InstanceId",
+        "NamespaceName",
+        "RepoName",
+        "RetentionTagCount",
+        "ScheduleTime",
+        "Scope",
+        "TagRegexp"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "create_repo_trigger",
+      "api": "CreateRepoTrigger",
+      "parameters": [
+        "InstanceId",
+        "RepoId",
+        "TriggerName",
+        "TriggerTag",
+        "TriggerType",
+        "TriggerUrl"
+      ],
+      "covered": [
+        "InstanceId",
+        "RepoId",
+        "TriggerName",
+        "TriggerTag",
+        "TriggerType",
+        "TriggerUrl"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "create_scan_rule",
+      "api": "CreateScanRule",
+      "parameters": [
+        "InstanceId",
+        "Namespaces",
+        "RepoNames",
+        "RepoTagFilterPattern",
+        "RuleName",
+        "ScanScope",
+        "ScanType",
+        "TriggerType"
+      ],
+      "covered": [
+        "InstanceId",
+        "Namespaces",
+        "RepoNames",
+        "RepoTagFilterPattern",
+        "RuleName",
+        "ScanScope",
+        "ScanType",
+        "TriggerType"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "create_subscription",
+      "api": "CreateArtifactSubscriptionRule",
+      "parameters": [
+        "Accelerate",
+        "InstanceId",
+        "NamespaceName",
+        "Override",
+        "Platform",
+        "RepoName",
+        "SourceNamespaceName",
+        "SourceProvider",
+        "SourceRepoName",
+        "TagCount",
+        "TagList",
+        "TagRegexp"
+      ],
+      "covered": [
+        "Accelerate",
+        "InstanceId",
+        "NamespaceName",
+        "Override",
+        "Platform",
+        "RepoName",
+        "SourceNamespaceName",
+        "SourceProvider",
+        "SourceRepoName",
+        "TagCount",
+        "TagList",
+        "TagRegexp"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "create_sync_rule",
+      "api": "CreateRepoSyncRule",
+      "parameters": [
+        "InstanceId",
+        "LinkId",
+        "NamespaceName",
+        "NamespaceNameFilter",
+        "Priority",
+        "RepoName",
+        "RepoNameFilter",
+        "SyncRuleName",
+        "SyncScope",
+        "SyncTrigger",
+        "TagFilter",
+        "TargetInstanceId",
+        "TargetNamespaceName",
+        "TargetRegionId",
+        "TargetRepoName",
+        "TargetUserId"
+      ],
+      "covered": [
+        "InstanceId",
+        "LinkId",
+        "NamespaceName",
+        "NamespaceNameFilter",
+        "Priority",
+        "RepoName",
+        "RepoNameFilter",
+        "SyncScope",
+        "SyncTrigger",
+        "TagFilter",
+        "TargetInstanceId",
+        "TargetNamespaceName",
+        "TargetRegionId",
+        "TargetRepoName",
+        "TargetUserId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "delete_build_rule",
+      "api": "DeleteRepoBuildRule",
+      "parameters": [
+        "BuildRuleId",
+        "InstanceId",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildRuleId",
+        "InstanceId",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "delete_chain",
+      "api": "DeleteChain",
+      "parameters": [
+        "ChainId",
+        "InstanceId"
+      ],
+      "covered": [
+        "ChainId",
+        "InstanceId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "delete_lifecycle",
+      "api": "DeleteArtifactLifecycleRule",
+      "parameters": [
+        "InstanceId",
+        "RuleId"
+      ],
+      "covered": [
+        "InstanceId",
+        "RuleId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "delete_repo_trigger",
+      "api": "DeleteRepoTrigger",
+      "parameters": [
+        "InstanceId",
+        "RepoId",
+        "TriggerId"
+      ],
+      "covered": [
+        "InstanceId",
+        "RepoId",
+        "TriggerId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "delete_scan_rule",
+      "api": "DeleteScanRule",
+      "parameters": [
+        "InstanceId",
+        "ScanRuleId"
+      ],
+      "covered": [
+        "InstanceId",
+        "ScanRuleId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "delete_subscription",
+      "api": "DeleteArtifactSubscriptionRule",
+      "parameters": [
+        "InstanceId",
+        "RuleId"
+      ],
+      "covered": [
+        "InstanceId",
+        "RuleId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "delete_sync_rule",
+      "api": "DeleteRepoSyncRule",
+      "parameters": [
+        "InstanceId",
+        "SyncRuleId"
+      ],
+      "covered": [
+        "InstanceId",
+        "SyncRuleId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "reject_invalid_list_filter",
+      "api": "ListScanRule",
+      "parameters": [
+        "InstanceId",
+        "PageNo",
+        "PageSize",
+        "ScanType"
+      ],
+      "covered": [
+        "ScanType"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "reject_sync_update",
+      "api": "ListRepoSyncRule",
+      "parameters": [
+        "InstanceId",
+        "NamespaceName",
+        "PageNo",
+        "PageSize",
+        "RepoName",
+        "TargetInstanceId",
+        "TargetRegionId"
+      ],
+      "covered": [
+        "InstanceId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "update_build_rule",
+      "api": "UpdateRepoBuildRule",
+      "parameters": [
+        "BuildArgs",
+        "BuildRuleId",
+        "DockerfileLocation",
+        "DockerfileName",
+        "ImageTag",
+        "InstanceId",
+        "Platforms",
+        "PushName",
+        "PushType",
+        "RepoId"
+      ],
+      "covered": [
+        "BuildArgs",
+        "BuildRuleId",
+        "DockerfileLocation",
+        "DockerfileName",
+        "ImageTag",
+        "InstanceId",
+        "Platforms",
+        "PushName",
+        "PushType",
+        "RepoId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "update_chain",
+      "api": "UpdateChain",
+      "parameters": [
+        "ChainConfig",
+        "ChainId",
+        "Description",
+        "InstanceId",
+        "Name",
+        "ScopeExclude"
+      ],
+      "covered": [
+        "ChainConfig",
+        "ChainId",
+        "Description",
+        "InstanceId",
+        "ScopeExclude"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "update_lifecycle",
+      "api": "UpdateArtifactLifecycleRule",
+      "parameters": [
+        "Auto",
+        "DryRun",
+        "EnableDeleteTag",
+        "EnableDeleteUntaggedManifest",
+        "InstanceId",
+        "NamespaceName",
+        "RepoName",
+        "RetentionTagCount",
+        "RuleId",
+        "ScheduleTime",
+        "Scope",
+        "TagRegexp"
+      ],
+      "covered": [
+        "Auto",
+        "DryRun",
+        "EnableDeleteTag",
+        "EnableDeleteUntaggedManifest",
+        "InstanceId",
+        "NamespaceName",
+        "RepoName",
+        "RetentionTagCount",
+        "RuleId",
+        "ScheduleTime",
+        "Scope",
+        "TagRegexp"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "update_repo_trigger",
+      "api": "UpdateRepoTrigger",
+      "parameters": [
+        "InstanceId",
+        "RepoId",
+        "TriggerId",
+        "TriggerName",
+        "TriggerTag",
+        "TriggerType",
+        "TriggerUrl"
+      ],
+      "covered": [
+        "InstanceId",
+        "RepoId",
+        "TriggerId",
+        "TriggerName",
+        "TriggerTag",
+        "TriggerType",
+        "TriggerUrl"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "update_scan_rule",
+      "api": "UpdateScanRule",
+      "parameters": [
+        "InstanceId",
+        "Namespaces",
+        "RepoNames",
+        "RepoTagFilterPattern",
+        "RuleName",
+        "ScanRuleId",
+        "ScanScope",
+        "TriggerType"
+      ],
+      "covered": [
+        "InstanceId",
+        "Namespaces",
+        "RepoNames",
+        "RepoTagFilterPattern",
+        "RuleName",
+        "ScanRuleId",
+        "ScanScope",
+        "TriggerType"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "update_subscription",
+      "api": "UpdateArtifactSubscriptionRule",
+      "parameters": [
+        "Accelerate",
+        "InstanceId",
+        "NamespaceName",
+        "Override",
+        "Platform",
+        "RepoName",
+        "RuleId",
+        "SourceNamespaceName",
+        "SourceProvider",
+        "SourceRepoName",
+        "TagCount",
+        "TagList",
+        "TagRegexp"
+      ],
+      "covered": [
+        "Accelerate",
+        "InstanceId",
+        "NamespaceName",
+        "Override",
+        "Platform",
+        "RepoName",
+        "RuleId",
+        "SourceNamespaceName",
+        "SourceProvider",
+        "SourceRepoName",
+        "TagCount",
+        "TagList",
+        "TagRegexp"
       ]
     },
     {
@@ -6035,6 +6656,10 @@
         "NodeGroups.KeyPairName",
         "NodeGroups.LoginPassword",
         "NodeGroups.MachineType",
+        "NodeGroups.NetworkInterface.NetworkInterfaceTrafficMode",
+        "NodeGroups.NetworkInterface.NetworkInterfaceType",
+        "NodeGroups.NetworkInterface.QueuePairNumber",
+        "NodeGroups.NetworkOptions.EnableJumboFrame",
         "NodeGroups.NodeGroupDescription",
         "NodeGroups.NodeGroupName",
         "NodeGroups.Nodes.DataDisk.BurstingEnabled",
@@ -6816,6 +7441,10 @@
         "NodeGroup.KeyPairName",
         "NodeGroup.LoginPassword",
         "NodeGroup.MachineType",
+        "NodeGroup.NetworkInterface.NetworkInterfaceTrafficMode",
+        "NodeGroup.NetworkInterface.NetworkInterfaceType",
+        "NodeGroup.NetworkInterface.QueuePairNumber",
+        "NodeGroup.NetworkOptions.EnableJumboFrame",
         "NodeGroup.NodeGroupDescription",
         "NodeGroup.NodeGroupName",
         "NodeGroup.RamRoleName",
@@ -6858,6 +7487,7 @@
         "ImageId",
         "KeyPairName",
         "LoginPassword",
+        "NetworkOptions.EnableJumboFrame",
         "NewNodeGroupName",
         "NodeGroupId",
         "RamRoleName",

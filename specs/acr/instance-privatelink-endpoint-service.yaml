@@ -1,0 +1,295 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: privatelink-endpoint-service
+parent: instance
+kind: regional
+aliases: [creps]
+display_name:
+  en: PrivateLink endpoint service
+  zh-CN: PrivateLink 终端节点服务
+description:
+  en: Manage PrivateLink endpoint services of Container Registry enterprise edition instances
+  zh-CN: 管理容器镜像服务企业版实例的 PrivateLink 终端节点服务
+examples:
+  - ecctl acr instance privatelink-endpoint-service list --instance <cri-id>
+  - ecctl acr instance privatelink-endpoint-service get <service-id> --instance <cri-id>
+  - ecctl acr instance privatelink-endpoint-service create --instance <cri-id>
+  - ecctl acr instance privatelink-endpoint-service delete <service-id> --instance <cri-id>
+
+identity:
+  field: id
+  prefix: creps-
+  output_root:
+    one: privatelink_endpoint_service
+    many: privatelink_endpoint_services
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: endpoint service ID
+        zh-CN: 终端节点服务 ID
+    instance:
+      type: string
+      description:
+        en: ACR enterprise edition instance ID
+        zh-CN: ACR 企业版实例 ID
+    status:
+      type: string
+      description:
+        en: endpoint service status
+        zh-CN: 终端节点服务状态
+      enum: [PENDING, CREATING, VERIFYING, RUNNING, DELETING, FAILED]
+    module_name:
+      type: string
+      default: Registry
+      enum: [Registry]
+      description:
+        en: module whose endpoint access is configured; currently only Registry
+        zh-CN: 配置终端节点访问的模块；当前仅 Registry
+    create_time:
+      type: integer
+      description:
+        en: creation time as an int64 millisecond timestamp
+        zh-CN: 创建时间，int64 毫秒时间戳
+    modify_time:
+      type: integer
+      description:
+        en: last modification time as an int64 millisecond timestamp
+        zh-CN: 最近修改时间，int64 毫秒时间戳
+    zones:
+      type: string_array
+      description:
+        en: zone entries, each a JSON object string such as {"cn-shanghai-a":"vsw-xxx"}, passed through unchanged
+        zh-CN: 可用区条目，每项为 JSON 对象字符串（如 {"cn-shanghai-a":"vsw-xxx"}），按原始形态透传
+
+controls:
+  force:
+    type: boolean
+    default: false
+    description:
+      en: skip the empty-endpoint check and accept the server-side delete behavior
+      zh-CN: 跳过空终端节点检查，接受服务端删除行为
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    description:
+      en: wait timeout; defaults to the operation's waiter timeout (create 1200s, delete 300s)
+      zh-CN: 等待超时时间；默认取操作 waiter 的超时（create 1200s、delete 300s）
+  limit:
+    type: integer
+    default: 30
+    max: 30
+    description:
+      en: maximum endpoint services to return
+      zh-CN: 最多返回终端节点服务数量
+  next_token:
+    type: string
+    description:
+      en: token for the next result page
+      zh-CN: 下一页查询 Token
+
+probes:
+  detail:
+    api: GetPrivateLinkEndpointService
+    request:
+      InstanceId: $.instance
+      ServiceId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.ServiceId
+      state: $.Status
+      fields:
+        id: $.ServiceId
+        status: $.Status
+        instance: $.InstanceId
+        module_name: $.ModuleName
+        create_time: $.CreateTime
+        modify_time: $.ModifyTime
+        zones: $.Zones
+  list:
+    api: ListPrivateLinkEndpointServices
+    request:
+      InstanceId: $.instance
+      MaxResults: $.limit
+      NextToken: $.next_token
+    response:
+      items: $.Services
+      total: $.TotalCount
+      next_token: $.NextToken
+      request_id: $.RequestId
+      id: $.ServiceId
+      state: $.Status
+      fields:
+        id: $.ServiceId
+        status: $.Status
+        instance: $.InstanceId
+        module_name: $.ModuleName
+        create_time: $.CreateTime
+        modify_time: $.ModifyTime
+
+waiters:
+  running_after_create:
+    probe: detail
+    target: RUNNING
+    interval: 5s
+    timeout: 1200s
+    pending:
+      - field: status
+        values: [PENDING, CREATING, VERIFYING]
+    failure:
+      states: [FAILED]
+  absent_after_delete:
+    probe: detail
+    target: absent
+    interval: 2s
+    timeout: 300s
+
+bindings:
+  create_privatelink_endpoint_service:
+    api: CreatePrivateLinkEndpointService
+    request:
+      InstanceId: $.instance
+      ModuleName: $.module_name
+    require_all:
+      - request: InstanceId
+      - request: ModuleName
+    id_from: $.ServiceId
+    request_id_from: $.RequestId
+  delete_privatelink_endpoint_service:
+    api: DeletePrivateLinkEndpointService
+    hooks:
+      before: [ensure_privatelink_endpoint_service_empty]
+      record_api_calls: true
+      api_calls:
+        - hook: ensure_privatelink_endpoint_service_empty
+          api: ListPrivateLinkEndpoints
+          phase: preflight
+          purpose:
+            en: reject deletion when the endpoint service still has associated endpoints
+            zh-CN: 终端节点服务下仍有关联终端节点时拒绝删除
+    request:
+      InstanceId: $.instance
+      ServiceId: $.id
+    require_all:
+      - request: InstanceId
+      - request: ServiceId
+    request_id_from: $.RequestId
+  delete_privatelink_endpoint_service_force:
+    api: DeletePrivateLinkEndpointService
+    request:
+      InstanceId: $.instance
+      ServiceId: $.id
+    require_all:
+      - request: InstanceId
+      - request: ServiceId
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    examples:
+      - ecctl acr instance privatelink-endpoint-service create --instance <cri-id>
+      - ecctl acr instance privatelink-endpoint-service create --instance <cri-id> --module-name Registry
+    description:
+      en: Enable endpoint access control and create the PrivateLink endpoint service for an instance
+      zh-CN: 开通实例的终端节点访问控制，创建 PrivateLink 终端节点服务
+    help:
+      en: "Enabling endpoint access control is free but consumes one VPC access quota of the instance. The feature is allowlist-gated: the instance region must support PrivateLink and the account must be added to the allowlist via a ticket. Cross-account scenarios require the service-linked role AliyunServiceRoleForContainerRegistryAccessCustomerPrivateLink. By default the command waits for the service to reach RUNNING and reads it back; --no-wait returns the creation-time status."
+      zh-CN: "开通终端节点访问控制本身免费，但占用实例 1 个专有网络访问额度。该功能按白名单开放：实例所在地域须支持 PrivateLink，且账号须提交工单加入白名单。跨账号场景需要服务关联角色 AliyunServiceRoleForContainerRegistryAccessCustomerPrivateLink。默认等待服务进入 RUNNING 并回读；--no-wait 返回创建时状态。"
+    input:
+      fields:
+        - instance:
+            required: true
+        - module_name
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: create_privatelink_endpoint_service
+      - wait: running_after_create
+        ids:
+          - $context.id
+        unless: input.no_wait
+      - probe: detail
+        ids:
+          - $context.id
+        as: final
+      - emit:
+          fields:
+            id: $context.id
+            instance: $input.instance
+  delete:
+    examples:
+      - ecctl acr instance privatelink-endpoint-service delete <service-id> --instance <cri-id>
+      - ecctl acr instance privatelink-endpoint-service delete <service-id> --instance <cri-id> --force
+    description:
+      en: "Delete the endpoint service. The empty-endpoint check and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-empty operation, and endpoints created by other clients between the check and the deletion are still subject to the server-side delete behavior. --force skips the check and explicitly accepts that behavior."
+      zh-CN: "删除终端节点服务。空终端节点检查与删除是两次独立的 API 调用：即使不加 --force，也不是原子的「仅空才删」操作，检查与删除之间其他客户端新建的终端节点仍由服务端删除行为决定。--force 跳过检查并显式接受该行为。"
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+      controls:
+        - force
+        - no_wait
+        - timeout
+    workflow:
+      - binding: delete_privatelink_endpoint_service
+        unless: input.force
+      - binding: delete_privatelink_endpoint_service_force
+        when: input.force
+      - wait: absent_after_delete
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $input.id
+            instance: $input.instance
+          deleted: true
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr instance privatelink-endpoint-service get <service-id> --instance <cri-id>
+    description:
+      en: Get an endpoint service
+      zh-CN: 获取终端节点服务
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+    workflow:
+      - probe: detail
+        ids:
+          - $input.id
+        not_found: error
+  list:
+    examples:
+      - ecctl acr instance privatelink-endpoint-service list --instance <cri-id>
+      - ecctl acr instance privatelink-endpoint-service list --instance <cri-id> --limit 1 --next-token <token>
+    description:
+      en: List endpoint services of an instance
+      zh-CN: 列出实例的终端节点服务
+    input:
+      fields:
+        - instance:
+            required: true
+      controls:
+        - limit
+        - next_token
+    workflow:
+      - probe: list
+        many: true

@@ -347,3 +347,33 @@ non_sweepable:
   - resource: acr/custom-domain
     reason: provider-limitation
     review_after: "2027-01-15"
+  # ACR rules (build/trigger/scan/chain/subscription/lifecycle/sync) cannot be
+  # tagged or selected by a run tag. The rule case keeps explicit per-type delete
+  # teardown and a cleanup journal; never enumerate or delete rules outside the
+  # run-scoped repositories/instances.
+  - resource: acr/rule
+    reason: provider-limitation
+    review_after: "2027-01-15"
+  # ACR artifact build rules cannot be tagged or selected by a run tag and the
+  # API family exposes no delete operation; deleting the repository does not
+  # remove the rule. The rule is released only when its run-scoped dedicated
+  # Enterprise Standard instance is refunded on teardown, which keeps an
+  # explicit cleanup journal; never scan or delete unrelated repositories,
+  # rules, or the shared Enterprise Edition instance.
+  - resource: acr/artifact-build-rule
+    reason: provider-no-delete
+    review_after: "2027-01-29"
+  # ACR PrivateLink endpoint services cannot be tagged or selected by a run
+  # tag. The endpoint-service case keeps explicit --force teardown and a cleanup
+  # journal; the run-owned instance fixture is refunded separately. Never scan
+  # or delete unrelated instances or services.
+  - resource: acr/privatelink-endpoint-service
+    reason: provider-limitation
+    review_after: "2027-01-15"
+  # ACR build records expose no delete API and cannot be selected by a run
+  # tag. The run-scoped repository owns their lifetime: the case tears down
+  # the rules, repository, and namespace, with a cleanup journal as recovery.
+  # Never scan or delete records on the protected lookup instance.
+  - resource: acr/build-record
+    reason: provider-no-delete
+    review_after: "2027-01-15"

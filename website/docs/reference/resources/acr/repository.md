@@ -103,6 +103,7 @@ Get repository
 | API | When called | Purpose |
 |---|---|---|
 | `GetRepository` | Every time the command runs. | Read the resource view. |
+| `ListRepoTag` | When `--with-tags` is specified. | Read the resource view. |
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -111,6 +112,7 @@ Get repository
 | `--fields` | string |  | comma-separated resource fields to include |
 | `--name` | string |  | repository name (RepoName) |
 | `--namespace` | string |  | repository namespace name (RepoNamespaceName) |
+| `--with-tags` | boolean |  | include the repository image tags (versions) |
 
 ## list
 
@@ -125,6 +127,7 @@ List repositories
 | API | When called | Purpose |
 |---|---|---|
 | `ListRepository` | Every time the command runs. | Read the resource view. |
+| `ListRepoTag` | When `--filter tag=` is specified. | Keep only repositories that hold an image tag with the requested name by paging ListRepoTag for each repository on the current page. (repeated) |
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

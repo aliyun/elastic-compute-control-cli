@@ -473,6 +473,8 @@ waiters:
 
 `bindings` 表示一次写 API 调用。它负责 API 名称、请求映射、幂等 token、隐藏状态 retry、ID 提取、request ID 提取、waiter 和 hook。
 
+`client_reject: true` 标记客户端拒绝占位 binding：before hook 在任何云调用之前拒绝输入，`api` 仅用于建模拒绝路径，实际不会发起该 API 调用。schema 推导跳过此类 binding——它不使操作成为 mutation，也不进入 `api_calls`。
+
 ```yaml
 bindings:
   create_to_running:

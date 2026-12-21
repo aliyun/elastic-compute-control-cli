@@ -1019,6 +1019,86 @@ func TestListPayloadIncludesTotalOnlyWhenProbeDeclaresIt(t *testing.T) {
 	}
 }
 
+func TestACRRepositoryPayloadDeclaresConditionalActionsAndTotal(t *testing.T) {
+	resource, err := spec.LoadResource("", "acr", "repository")
+	if err != nil {
+		t.Fatalf("LoadResource: %v", err)
+	}
+	item := map[string]any{"id": "crr-1", "name": "repo-a", "tags": []map[string]any{{"tag": "v1"}}}
+	actions := []ecerrors.Action{{ActionName: "GetRepository", RequestID: "req-get"}, {ActionName: "ListRepoTag", RequestID: "req-tags"}}
+
+	getOperation := resource.Operations["get"]
+	defaultGet := resourceActionPayload(resource, "get", getOperation, map[string]any{"id": "crr-1"}, "cn-beijing", engine.Result{Item: map[string]any{"id": "crr-1"}, Actions: actions[:1]})
+	if _, ok := defaultGet["actions"]; ok {
+		t.Fatalf("default get must not declare actions: %#v", defaultGet)
+	}
+	if repo, ok := defaultGet["repository"].(map[string]any); !ok || repo["id"] != "crr-1" {
+		t.Fatalf("default get payload = %#v", defaultGet)
+	}
+	withTags := resourceActionPayload(resource, "get", getOperation, map[string]any{"id": "crr-1", "with_tags": true}, "cn-beijing", engine.Result{Item: item, Actions: actions})
+	if got, ok := withTags["actions"].([]ecerrors.Action); !ok || len(got) != 2 {
+		t.Fatalf("with-tags get must surface actions: %#v", withTags)
+	}
+	if repo, ok := withTags["repository"].(map[string]any); !ok || repo["id"] != "crr-1" {
+		t.Fatalf("with-tags get payload = %#v", withTags)
+	}
+
+	listOperation := resource.Operations["list"]
+	listResult := engine.Result{
+		Items:     []map[string]any{{"id": "crr-1"}},
+		Total:     2,
+		HasTotal:  true,
+		NextToken: "page-2",
+		Actions:   []ecerrors.Action{{ActionName: "ListRepository", RequestID: "req-list"}},
+	}
+	defaultList := resourceActionPayload(resource, "list", listOperation, map[string]any{"limit": 100}, "cn-beijing", listResult)
+	if _, ok := defaultList["actions"]; ok {
+		t.Fatalf("default list must not declare actions: %#v", defaultList)
+	}
+	if total, ok := defaultList["total"]; !ok || total != 2 {
+		t.Fatalf("default list must keep the provider total: %#v", defaultList)
+	}
+	pagination, ok := defaultList["pagination"].(map[string]any)
+	if !ok || pagination["next_token"] != "page-2" || pagination["returned"] != 1 {
+		t.Fatalf("default list pagination = %#v", defaultList["pagination"])
+	}
+
+	filteredResult := engine.Result{
+		Items:     []map[string]any{{"id": "crr-1"}},
+		Total:     1,
+		HasTotal:  false,
+		NextToken: "page-2",
+		Actions:   []ecerrors.Action{{ActionName: "ListRepository", RequestID: "req-list"}, {ActionName: "ListRepoTag", RequestID: "req-tags"}},
+	}
+	filtered := resourceActionPayload(resource, "list", listOperation, map[string]any{"limit": 100, "tag": "v1"}, "cn-beijing", filteredResult)
+	if _, ok := filtered["total"]; ok {
+		t.Fatalf("tag-filtered list must omit the unfiltered total: %#v", filtered)
+	}
+	if got, ok := filtered["actions"].([]ecerrors.Action); !ok || len(got) != 2 || got[1].ActionName != "ListRepoTag" {
+		t.Fatalf("tag-filtered list must surface derived actions: %#v", filtered)
+	}
+	pagination, ok = filtered["pagination"].(map[string]any)
+	if !ok || pagination["next_token"] != "page-2" || pagination["returned"] != 1 {
+		t.Fatalf("filtered list pagination = %#v", filtered["pagination"])
+	}
+
+	emptyTag := resourceActionPayload(resource, "list", listOperation, map[string]any{"limit": 100, "tag": ""}, "cn-beijing", listResult)
+	if _, ok := emptyTag["actions"]; ok {
+		t.Fatalf("empty tag value must behave like no filter: %#v", emptyTag)
+	}
+	if total, ok := emptyTag["total"]; !ok || total != 2 {
+		t.Fatalf("empty tag value must keep the provider total: %#v", emptyTag)
+	}
+
+	zeroTotal := resourceActionPayload(resource, "list", listOperation, map[string]any{"limit": 100}, "cn-beijing", engine.Result{Items: []map[string]any{}, Total: 0, HasTotal: true})
+	if total, ok := zeroTotal["total"]; !ok || total != 0 {
+		t.Fatalf("declared zero total must remain visible: %#v", zeroTotal)
+	}
+	if repos, ok := zeroTotal["repositories"].([]map[string]any); !ok || repos == nil {
+		t.Fatalf("empty list must render as []: %#v", zeroTotal["repositories"])
+	}
+}
+
 func TestFloatDefaultCoversSupportedTypes(t *testing.T) {
 	tests := []struct {
 		value any

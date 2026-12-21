@@ -8,7 +8,11 @@ resources:
   - chart
   - instance-custom-domain
   - instance-endpoint
+  - instance-privatelink-endpoint-service
   - repository-release
+  - repository-artifact-build-rule
+  - rule
+  - repository-build-record
 description:
   en: Manage Container Registry enterprise edition resources
   zh-CN: 管理容器镜像服务企业版资源

@@ -22,6 +22,27 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ```
 
+## acr repository artifact-build-rule
+
+Manage repository-level accelerated image build rules in an ACR Enterprise Edition instance
+
+```bash
+ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id>
+ecctl acr repository artifact-build-rule create --instance <cri-id> --repository <crr-id> --parameters '{"image_index_only":false,"priority":3}'
+ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --repository <crr-id>
+```
+
+## acr repository build-record
+
+Manage image build executions (build records) of a repository in an ACR Enterprise Edition instance
+
+```bash
+ecctl acr repository build-record create --instance <cri-id> --repository <crr-id> --rule <crbr-id>
+ecctl acr repository build-record get <build-record-id> --instance <cri-id> --with-status --repository <crr-id>
+ecctl acr repository build-record list --instance <cri-id> --repository <crr-id> --page 1 --limit 100
+ecctl acr repository build-record logs <build-record-id> --instance <cri-id> --offset 0
+```
+
 ## acr chart
 
 Manage Helm Chart namespaces and repositories in an ACR Enterprise Edition instance
@@ -76,6 +97,17 @@ ecctl acr namespace create --instance <cri-id> --name <namespace-name>
 ecctl acr namespace delete <namespace-name> --instance <cri-id>
 ```
 
+## acr instance privatelink-endpoint-service
+
+Manage PrivateLink endpoint services of Container Registry enterprise edition instances
+
+```bash
+ecctl acr instance privatelink-endpoint-service list --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service get <service-id> --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service create --instance <cri-id>
+ecctl acr instance privatelink-endpoint-service delete <service-id> --instance <cri-id>
+```
+
 ## acr repository release
 
 Manage Helm Chart releases (versions) in a Chart repository of an ACR Enterprise Edition instance
@@ -96,4 +128,15 @@ ecctl acr repository list --instance <cri-id>
 ecctl acr repository get <crr-id> --instance <cri-id>
 ecctl acr repository create --instance <cri-id> --namespace <ns> --name <repo> --repo-type PRIVATE --summary <text>
 ecctl acr repository update <crr-id> --instance <cri-id> --repo-type PUBLIC --summary <text>
+```
+
+## acr rule
+
+Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, and image sync) selected by --rule-type
+
+```bash
+ecctl acr rule list --rule-type build --instance <cri-id> --repository <crr-id>
+ecctl acr rule get <crscnr-id> --rule-type scan --instance <cri-id>
+ecctl acr rule create --rule-type trigger --instance <cri-id> --repository <crr-id> --trigger-name <name> --trigger-url <webhook-url> --trigger-type ALL
+ecctl acr rule delete <cralr-id> --rule-type lifecycle --instance <cri-id>
 ```

@@ -105,13 +105,17 @@ func (e *Executor) executeOperationWorkflow(ctx context.Context, req Request, op
 			}
 			probeResult, err := e.wait(ctx, req, step.Wait, execCtx, ids)
 			if err != nil {
-				return Result{}, ecerrors.WithActions(err, append(result.Actions, actionsFromError(err, e.spec.Probes[e.spec.Waiters[step.Wait].Probe].API)...))
+				return Result{}, ecerrors.WithActions(err, append(result.Actions, actionsFromError(err, e.waiterAPIName(step.Wait))...))
 			}
 			applyProbeResult(&result, probeResult)
 			result.Actions = append(result.Actions, probeResult.Actions...)
 			waitSpec := e.spec.Waiters[step.Wait]
 			result.Capabilities = appendCapability(result.Capabilities, "auto_wait")
-			cached = &cachedProbeResult{name: waitSpec.Probe, ids: ids, result: probeResult}
+			if waitSpec.Hook != "" {
+				cached = nil
+			} else {
+				cached = &cachedProbeResult{name: waitSpec.Probe, ids: ids, result: probeResult}
+			}
 		case step.Probe != "":
 			if result.DryRun {
 				continue
@@ -162,6 +166,52 @@ func (e *Executor) executeOperationWorkflow(ctx context.Context, req Request, op
 				applyWorkflowProbeResult(&result, probeResult, step.Many)
 			}
 			cached = &cachedProbeResult{name: step.Probe, ids: ids, result: probeResult}
+		case step.Hook != "" && isDerivedReadWorkflowHook(e.spec.Product, e.spec.Resource, step.Hook):
+			if result.DryRun {
+				continue
+			}
+			ids, err := resolveActionIDs(step.IDs, execCtx)
+			if err != nil {
+				return Result{}, err
+			}
+			probeResult, err := e.runWorkflowHook(ctx, step, execCtx, ids)
+			if err != nil {
+				if step.NotFound == "empty" && isNotFoundError(err) {
+					probeResult = ProbeResult{Actions: probeResult.Actions}
+				} else {
+					return Result{}, ecerrors.WithActions(err, append(result.Actions, probeResult.Actions...))
+				}
+			}
+			if step.NotFound == "error" && len(probeResult.Items) == 0 {
+				err := ecerrors.NotFound("NotFound", e.spec.Resource+" not found")
+				return Result{}, ecerrors.WithActions(err, append(result.Actions, probeResult.Actions...))
+			}
+			result.Actions = append(result.Actions, probeResult.Actions...)
+			if step.As != "" {
+				if result.Captures == nil {
+					result.Captures = map[string]CaptureResult{}
+				}
+				result.Captures[step.As] = CaptureResult{Items: probeResult.Items}
+				if execCtx.Captures == nil {
+					execCtx.Captures = map[string]CaptureResult{}
+				}
+				execCtx.Captures[step.As] = CaptureResult{Items: probeResult.Items}
+				if result.Named == nil {
+					result.Named = map[string]ProbeResult{}
+				}
+				result.Named[step.As] = probeResult
+				if len(probeResult.Items) > 0 {
+					execCtx.Context[step.As] = probeResult.Items[0]
+				}
+			}
+			if step.Merge {
+				mergeProbeResult(&result, probeResult)
+			} else if step.Append {
+				appendWorkflowProbeResult(&result, probeResult)
+			} else {
+				applyWorkflowProbeResult(&result, probeResult, step.Many)
+			}
+			cached = nil
 		case step.Emit != nil:
 			if result.DryRun {
 				continue
@@ -197,6 +247,54 @@ func (e *Executor) executeOperationWorkflow(ctx context.Context, req Request, op
 				return result, ecerrors.WithActions(hookErr, combined)
 			}
 		}
+	}
+	return result, nil
+}
+
+// waiterAPIName names the API (or hook) behind a waiter for error action
+// attribution. Hook waiters declare their calls explicitly and have no probe.
+func (e *Executor) waiterAPIName(name string) string {
+	waitSpec, ok := e.spec.Waiters[name]
+	if !ok {
+		return ""
+	}
+	if waitSpec.Hook != "" {
+		return waitSpec.Hook
+	}
+	return e.spec.Probes[waitSpec.Probe].API
+}
+
+func isDerivedReadWorkflowHook(product, resource, name string) bool {
+	_, ok := spechooks.WorkflowHookByName(product, resource, name)
+	return ok
+}
+
+// runWorkflowHook executes a declarative derived-read hook step. The hook calls
+// the provider through an action-recording caller; not_found semantics are
+// applied by the workflow loop exactly as for a probe step.
+func (e *Executor) runWorkflowHook(ctx context.Context, step spec.WorkflowStep, execCtx ExecutionContext, ids []string) (ProbeResult, error) {
+	hook, ok := spechooks.WorkflowHookByName(e.spec.Product, e.spec.Resource, step.Hook)
+	if !ok {
+		return ProbeResult{}, ecerrors.Client("UnknownHook", fmt.Sprintf("workflow hook %q is not registered", step.Hook))
+	}
+	var actions []ecerrors.Action
+	hookResult, err := hook(ctx, operationHookCaller{caller: e.caller, actions: &actions}, cloneMap(execCtx.Input), ids)
+	result := ProbeResult{
+		Items:     hookResult.Items,
+		Total:     hookResult.Total,
+		HasTotal:  hookResult.HasTotal,
+		RequestID: hookResult.RequestID,
+		Actions:   actions,
+	}
+	if err != nil {
+		var appErr *ecerrors.AppError
+		if stderrors.As(err, &appErr) {
+			result.Actions = append(result.Actions, appErr.Actions()...)
+		}
+		if len(result.Actions) == 0 {
+			result.Actions = actionsFromError(err, step.Hook)
+		}
+		return result, err
 	}
 	return result, nil
 }
@@ -415,6 +513,7 @@ func (e *Executor) runSingleBinding(ctx context.Context, req Request, step spec.
 			if stderrors.As(err, &appErr) {
 				actions = append(actions, appErr.Actions()...)
 			}
+			actions = dedupeActions(actions)
 			if len(actions) == 0 {
 				actions = actionsFromError(err, transition.Call)
 			}
@@ -800,9 +899,9 @@ func (c operationHookCaller) CallRaw(ctx context.Context, operation string, requ
 		response, err = c.caller.Call(ctx, operation, request)
 	}
 	if err == nil && c.actions != nil {
-		requestID := ExtractString(response, "RequestId")
+		requestID := ExtractString(response, "$.RequestId")
 		if requestID == "" {
-			requestID = ExtractString(response, "requestId")
+			requestID = ExtractString(response, "$.requestId")
 		}
 		recordAction(c.actions, ecerrors.Action{RequestID: requestID, ActionName: operation})
 	}

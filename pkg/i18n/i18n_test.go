@@ -430,3 +430,24 @@ func findSubstring(s, sub string) bool {
 func ecerrorsPayload(code string, message string) ecerrors.ErrorPayload {
 	return ecerrors.ErrorPayload{Code: code, Message: message}
 }
+
+func TestACRRuleErrorPayloadsAreLocalized(t *testing.T) {
+	zh := NewLocalizer("zh-CN")
+	unknownType := ecerrorsPayload("InvalidRuleType", "fallback")
+	unknownType.Field = "bogus"
+	if got := zh.ErrorPayload(unknownType, false).Message; got != "未知规则类型 bogus" {
+		t.Fatalf("InvalidRuleType message = %q", got)
+	}
+	fieldMismatch := ecerrorsPayload("RuleTypeFieldMismatch", "fallback")
+	fieldMismatch.Field = "--sync-scope"
+	fieldMismatch.Detail = "build"
+	if got := zh.ErrorPayload(fieldMismatch, false).Message; got != "--sync-scope 不适用于规则类型 build" {
+		t.Fatalf("RuleTypeFieldMismatch message = %q", got)
+	}
+	filterMismatch := ecerrorsPayload("RuleTypeFilterMismatch", "fallback")
+	filterMismatch.Field = "--filter namespace"
+	filterMismatch.Detail = "subscription"
+	if got := zh.ErrorPayload(filterMismatch, false).Message; got != "--filter namespace 不适用于规则类型 subscription" {
+		t.Fatalf("RuleTypeFilterMismatch message = %q", got)
+	}
+}

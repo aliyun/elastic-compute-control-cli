@@ -1645,7 +1645,7 @@ func runSequentialCase(
 		var sr report.Step
 		var ok bool
 		if err := operations.execute(ctx, data, st.Locks, func() {
-			sr, ok = runStep(ctx, opt, execCfg, cl, scope, data, st, stepTimeout)
+			sr, ok = runStepWithPoll(ctx, opt, execCfg, cl, scope, data, st, stepTimeout)
 		}); err != nil {
 			sr = report.Step{Name: st.Name, Status: report.StatusError, Error: err.Error()}
 		}
@@ -1772,7 +1772,7 @@ func runDAGCase(
 			var sr report.Step
 			var ok bool
 			err := operations.execute(ctx, data, step.Locks, func() {
-				sr, ok = runStep(ctx, opt, execCfg, cl, scope, data, step, stepTimeout)
+				sr, ok = runStepWithPoll(ctx, opt, execCfg, cl, scope, data, step, stepTimeout)
 			})
 			if err != nil {
 				sr = report.Step{Name: step.Name, Status: report.StatusError, Error: err.Error()}
@@ -1897,6 +1897,82 @@ func annotateStep(result *report.Step, step scenario.Step) {
 // fence. Production keeps both no-op defaults.
 var teamCreateBeforeReplayLock = func(string) {}
 var teamDeleteBeforeReplayLock = func() {}
+
+// runStepWithPoll applies the opt-in bounded assertion-level polling policy.
+// Steps without poll run exactly once through runStep. A poll step re-runs the
+// whole command at a fixed interval until every expectation passes or the
+// bounded budget is exhausted. A run-context cancellation stops the retries
+// early and is reported as cancelled instead of exhausted. The report carries
+// the final attempt's full diagnostics plus the attempt count. Caselint
+// confines poll to read-only get/list commands without teardown, so a retry
+// never repeats a mutation.
+func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, cl *cleanup, scope *[]*cleanupItem, data map[string]any, st scenario.Step, timeout time.Duration) (report.Step, bool) {
+	if st.Poll == nil {
+		return runStep(ctx, opt, execCfg, cl, scope, data, st, timeout)
+	}
+	interval, budget, err := st.Poll.Durations()
+	if err != nil {
+		return report.Step{Name: st.Name, Status: report.StatusError, Error: err.Error()}, false
+	}
+	maxAttempts := int(budget/interval) + 1
+	start := time.Now()
+	var sr report.Step
+	var ok bool
+	attempt := 0
+	cancelled := false
+	for attempt = 1; attempt <= maxAttempts; attempt++ {
+		sr, ok = runStep(ctx, opt, execCfg, cl, scope, data, st, timeout)
+		if ok {
+			if attempt > 1 {
+				sr.PollAttempts = attempt
+			}
+			return sr, true
+		}
+		sr.PollAttempts = attempt
+		if attempt == maxAttempts || time.Since(start) >= budget {
+			break
+		}
+		if ctx.Err() != nil {
+			cancelled = true
+			break
+		}
+		opt.Logf("step %q poll attempt %d/%d failed (%s); retrying in %s", st.Name, attempt, maxAttempts, report.Scrub(pollAttemptSummary(sr)), interval)
+		select {
+		case <-ctx.Done():
+		case <-time.After(interval):
+		}
+		if ctx.Err() != nil {
+			cancelled = true
+			break
+		}
+	}
+	outcome := fmt.Sprintf("poll exhausted after %d attempts (interval %s, timeout %s)", attempt, interval, budget)
+	if cancelled {
+		outcome = fmt.Sprintf("poll cancelled after %d attempts (interval %s, timeout %s): %s", attempt, interval, budget, ctx.Err())
+	}
+	if sr.Error != "" {
+		sr.Error += "; " + outcome
+	} else {
+		sr.Error = outcome
+	}
+	return sr, false
+}
+
+func pollAttemptSummary(sr report.Step) string {
+	if sr.Error != "" {
+		return sr.Error
+	}
+	var failed []string
+	for _, check := range sr.Checks {
+		if !check.OK {
+			failed = append(failed, check.Path)
+		}
+	}
+	if len(failed) > 0 {
+		return "failed checks: " + strings.Join(failed, ", ")
+	}
+	return fmt.Sprintf("exit %d, want %d", sr.Exit, sr.WantExit)
+}
 
 func runStep(ctx context.Context, opt Options, execCfg execpkg.Config, cl *cleanup, scope *[]*cleanupItem, data map[string]any, st scenario.Step, timeout time.Duration) (report.Step, bool) {
 	if st.Local == nil && cl.journal != "" {

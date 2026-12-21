@@ -207,6 +207,9 @@ func TestIdentityCacheConcurrentCallersShareOneResolvedIdentity(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows intentionally disables identity cache persistence")
 	}
+	productionTimeout := identityLockTimeout
+	identityLockTimeout = 10 * time.Second
+	t.Cleanup(func() { identityLockTimeout = productionTimeout })
 	parent := filepath.Join(t.TempDir(), "missing-config-parent")
 	configPath := filepath.Join(parent, "config.json")
 	var calls atomic.Int32

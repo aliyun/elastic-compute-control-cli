@@ -36,6 +36,28 @@ type WorkflowOperation func(ctx context.Context, caller OperationCaller, state m
 type FieldMapper func(value any) any
 type BindingItemNormalizer func(value map[string]any, index int) (map[string]any, error)
 
+// WorkflowHookResult carries the items a declarative workflow hook step
+// derives. Items are already normalized to the resource view; the engine
+// applies not_found semantics and records the hook's API calls in actions.
+type WorkflowHookResult struct {
+	Items     []map[string]any
+	Total     int
+	HasTotal  bool
+	RequestID string
+}
+
+// WorkflowHook derives a read that the spec schema cannot express (for example
+// a client-side cross-page exact match). It calls the provider through caller
+// so every API invocation is recorded in actions.
+type WorkflowHook func(ctx context.Context, caller OperationCaller, input map[string]any, ids []string) (WorkflowHookResult, error)
+
+type AfterProbeResult struct {
+	Items    []map[string]any
+	Filtered bool
+}
+
+type AfterProbe func(ctx context.Context, caller OperationCaller, input map[string]any, items []map[string]any) (AfterProbeResult, error)
+
 type hookKey struct {
 	product  string
 	resource string
@@ -47,8 +69,10 @@ var (
 	beforeOperations = map[hookKey]BeforeOperation{}
 	afterErrors      = map[hookKey]AfterOperationError{}
 	workflowOps      = map[hookKey]WorkflowOperation{}
+	afterProbes      = map[hookKey]AfterProbe{}
 	fieldMappers     = map[hookKey]FieldMapper{}
 	itemNormalizers  = map[hookKey]BindingItemNormalizer{}
+	workflowHooks    = map[hookKey]WorkflowHook{}
 )
 
 func init() {
@@ -94,6 +118,19 @@ func WorkflowOperationHook(product, resource, name string) (WorkflowOperation, b
 	return hook, ok
 }
 
+func RegisterAfterProbe(product, resource, name string, hook AfterProbe) {
+	mu.Lock()
+	defer mu.Unlock()
+	afterProbes[hookKey{product: product, resource: resource, name: name}] = hook
+}
+
+func AfterProbeHook(product, resource, name string) (AfterProbe, bool) {
+	mu.RLock()
+	defer mu.RUnlock()
+	hook, ok := afterProbes[hookKey{product: product, resource: resource, name: name}]
+	return hook, ok
+}
+
 func RegisterFieldMapper(product, resource, field string, mapper FieldMapper) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -118,6 +155,19 @@ func RegisterBindingItemNormalizer(product, resource, name string, normalizer Bi
 	mu.Lock()
 	defer mu.Unlock()
 	itemNormalizers[hookKey{product: product, resource: resource, name: name}] = normalizer
+}
+
+func RegisterWorkflowHook(product, resource, name string, hook WorkflowHook) {
+	mu.Lock()
+	defer mu.Unlock()
+	workflowHooks[hookKey{product: product, resource: resource, name: name}] = hook
+}
+
+func WorkflowHookByName(product, resource, name string) (WorkflowHook, bool) {
+	mu.RLock()
+	defer mu.RUnlock()
+	hook, ok := workflowHooks[hookKey{product: product, resource: resource, name: name}]
+	return hook, ok
 }
 
 func NormalizeBindingItem(product, resource, name string, value map[string]any, index int) (map[string]any, bool, error) {

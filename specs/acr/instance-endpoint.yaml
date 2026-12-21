@@ -73,8 +73,8 @@ schema:
     create_dns_record:
       type: boolean
       description:
-        en: Applies only when linking a VPC. The default (false) skips creation of the PrivateZone service-linked role. If the role already exists, ACR still creates DNS records automatically. Set to true to create the role if needed and add DNS records.
-        zh-CN: 仅在添加 VPC 关联时生效。默认值 false 表示不自动创建 PrivateZone 服务关联角色。若角色已存在，仍会自动创建 DNS 解析记录。设为 true 时，ACR 会按需创建该角色，并自动创建解析记录。
+        en: only applies to vpc link additions; true creates the PrivateZone service-linked role if missing and automatically creates DNS records; false (default) skips creating the service-linked role, but DNS records are still created automatically when the role already exists
+        zh-CN: 仅对 vpc 添加关联生效；true 在 PrivateZone 服务关联角色缺失时自动创建该角色并自动创建解析记录；false（默认）不自动创建服务关联角色，角色已存在时关联 VPC 仍会自动创建解析记录
 
 controls:
   no_wait:

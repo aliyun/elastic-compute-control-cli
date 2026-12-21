@@ -7,6 +7,10 @@
 # and acknowledges cascade deletion of all images. The non-empty delete protection
 # step is gated on the pending acr.repository_image fixture and stays offline until
 # that fixture is prepared under separate authorization.
+# Image tag display (get --with-tags) and derived tag filtering (list --filter
+# tag=) are read-only additions: the empty-repository display steps run against
+# the run-scoped repository, while the non-empty display and hit-filter steps are
+# gated on the same acr.repository_image fixture.
 resource: acr/repository
 execution: dag
 needs: [acr_namespace_info]
@@ -50,6 +54,7 @@ steps:
       namespace: { eq: "{{.stack.acr_namespace}}" }
       repo_type: { eq: PRIVATE }
       tag_immutability: { eq: true }
+      $.actions: { exists: false }
 
   - name: get by name pair
     depends_on: [create]
@@ -62,6 +67,42 @@ steps:
     expect:
       id: { eq: "{{.repo_id}}" }
 
+  - name: get by id with tags
+    depends_on: [create]
+    run: >
+      ecctl acr repository get {{.repo_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --with-tags
+    at: $.repository
+    expect:
+      id: { eq: "{{.repo_id}}" }
+      name: { eq: "{{.resource_prefix}}-repo-a" }
+      tags: { type: array, len: 0 }
+      tag_count: { exists: false }
+      tags_next_token: { exists: false }
+      $.actions: { type: array, len: 2 }
+    assert:
+      - 'len($.actions[?(@.action_name == "GetRepository")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListRepoTag")]) == 1'
+
+  - name: get by name pair with tags
+    depends_on: [create]
+    run: >
+      ecctl acr repository get
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --namespace {{.stack.acr_namespace}}
+      --name {{.resource_prefix}}-repo-a
+      --with-tags
+    at: $.repository
+    expect:
+      id: { eq: "{{.repo_id}}" }
+      tags: { type: array, len: 0 }
+      tag_count: { exists: false }
+      $.actions: { type: array, len: 2 }
+    assert:
+      - 'len($.actions[?(@.action_name == "GetRepository")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListRepoTag")]) == 1'
+
   - name: list
     depends_on: [create]
     run: >
@@ -71,6 +112,33 @@ steps:
       --limit 100
     assert:
       - len($.repositories[?(@.id == "{{.repo_id}}")]) == 1
+
+  - name: list filter tag without match
+    depends_on: [create]
+    run: >
+      ecctl acr repository list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --filter tag=ecctl-absent-{{.run_id}}
+      --limit 100
+    expect:
+      $.repositories: { type: array, len: 0 }
+      $.total: { exists: false }
+      $.pagination.returned: { eq: 0 }
+      $.pagination.limit: { eq: 100 }
+    assert:
+      - 'len($.actions[?(@.action_name == "ListRepository")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListRepoTag")]) >= 1'
+
+  - name: list filter tag conflict
+    run: >
+      ecctl acr repository list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --filter tag=a --filter tag=b
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: ConflictingParameters }
+      $.actions: { exists: false }
 
   - name: update
     depends_on: [create]
@@ -88,7 +156,7 @@ steps:
       tag_immutability: { eq: false }
 
   - name: delete empty without force
-    depends_on: [get by id, get by name pair, list, update]
+    depends_on: [get by id, get by name pair, get by id with tags, get by name pair with tags, list, list filter tag without match, update]
     run: >
       ecctl acr repository delete {{.repo_id}}
       --instance {{.prerequisites.acr.instance.instance_id}}
@@ -104,6 +172,9 @@ steps:
       ecctl acr repository get {{.repo_id}}
       --instance {{.prerequisites.acr.instance.instance_id}}
     exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
     expect:
       $.error.kind: { eq: not_found }
 
@@ -119,6 +190,60 @@ steps:
       --region cn-beijing --output=json
     assert:
       - $.response.TotalCount >= 1
+
+  - name: fixture tags display
+    depends_on: [fixture has images]
+    requires_prerequisites: [acr.repository_image]
+    run: >
+      ecctl acr repository get {{.prerequisites.acr.repository_image.repo_id}}
+      --instance {{.prerequisites.acr.repository_image.instance_id}}
+      --with-tags
+    at: $.repository
+    expect:
+      id: { eq: "{{.prerequisites.acr.repository_image.repo_id}}" }
+      tags: { type: array, len: 2 }
+      tag_count: { eq: 2 }
+      tags_next_token: { exists: false }
+    capture:
+      fixture_namespace: namespace
+    assert:
+      - 'len($.repository.tags[?(@.tag == "v1")]) == 1'
+      - 'len($.repository.tags[?(@.tag == "v2")]) == 1'
+      - 'len($.repository.tags[?(@.tag == "v1" && @.digest != "" && @.image_id != "" && @.status != "" && @.image_create != "" && @.image_update != "")]) == 1'
+      - 'len($.repository.tags[?(@.tag == "v2" && @.digest != "" && @.image_id != "" && @.status != "" && @.image_create != "" && @.image_update != "")]) == 1'
+      - 'len($.repository.tags[?(@.image_size > 0)]) == 2'
+      - 'len($.actions[?(@.action_name == "GetRepository")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListRepoTag")]) == 1'
+
+  - name: fixture tag filter hit
+    depends_on: [fixture tags display]
+    requires_prerequisites: [acr.repository_image]
+    run: >
+      ecctl acr repository list
+      --instance {{.prerequisites.acr.repository_image.instance_id}}
+      --filter repo-namespace={{.fixture_namespace}}
+      --filter tag=v1
+      --limit 100
+    expect:
+      $.total: { exists: false }
+    assert:
+      - 'len($.repositories[?(@.id == "{{.prerequisites.acr.repository_image.repo_id}}")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListRepository")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListRepoTag")]) >= 1'
+
+  - name: fixture tag filter absent
+    depends_on: [fixture tags display]
+    requires_prerequisites: [acr.repository_image]
+    run: >
+      ecctl acr repository list
+      --instance {{.prerequisites.acr.repository_image.instance_id}}
+      --filter repo-namespace={{.fixture_namespace}}
+      --filter tag=ecctl-absent-{{.run_id}}
+      --limit 100
+    expect:
+      $.total: { exists: false }
+    assert:
+      - 'len($.repositories[?(@.id == "{{.prerequisites.acr.repository_image.repo_id}}")]) == 0'
 
   - name: delete non-empty is blocked
     depends_on: [fixture has images]
@@ -180,5 +305,8 @@ steps:
       ecctl acr repository get {{.repo_b_id}}
       --instance {{.prerequisites.acr.instance.instance_id}}
     exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
     expect:
       $.error.kind: { eq: not_found }

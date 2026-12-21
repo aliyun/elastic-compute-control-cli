@@ -302,6 +302,22 @@ func hasAction(stdout, name string) bool {
 	return false
 }
 
+func actionCount(stdout, name string) int {
+	var decoded map[string]any
+	if err := json.Unmarshal([]byte(stdout), &decoded); err != nil {
+		return 0
+	}
+	actions, _ := decoded["actions"].([]any)
+	count := 0
+	for _, raw := range actions {
+		action, _ := raw.(map[string]any)
+		if action["action_name"] == name {
+			count++
+		}
+	}
+	return count
+}
+
 func TestACRRepositoryGetByNamePair(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{responses: []map[string]any{

@@ -26,6 +26,176 @@ func TestCheckAcceptsValidCaseSet(t *testing.T) {
 	}
 }
 
+func TestCheckPollSafetyBoundary(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+		want bool
+	}{
+		{
+			name: "read-only get",
+			body: `
+resource: ecs/instance
+steps:
+  - name: absent
+    run: ecctl ecs instance get i-1
+    exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
+    expect:
+      $.error.kind: { eq: not_found }
+`,
+		},
+		{
+			name: "read-only list",
+			body: `
+resource: ecs/instance
+steps:
+  - name: empty list
+    run: ecctl ecs instance list
+    poll:
+      interval: 5s
+      timeout: 60s
+`,
+		},
+		{
+			name: "mutation delete",
+			body: `
+resource: ecs/instance
+steps:
+  - name: delete
+    run: ecctl ecs instance delete i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+`,
+			want: true,
+		},
+		{
+			name: "mutation create",
+			body: `
+resource: ecs/instance
+steps:
+  - name: create
+    run: ecctl ecs instance create --type t --tag ecctl-e2e=1 --tag run-id={{.run_id}}
+    teardown: ecctl ecs instance delete i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+`,
+			want: true,
+		},
+		{
+			name: "raw call",
+			body: `
+resource: ecs/instance
+steps:
+  - name: call
+    run: ecctl call ecs DescribeInstances
+    poll:
+      interval: 5s
+      timeout: 60s
+`,
+			want: true,
+		},
+		{
+			name: "local action",
+			body: `
+resource: ecs/instance
+steps:
+  - name: extract
+    local:
+      action: extract-tar-gzip
+      source: bundle.tar.gz
+      destination: out
+    poll:
+      interval: 5s
+      timeout: 60s
+`,
+			want: true,
+		},
+		{
+			name: "teardown forbidden",
+			body: `
+resource: ecs/instance
+steps:
+  - name: get with teardown
+    run: ecctl ecs instance get i-1
+    teardown: ecctl ecs instance delete i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+`,
+			want: true,
+		},
+		{
+			name: "invalid duration",
+			body: `
+resource: ecs/instance
+steps:
+  - name: absent
+    run: ecctl ecs instance get i-1
+    poll:
+      interval: soon
+      timeout: 60s
+`,
+			want: true,
+		},
+		{
+			name: "interval above timeout",
+			body: `
+resource: ecs/instance
+steps:
+  - name: absent
+    run: ecctl ecs instance get i-1
+    poll:
+      interval: 61s
+      timeout: 60s
+`,
+			want: true,
+		},
+		{
+			name: "timeout above cap",
+			body: `
+resource: ecs/instance
+steps:
+  - name: absent
+    run: ecctl ecs instance get i-1
+    poll:
+      interval: 5s
+      timeout: 301s
+`,
+			want: true,
+		},
+		{
+			name: "zero interval",
+			body: `
+resource: ecs/instance
+steps:
+  - name: absent
+    run: ecctl ecs instance get i-1
+    poll:
+      interval: 0s
+      timeout: 60s
+`,
+			want: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			_, cases, inputs, coveragePath := writeLintFixture(t, test.body, validCoverageYAML("cases/ecs/instance.yaml"))
+			rep, err := Check(Options{CasesDir: cases, InputsDir: inputs, CoveragePath: coveragePath})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := hasLintCode(rep, "invalid_poll"); got != test.want {
+				t.Fatalf("invalid_poll = %v, want %v; errors: %+v", got, test.want, rep.Errors)
+			}
+		})
+	}
+}
+
 func TestCheckRejectsMultipleCasesForOneResource(t *testing.T) {
 	_, cases, inputs, coveragePath := writeLintFixture(t, validCaseYAML(), validCoverageYAML("cases/ecs/instance.yaml"))
 	mustWrite(t, filepath.Join(cases, "ecs", "instance-readonly.yaml"), `
@@ -867,6 +1037,26 @@ steps:
 				t.Fatalf("expected %q, got %+v", tt.code, rep.Errors)
 			}
 		})
+	}
+}
+
+func TestCheckAllowsExpectedFailureCreateWithoutTeardown(t *testing.T) {
+	caseBody := `
+resource: ecs/instance
+steps:
+  - name: create rejected
+    run: ecctl ecs instance create --type {{.inputs.type}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+`
+	_, cases, inputs, coveragePath := writeLintFixture(t, caseBody, validCoverageYAML("cases/ecs/instance.yaml"))
+	rep, err := Check(Options{CasesDir: cases, InputsDir: inputs, CoveragePath: coveragePath})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasLintCode(rep, "missing_teardown") || hasLintCode(rep, "missing_run_tag") {
+		t.Fatalf("expected-failure create must not require teardown or tags, got %+v", rep.Errors)
 	}
 }
 

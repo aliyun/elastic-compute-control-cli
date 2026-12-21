@@ -19,7 +19,7 @@ Run `ecctl acr repository release <action> -h` for usage, or `ecctl schema acr.r
 ecctl acr repository release delete <release> [flags]
 ```
 
-Delete a single chart version. Without --force the CLI pages through ListChartRelease to confirm the target (chart, release) exists and returns NotFound when it does not. The preflight and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-present operation, and a version recreated by another client between the check and the deletion can still be deleted by the server. Pause writers that push to this repository before deleting it. --force skips the CLI existence preflight and lets the delete API decide the result; it does not change the precise single-version deletion semantics.
+Delete a single chart version. Without --force the CLI pages through ListChartRelease to confirm the target (chart, release) exists: an exhausted scan that confirms the version is absent returns NotFound, while exhausting the page guard without confirming absence returns IncompletePagination. The preflight and the deletion are separate API calls: even without --force this is not an atomic delete-only-if-present operation, and a version recreated by another client between the check and the deletion can still be deleted by the server. Pause writers that push to this repository before deleting it. --force skips the CLI existence preflight and lets the delete API decide the result; it does not change the precise single-version deletion semantics.
 
 - Kind: `mutation` · Risk: high
 - Synchronous: waits for `absent` (waiter `absent_after_delete`, timeout `300s`); use `--no-wait` to skip.
@@ -28,7 +28,7 @@ Delete a single chart version. Without --force the CLI pages through ListChartRe
 |---|---|---|
 | `ListChartRelease` | When `--force` does not equal `true`. | Confirm across all pages that the target (chart, release) exists before deleting it without --force. |
 | `DeleteChartRelease` | Every time the command runs. | Perform the resource operation. |
-| `ListChartRelease` | When `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
+| `ListChartRelease` | When `--no-wait` is not specified. | Wait until the target (chart, release) is absent by exact client-side tuple match across pages. (repeated) |
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

@@ -45,17 +45,21 @@ description: "浏览 ecctl 支持的全部公开产品和资源。"
 
 管理容器镜像服务企业版资源
 
-**7 个资源**
+**11 个资源**
 
 | 资源 | 描述 |
 |---|---|
+| [repository artifact-build-rule](./resources/acr/repository-artifact-build-rule.md) | 管理 ACR 企业版实例内镜像仓库的加速镜像构建规则 |
+| [repository build-record](./resources/acr/repository-build-record.md) | 管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录） |
 | [chart](./resources/acr/chart.md) | 管理 ACR 企业版实例内的 Helm Chart 命名空间与仓库 |
 | [instance custom-domain](./resources/acr/instance-custom-domain.md) | 管理 ACR 企业版实例的自定义访问域名与 SSL 证书绑定 |
 | [instance endpoint](./resources/acr/instance-endpoint.md) | 管理 ACR 企业版实例的网络访问入口（公网 / VPC） |
 | [instance](./resources/acr/instance.md) | 查询容器镜像服务企业版实例 |
 | [namespace](./resources/acr/namespace.md) | 管理容器镜像服务企业版命名空间 |
+| [instance privatelink-endpoint-service](./resources/acr/instance-privatelink-endpoint-service.md) | 管理容器镜像服务企业版实例的 PrivateLink 终端节点服务 |
 | [repository release](./resources/acr/repository-release.md) | 管理 ACR 企业版实例内 Chart 仓库下的 Helm Chart 版本 |
 | [repository](./resources/acr/repository.md) | 管理 ACR 企业版实例内的镜像仓库 |
+| [rule](./resources/acr/rule.md) | 管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型 |
 
 ## [AGENTRUN](../category/agentrun)
 

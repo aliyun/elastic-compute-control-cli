@@ -1,0 +1,74 @@
+# ACR PrivateLink endpoint service lifecycle inside a run-owned Enterprise
+# Edition instance. Per the maintainer's 2026-12-15 direction this case reuses
+# no existing resource: the instance fixture (acr_instance_privatelink) is
+# created for this run and refunded on teardown. The endpoint service is free
+# to enable and creates no endpoint. Without --force, delete first confirms via
+# ListPrivateLinkEndpoints that the service has no associated endpoints
+# (DependencyViolation otherwise); --force skips that check. A fresh instance
+# holds only this run's service, so the --limit 1 list page is also the last
+# page (has_more=false, no next_token).
+resource: acr/privatelink-endpoint-service
+needs: [acr_instance_privatelink]
+serial: true
+timeout: 25m
+
+steps:
+  - name: create
+    run: >
+      ecctl acr instance privatelink-endpoint-service create
+      --instance {{.stack.acr_instance_privatelink}}
+    at: $.privatelink_endpoint_service
+    expect:
+      id: { type: string, prefix: "creps-" }
+      status: { eq: RUNNING }
+      module_name: { eq: Registry }
+      instance: { eq: "{{.stack.acr_instance_privatelink}}" }
+    assert:
+      - len($.actions[?(@.action_name == "CreatePrivateLinkEndpointService")]) >= 1
+      - len($.actions[?(@.action_name == "GetPrivateLinkEndpointService")]) >= 1
+    capture:
+      service_id: id
+    teardown: >
+      ecctl acr instance privatelink-endpoint-service delete {{.service_id}}
+      --instance {{.stack.acr_instance_privatelink}} --force
+
+  - name: get
+    run: >
+      ecctl acr instance privatelink-endpoint-service get {{.service_id}}
+      --instance {{.stack.acr_instance_privatelink}}
+    at: $.privatelink_endpoint_service
+    expect:
+      id: { eq: "{{.service_id}}" }
+      status: { eq: RUNNING }
+      module_name: { eq: Registry }
+      instance: { eq: "{{.stack.acr_instance_privatelink}}" }
+
+  - name: list
+    run: >
+      ecctl acr instance privatelink-endpoint-service list
+      --instance {{.stack.acr_instance_privatelink}} --limit 1
+    expect:
+      $.pagination.limit: { eq: 1 }
+      $.pagination.returned: { eq: 1 }
+      $.pagination.has_more: { eq: false }
+      $.pagination.next_token: { exists: false }
+    assert:
+      - len($.privatelink_endpoint_services[?(@.id == "{{.service_id}}")]) == 1
+
+  - name: delete empty without force
+    run: >
+      ecctl acr instance privatelink-endpoint-service delete {{.service_id}}
+      --instance {{.stack.acr_instance_privatelink}}
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - len($.actions[?(@.action_name == "ListPrivateLinkEndpoints")]) >= 1
+      - len($.actions[?(@.action_name == "DeletePrivateLinkEndpointService")]) >= 1
+
+  - name: deleted service is absent
+    run: >
+      ecctl acr instance privatelink-endpoint-service get {{.service_id}}
+      --instance {{.stack.acr_instance_privatelink}}
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }

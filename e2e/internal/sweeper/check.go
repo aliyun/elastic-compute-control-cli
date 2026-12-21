@@ -37,10 +37,13 @@ var commandVerbs = map[string]bool{
 }
 
 var canonicalResourceAliases = map[string]string{
-	"ack/inspect-report":         "ack/report",
-	"ack/policy-instance":        "ack/instance",
-	"acr/instance-custom-domain": "acr/custom-domain",
-	"rg/policy-version":          "rg/version",
+	"ack/inspect-report":                        "ack/report",
+	"ack/policy-instance":                       "ack/instance",
+	"acr/instance-custom-domain":                "acr/custom-domain",
+	"acr/instance-privatelink-endpoint-service": "acr/privatelink-endpoint-service",
+	"acr/repository-artifact-build-rule":        "acr/artifact-build-rule",
+	"acr/repository-build-record":               "acr/build-record",
+	"rg/policy-version":                         "rg/version",
 }
 
 type CheckOptions struct {
@@ -93,6 +96,9 @@ func CheckConfig(opt CheckOptions) (*CheckReport, error) {
 		for _, st := range suite.Steps {
 			resource, verb := commandResourceVerb(st.Run)
 			if resource == "" || verb != "create" {
+				continue
+			}
+			if st.Exit != nil && *st.Exit != 0 {
 				continue
 			}
 			rep.LiveCreates++
