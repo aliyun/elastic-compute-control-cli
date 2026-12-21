@@ -134,3 +134,47 @@ func TestAPIConditionsPreserveQuotedDisjunctionsAndDryRunAlternatives(t *testing
 		t.Fatalf("alternative dry-run condition=%s", got)
 	}
 }
+
+func TestProbeHookAPICallsAreNotDescribedWhenReadbackIsCached(t *testing.T) {
+	resource := spec.ResourceSpec{
+		Probes: map[string]spec.Probe{"state": {
+			API: "DescribeThing",
+			Hooks: spec.ProbeHooks{
+				After:          []string{"derive_state"},
+				RecordAPICalls: true,
+				APICalls: []spec.HookAPICall{{
+					Hook:    "derive_state",
+					API:     "ListDerived",
+					Phase:   "derive",
+					Purpose: spec.LocalizedText{"en": "Derive state from related resources."},
+				}},
+			},
+		}},
+		Waiters: map[string]spec.Waiter{"ready": {Probe: "state"}},
+	}
+	operation := spec.Operation{Workflow: []spec.WorkflowStep{{Wait: "ready"}, {Probe: "state"}}}
+	calls := operationAPICalls(resource, operation, "en")
+	if len(calls) != 2 {
+		t.Fatalf("cached probe hook api calls leaked into trace: %+v", calls)
+	}
+	if calls[0].API != "DescribeThing" || calls[0].Phase != "wait" || calls[0].Cached {
+		t.Fatalf("wait call = %+v", calls[0])
+	}
+	cached := calls[1]
+	if cached.API != "DescribeThing" || cached.Phase != "readback" || !cached.Cached || cached.Repeated {
+		t.Fatalf("cached readback call = %+v", cached)
+	}
+	if cached.Purpose != "Return the final resource view." {
+		t.Fatalf("cached readback purpose = %q", cached.Purpose)
+	}
+
+	repeated := operationAPICalls(resource, spec.Operation{Workflow: []spec.WorkflowStep{{Wait: "ready"}, {Probe: "state"}, {Probe: "state"}}}, "en")
+	if len(repeated) != 3 || !repeated[1].Cached || !repeated[2].Cached {
+		t.Fatalf("cached probe state was not preserved across skipped hooks: %+v", repeated)
+	}
+
+	uncached := operationAPICalls(resource, spec.Operation{Workflow: []spec.WorkflowStep{{Probe: "state"}}}, "en")
+	if len(uncached) != 2 || uncached[0].Cached || uncached[1].API != "ListDerived" || uncached[1].Phase != "derive" || !uncached[1].Repeated {
+		t.Fatalf("uncached probe hook api calls missing from trace: %+v", uncached)
+	}
+}
