@@ -1,0 +1,488 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: event-rule
+kind: regional
+aliases: [er]
+display_name:
+  en: ACR event notification rule
+  zh-CN: ACR 事件通知规则
+description:
+  en: Manage event center notification rules of an ACR Enterprise Edition instance by instance and RuleId (list rule summaries, derived get, update event type/scope/channel/config, delete, and attach event history)
+  zh-CN: 按企业版实例与 RuleId 管理 ACR 事件中心通知规则（规则摘要列表、派生详情、更新事件类型/范围/渠道/配置、删除，以及附加事件历史）
+examples:
+  - ecctl acr event-rule list --instance <cri-id>
+  - ecctl acr event-rule get <crecr-id> --instance <cri-id>
+  - ecctl acr event-rule update <crecr-id> --instance <cri-id> --event-type cr:Artifact:BuildCompleted --event-scope INSTANCE
+  - ecctl acr event-rule delete <crecr-id> --instance <cri-id>
+
+identity:
+  field: id
+  prefix: crecr-
+  output_root:
+    one: event_rule
+    many: event_rules
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: event notification rule ID (RuleId, prefix crecr-)
+        zh-CN: 事件通知规则 ID（RuleId，前缀 crecr-）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    rule_name:
+      type: string
+      description:
+        en: rule name (RuleName)
+        zh-CN: 规则名称（RuleName）
+    event_channel:
+      type: string
+      description:
+        en: event channel (EventChannel); the only documented value is EVENT_BRIDGE
+        zh-CN: 事件渠道（EventChannel）；文档唯一取值 EVENT_BRIDGE
+      enum: [EVENT_BRIDGE]
+    event_type:
+      type: string
+      description:
+        en: event type (EventType)
+        zh-CN: 事件类型（EventType）
+      enum:
+        - cr:Artifact:DeliveryChainCompleted
+        - cr:Artifact:SynchronizationCompleted
+        - cr:Artifact:BuildCompleted
+        - cr:Artifact:ScanCompleted
+        - cr:Artifact:SigningCompleted
+    event_scope:
+      type: string
+      description:
+        en: event scope (EventScope); the API defaults to INSTANCE
+        zh-CN: 事件范围（EventScope）；API 默认 INSTANCE
+      enum: [INSTANCE, NAMESPACE, REPO]
+    namespaces:
+      type: string
+      repeatable: true
+      description:
+        en: namespaces where the rule takes effect (Namespaces, JSON array; required for NAMESPACE/REPO scope)
+        zh-CN: 规则生效的命名空间（Namespaces，JSON 数组；NAMESPACE/REPO 范围必填）
+    repo_names:
+      type: string
+      repeatable: true
+      description:
+        en: repository names where the rule takes effect (RepoNames, JSON array; required for REPO scope)
+        zh-CN: 规则生效的仓库名称（RepoNames，JSON 数组；REPO 范围必填）
+    repo_tag_filter_pattern:
+      type: string
+      description:
+        en: repository tag filter regular expression (RepoTagFilterPattern)
+        zh-CN: 仓库版本过滤正则表达式（RepoTagFilterPattern）
+    event_config:
+      type: string
+      description:
+        en: event notification configuration as a JSON string (EventConfig); notifyMethod must be http/https/dingding when present
+        zh-CN: 事件通知配置 JSON 字符串（EventConfig）；notifyMethod 若提供须为 http/https/dingding
+    rule_id:
+      type: string
+      description:
+        en: rule ID filter for event history (RuleId)
+        zh-CN: 事件历史的规则 ID 过滤（RuleId）
+    repo_namespace:
+      type: string
+      description:
+        en: repository namespace filter for event history (RepoNamespaceName)
+        zh-CN: 事件历史的仓库命名空间过滤（RepoNamespaceName）
+    repo:
+      type: string
+      description:
+        en: repository name filter for event history (RepoName)
+        zh-CN: 事件历史的仓库名称过滤（RepoName）
+
+controls:
+  records:
+    type: boolean
+    description:
+      en: list event history records instead of rule summaries
+      zh-CN: 列出事件历史记录而非规则摘要
+  with_records:
+    type: boolean
+    description:
+      en: attach the rule's event history to the get view
+      zh-CN: 在详情中附加该规则的事件历史
+  filter:
+    type: key_value
+    repeatable: true
+    description:
+      en: filter expression key=value for event history (event-type/rule-id/repo-namespace/repo)
+      zh-CN: 事件历史过滤表达式 key=value（event-type/rule-id/repo-namespace/repo）
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum event history records to return per page
+      zh-CN: 每页最多返回的事件历史记录数量
+  page:
+    type: integer
+    default: 1
+    description:
+      en: event history results page to return
+      zh-CN: 返回的事件历史结果页码
+  force:
+    type: boolean
+    default: false
+    description:
+      en: skip the CLI existence preflight and let the delete API decide the result
+      zh-CN: 跳过 CLI 存在性预检，结果由删除 API 决定
+  no_wait:
+    type: boolean
+    description:
+      en: return before the readback or delete waiter completes
+      zh-CN: 回读或删除等待完成前返回
+  timeout:
+    type: duration
+    description:
+      en: wait timeout; defaults to the delete waiter timeout (300s)
+      zh-CN: 等待超时时间；默认取删除 waiter 的超时（300s）
+
+probes:
+  rule_names:
+    api: ListEventCenterRuleName
+    request:
+      InstanceId: $.instance
+    response:
+      items: $.RuleNames
+      request_id: $.RequestId
+      fields:
+        rule_id: $.RuleId
+        rule_name: $.RuleName
+  records:
+    api: ListEventCenterRecord
+    request:
+      InstanceId: $.instance
+      EventType: $.event_type
+      RuleId: $.rule_id
+      RepoNamespaceName: $.repo_namespace
+      RepoName: $.repo
+      PageNo: $.page
+      PageSize: $.limit
+    response:
+      items: $.Records
+      total: $.TotalCount
+      request_id: $.RequestId
+      fields:
+        record_id: $.RecordId
+        rule_id: $.RuleId
+        instance_id: $.InstanceId
+        rule_name: $.RuleName
+        namespace: $.Namespace
+        repo_name: $.RepoName
+        tag: $.Tag
+        event_type: $.EventType
+        event_channel: $.EventChannel
+        event_notify_id: $.EventNotifyId
+        event_notify_method: $.EventNotifyMethod
+        create_time:
+          int: $.CreateTime
+        update_time:
+          int: $.UpdateTime
+  rule_records:
+    api: ListEventCenterRecord
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+      PageNo: $.page
+      PageSize: $.limit
+    response:
+      item: $
+      request_id: $.RequestId
+      fields:
+        records:
+          from: $.Records
+          each:
+            record_id: $.RecordId
+            rule_id: $.RuleId
+            instance_id: $.InstanceId
+            rule_name: $.RuleName
+            namespace: $.Namespace
+            repo_name: $.RepoName
+            tag: $.Tag
+            event_type: $.EventType
+            event_channel: $.EventChannel
+            event_notify_id: $.EventNotifyId
+            event_notify_method: $.EventNotifyMethod
+            create_time:
+              int: $.CreateTime
+            update_time:
+              int: $.UpdateTime
+          default_empty_array: true
+        records_total:
+          int: $.TotalCount
+        records_page:
+          int: $.PageNo
+        records_page_size:
+          int: $.PageSize
+  update_presence:
+    api: ListEventCenterRuleName
+    request:
+      InstanceId: $.instance
+    response:
+      items: $.RuleNames
+      request_id: $.RequestId
+      fields:
+        id: $.RuleId
+        rule_name: $.RuleName
+
+waiters:
+  present_after_update:
+    probe: update_presence
+    target: present
+    interval: 2s
+    timeout: 300s
+  absent_after_delete:
+    hook: find_event_rule
+    target: absent
+    interval: 2s
+    timeout: 300s
+    api_calls:
+      - hook: find_event_rule
+        api: ListEventCenterRuleName
+        phase: wait
+        purpose:
+          en: Wait until the event rule is absent by exact RuleId match.
+          zh-CN: 按 RuleId 精确匹配，等待事件通知规则不存在。
+
+bindings:
+  update_event_rule:
+    api: UpdateEventCenterRule
+    hooks:
+      before: [validate_event_rule_update]
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+      RuleName: $.rule_name
+      EventChannel: $.event_channel
+      EventType: $.event_type
+      EventScope: $.event_scope
+      Namespaces: $.namespaces
+      RepoNames: $.repo_names
+      RepoTagFilterPattern: $.repo_tag_filter_pattern
+      EventConfig: $.event_config
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+    request_id_from: $.RequestId
+  delete_event_rule:
+    api: DeleteEventCenterRule
+    hooks:
+      before: [ensure_event_rule_present]
+      record_api_calls: true
+      api_calls:
+        - hook: ensure_event_rule_present
+          api: ListEventCenterRuleName
+          phase: preflight
+          condition: input.force != true
+          purpose:
+            en: Confirm the event rule exists by exact RuleId match before deleting it without --force.
+            zh-CN: 未加 --force 删除前，按 RuleId 精确匹配确认事件通知规则存在。
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+      Force: $.force
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+    request_id_from: $.RequestId
+
+operations:
+  update:
+    examples:
+      - ecctl acr event-rule update <crecr-id> --instance <cri-id> --rule-name <name>
+      - ecctl acr event-rule update <crecr-id> --instance <cri-id> --event-scope NAMESPACE --namespaces <ns>
+    description:
+      en: Update an event notification rule's name/event type/scope/channel/config, then read back its id and name
+      zh-CN: 更新事件通知规则的名称/事件类型/范围/渠道/配置，并回读其 ID 与名称
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - rule_name
+        - event_channel
+        - event_type
+        - event_scope
+        - namespaces
+        - repo_names
+        - repo_tag_filter_pattern
+        - event_config
+      controls:
+        - no_wait
+        - timeout
+    require_any:
+      - raw: $.rule_name
+      - raw: $.event_channel
+      - raw: $.event_type
+      - raw: $.event_scope
+      - raw: $.namespaces
+      - raw: $.repo_names
+      - raw: $.repo_tag_filter_pattern
+      - raw: $.event_config
+    require_when:
+      - when_any: [event_scope=NAMESPACE]
+        require_any: [namespaces]
+      - when_any: [event_scope=REPO]
+        require_any: [namespaces]
+      - when_any: [event_scope=REPO]
+        require_any: [repo_names]
+    workflow:
+      - binding: update_event_rule
+      - wait: present_after_update
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - hook: find_event_rule
+        ids:
+          - $input.id
+        as: final
+        not_found: error
+        unless: input.no_wait
+        api_calls:
+          - hook: find_event_rule
+            api: ListEventCenterRuleName
+            phase: readback
+            purpose:
+              en: Read back the updated rule's id and name by exact RuleId match; the list API returns no other rule fields.
+              zh-CN: 按 RuleId 精确匹配回读更新后规则的 ID 与名称；列表接口不返回其它规则字段。
+      - emit:
+          fields:
+            id: $input.id
+        when: input.no_wait
+    output:
+      fields:
+        actions: $result.actions
+        event_rule: $result.item
+  delete:
+    examples:
+      - ecctl acr event-rule delete <crecr-id> --instance <cri-id>
+      - ecctl acr event-rule delete <crecr-id> --instance <cri-id> --force --no-wait
+    description:
+      en: Delete an event notification rule and wait until it is absent; without --force the CLI confirms the rule exists first
+      zh-CN: 删除事件通知规则并等待其不存在；未加 --force 时 CLI 先确认规则存在
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+      controls:
+        - force
+        - no_wait
+        - timeout
+    workflow:
+      - binding: delete_event_rule
+      - wait: absent_after_delete
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $input.id
+          deleted: true
+    output:
+      fields:
+        actions: $result.actions
+        deleted: $result.deleted
+        event_rule: $result.item
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr event-rule get <crecr-id> --instance <cri-id>
+      - ecctl acr event-rule get <crecr-id> --instance <cri-id> --with-records
+    description:
+      en: Get an event notification rule by exact RuleId match (derived from the rule list); --with-records attaches the rule's event history
+      zh-CN: 按 RuleId 精确匹配获取事件通知规则（由规则列表派生）；--with-records 附加该规则的事件历史
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+      controls:
+        - with_records
+        - limit
+        - page
+    workflow:
+      - hook: find_event_rule
+        ids:
+          - $input.id
+        not_found: error
+        api_calls:
+          - hook: find_event_rule
+            api: ListEventCenterRuleName
+            phase: readback
+            purpose:
+              en: Find the event rule by exact RuleId match within the instance.
+              zh-CN: 在实例内按 RuleId 精确匹配查找事件通知规则。
+      - probe: rule_records
+        ids:
+          - $input.id
+        when: input.with_records
+        merge: true
+    output:
+      fields:
+        actions: $result.actions
+        event_rule: $result.item
+  list:
+    examples:
+      - ecctl acr event-rule list --instance <cri-id>
+      - ecctl acr event-rule list --instance <cri-id> --records --filter rule-id=<crecr-id> --page 1 --limit 30
+    description:
+      en: List event notification rule summaries, or event history records with --records
+      zh-CN: 列出事件通知规则摘要；加 --records 列出事件历史记录
+    input:
+      fields:
+        - instance:
+            required: true
+      controls:
+        - records
+        - filter
+        - limit
+        - page
+    filters:
+      event-type:
+        target: event_type
+      rule-id:
+        target: rule_id
+      repo-namespace:
+        target: repo_namespace
+      repo:
+        target: repo
+    workflow:
+      - probe: records
+        many: true
+        when: input.records
+      - probe: rule_names
+        many: true
+        unless: input.records
+    output:
+      fields:
+        actions: $result.actions
+        event_rules:
+          value: $result.items
+          unless: input.records
+        event_records:
+          value: $result.items
+          when: input.records
+        total:
+          value: $result.total
+          when: input.records
+        pagination:
+          value: $result.pagination
+          when: input.records

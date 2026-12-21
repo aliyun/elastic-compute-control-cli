@@ -2450,6 +2450,50 @@
     },
     {
       "product": "acr",
+      "resource": "event-rule",
+      "binding": "delete_event_rule",
+      "api": "DeleteEventCenterRule",
+      "parameters": [
+        "InstanceId",
+        "RuleId"
+      ],
+      "covered": [
+        "InstanceId",
+        "RuleId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "event-rule",
+      "binding": "update_event_rule",
+      "api": "UpdateEventCenterRule",
+      "parameters": [
+        "EventChannel",
+        "EventConfig",
+        "EventScope",
+        "EventType",
+        "InstanceId",
+        "Namespaces",
+        "RepoNames",
+        "RepoTagFilterPattern",
+        "RuleId",
+        "RuleName"
+      ],
+      "covered": [
+        "EventChannel",
+        "EventConfig",
+        "EventScope",
+        "EventType",
+        "InstanceId",
+        "Namespaces",
+        "RepoNames",
+        "RepoTagFilterPattern",
+        "RuleId",
+        "RuleName"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "instance",
       "binding": "create_to_running",
       "api": "CreateInstance",

@@ -68,6 +68,7 @@ ecctl schema --list acr
 | `artifact-build-task` | `get`, `cancel`, `logs` |
 | `artifact-subscription-task` | `create`, `get`, `list` |
 | `chart` | `list`, `get`, `create`, `update`, `delete` |
+| `event-rule` | `list`, `get`, `update`, `delete` |
 | `instance custom-domain` | `create`, `update`, `delete`, `get` |
 | `instance` | `list`, `get`, `create`, `delete` |
 | `instance endpoint` | `update`, `get`, `list`, `disable`, `enable` |
