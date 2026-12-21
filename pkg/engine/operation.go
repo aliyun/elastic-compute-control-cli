@@ -505,14 +505,17 @@ func (e *Executor) runSingleBinding(ctx context.Context, req Request, step spec.
 	}
 	beforeHookRequest := cloneMap(request)
 	var hookActions []ecerrors.Action
-	request, hookActions, err = e.applyBeforeBindingHooks(ctx, binding, request)
+	var failingHookStart int
+	request, hookActions, failingHookStart, err = e.applyBeforeBindingHooks(ctx, binding, request)
 	if err != nil {
 		if binding.Hooks.RecordAPICalls {
-			hookCalls := append([]ecerrors.Action(nil), hookActions...)
+			hookCalls := append([]ecerrors.Action(nil), hookActions[:failingHookStart]...)
+			failingHookCalls := append([]ecerrors.Action(nil), hookActions[failingHookStart:]...)
 			var appErr *ecerrors.AppError
 			if stderrors.As(err, &appErr) {
-				hookCalls = appendDistinctActions(hookCalls, appErr.Actions()...)
+				failingHookCalls = appendDistinctActions(failingHookCalls, appErr.Actions()...)
 			}
+			hookCalls = append(hookCalls, failingHookCalls...)
 			actions := append(append([]ecerrors.Action(nil), result.Actions...), hookCalls...)
 			if len(actions) == 0 {
 				actions = actionsFromError(err, transition.Call)
@@ -842,24 +845,25 @@ func recordCapture(result *Result, execCtx ExecutionContext, name string, captur
 	execCtx.Captures[name] = capture
 }
 
-func (e *Executor) applyBeforeBindingHooks(ctx context.Context, binding spec.Binding, request map[string]any) (map[string]any, []ecerrors.Action, error) {
+func (e *Executor) applyBeforeBindingHooks(ctx context.Context, binding spec.Binding, request map[string]any) (map[string]any, []ecerrors.Action, int, error) {
 	var actions []ecerrors.Action
 	var collector *[]ecerrors.Action
 	if binding.Hooks.RecordAPICalls {
 		collector = &actions
 	}
 	for _, name := range binding.Hooks.Before {
+		hookStart := len(actions)
 		hook, ok := spechooks.BeforeOperationHook(e.spec.Product, e.spec.Resource, name)
 		if !ok {
-			return nil, actions, ecerrors.Client("UnknownHook", fmt.Sprintf("before hook %q is not registered", name))
+			return nil, actions, hookStart, ecerrors.Client("UnknownHook", fmt.Sprintf("before hook %q is not registered", name))
 		}
 		resolved, err := hook(ctx, operationHookCaller{caller: e.caller, actions: collector}, request)
 		if err != nil {
-			return nil, actions, err
+			return nil, actions, hookStart, err
 		}
 		request = resolved
 	}
-	return request, actions, nil
+	return request, actions, len(actions), nil
 }
 
 func (e *Executor) applyAfterErrorBindingHooks(ctx context.Context, binding spec.Binding, request map[string]any, err error) error {
