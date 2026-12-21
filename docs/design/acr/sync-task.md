@@ -8,7 +8,7 @@
 
 canonical ID：`acr.sync-task`，产品级资源，**无父资源**。同步任务由「源实例 InstanceId + SyncTaskId」定位，目标实例/目标仓库是任务属性而非资源层级，故不嵌套在 `instance` 或 `repository` 下（先例：`specs/acr/rule.yaml` 亦为产品级资源，实例仅作作用域 flag）。
 
-API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@aeefa2238d97887bc998f6f446633e61ac87eeef`（`internal/openapimeta/manifest.json`）已含 `cr/2018-12-01`，本资源 5 个目标 API 全部在锁内；参数必填性、类型、响应字段已逐项与官方文档核对一致（2026-12-18，`make metadata-prepare` 后离线核对 canonical JSON）。
+API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS，POST）。固定元数据锁 `aliyun/aliyun-openapi-meta@0ad5159c3f0438bd776df27582e6c70335f1cf9c`（`internal/openapimeta/manifest.json`，随 #288 基线前移）已含 `cr/2018-12-01`，本资源 5 个目标 API 全部在锁内；参数必填性、类型、响应字段已逐项与官方文档核对一致（2026-12-18 对旧锁 `aeefa2238d97` 离线核对 canonical JSON；2026-12-21 复核新旧锁中 5 个 API 的 canonical JSON 语义逐项一致，原核对结论继续有效）。
 
 kind：`regional`；identity.field：`id`；identity.prefix：`rst-`；output_root：one=`sync_task`、many=`sync_tasks`。接入点为地域化 `cr.<region>.aliyuncs.com`，5 个 API 均无 `RegionId` 请求参数，地域由用户配置决定；`TargetRegionId` 是目标实例地域，属于任务属性，不参与本命令的端点解析。
 
@@ -90,7 +90,7 @@ ecctl acr sync-task cancel <rst-id> --instance <cri-source-id>
 输出与回读：
 
 - 两个 create API 的响应只有 `SyncTaskId`（`rst-` 前缀）与 `Code`/`IsSuccess`/`RequestId`，binding 以 `id_from: $.SyncTaskId` 取 ID。
-- 同步默认：create 后等待任务到达终态，再经 `GetRepoSyncTask` 回读完整视图（`actions[]` 含 create 与回读调用）。终态集合为 `SUCCESS`/`ERROR`/`CANCELED`；过渡态含官方记载的 `PENDING`/`SYNCHRONIZING` 与实测补充的 `RECORDED`/`SECOND_PHASE`（见「状态机与等待语义」）。waiter 正向匹配终态：`detail` probe 的 after hook `mark_sync_task_settled` 派生内部指示字段 `settled`，waiter 用既有 `match.fields: {settled: "true"}` 单值相等判定（机制决策见「状态机与等待语义」）；不使用 `match.excludes` 负向排除（live R1 实证官方未记载中间态会提前误判 settled），也不使用 `failure.states` 把 `ERROR` 判成命令失败。
+- 同步默认：create 后等待任务到达终态，再经 `GetRepoSyncTask` 回读完整视图（`actions[]` 含 create 与回读调用）。终态集合为 `SUCCESS`/`ERROR`/`CANCELED`；过渡态含官方记载的 `PENDING`/`SYNCHRONIZING` 与实测补充的 `RECORDED`/`SECOND_PHASE`（见「状态机与等待语义」）。waiter 正向匹配终态：waiter 专用只读 probe `wait_status`（同一 `GetRepoSyncTask`，`response.fields` 仅 `id`/`status`）的 after hook `mark_sync_task_settled` 派生内部指示字段 `settled`，settled waiter 用既有 `match.fields: {settled: "true"}` 单值相等判定（机制决策见「状态机与等待语义」）；回读仍用干净的 `detail` probe，输出不含 `settled`。不使用 `match.excludes` 负向排除（live R1 实证官方未记载中间态会提前误判 settled），也不使用 `failure.states` 把 `ERROR` 判成命令失败。
 - `ERROR` 是任务的正常终态而非 CLI 失败：命令以 exit 0 返回资源视图（`status=ERROR`、`progress=0`、`task_issue` 给出失败原因），由调用方按状态分支；只有云 API 拒绝或等待超时才非零退出。
 - `--no-wait`：跳过终态等待与回读，直接返回任务 ID（供外部编排轮询 `get`）；`--timeout` 覆盖等待预算。create 默认等待预算 900s（镜像同步耗时随镜像体积与跨地域链路变化）。
 - 无幂等 token：两个 API 均无 `ClientToken`，重复 create 会创建新任务，不做客户端去重。
@@ -162,7 +162,9 @@ ecctl acr sync-task cancel <rst-id> --instance <cri-source-id>
 
 状态比较大小写不敏感（引擎既有语义），输出保留服务端原值。`get`/`list` 为纯读，不内置 watch/follow，也不隐式等待；持续观察由调用方轮询。
 
-**等待机制决策（R3 修订，2026-12-18）**：live R1 实证 settled waiter 的 `match.excludes` 负向排除在官方未记载中间态 `RECORDED`/`SECOND_PHASE` 处提前停止（约 6s 误判终态，create 返回非终态视图）；D1 实证小镜像约 18s 可达 `SUCCESS`，同步链路本身正常（证据：Harness Memory `72275b60`、执行端本地证据目录 `ecctl-250-live-r1/`）。现有 waiter schema 仅支持单值相等（`fields`）、全包含（`contains`）、排除（`excludes`）与单目标 `state_only`，match 表达式只从执行上下文解析，无法直接表达「status ∈ 终态集合」的正向 any-of。候选机制取舍：① 为共享引擎新增通用 any-of 匹配器——跨资源 schema/引擎变更，扩大审查与覆盖面，超出本次单资源修复边界；③ 扩充 `excludes` 列表——仍为负向匹配，对未记载中间态脆弱，已被 R1 证伪。选定 ②：`detail` probe 注册资源级 after hook `mark_sync_task_settled`，按 `status ∈ {SUCCESS, ERROR, CANCELED}`（大小写不敏感）派生内部指示字段 `settled`（`"true"`/`"false"`），waiter 改用既有 `match.fields: {settled: "true"}` 正向单值匹配。该 hook 属 spec schema 无法表达的规范化（仓库规则允许 Go hook 承担），先例为 `specs/acr/repository.yaml` 的 probe after hook `normalize_repository_tags_page`；零引擎/schema 变更，纯派生零额外云调用。派生字段不声明进 probe `response.fields`，CLI 输出按声明字段裁剪，get/list/create 回读视图不变。未知状态一律视为非终态继续等待：即使服务未来新增终态，最坏结果是等待超时退出（fail-closed），不会误报成功。
+**等待机制决策（R3 修订 2026-12-18；R4 修订 2026-12-21）**：live R1 实证 settled waiter 的 `match.excludes` 负向排除在官方未记载中间态 `RECORDED`/`SECOND_PHASE` 处提前停止（约 6s 误判终态，create 返回非终态视图）；D1 实证小镜像约 18s 可达 `SUCCESS`，同步链路本身正常（证据：Harness Memory `72275b60`、执行端本地证据目录 `ecctl-250-live-r1/`）。现有 waiter schema 仅支持单值相等（`fields`）、全包含（`contains`）、排除（`excludes`）与单目标 `state_only`，match 表达式只从执行上下文解析，无法直接表达「status ∈ 终态集合」的正向 any-of。候选机制取舍：① 为共享引擎新增通用 any-of 匹配器——跨资源 schema/引擎变更，扩大审查与覆盖面，超出本次单资源修复边界；③ 扩充 `excludes` 列表——仍为负向匹配，对未记载中间态脆弱，已被 R1 证伪。选定 ②（R4 修订挂载点）：新增 waiter 专用只读 probe `wait_status`（同一 `GetRepoSyncTask`，请求定位参数与 `detail` 一致：`InstanceId`/`SyncTaskId`；`response.fields` 仅 `id`/`status`），在其上注册资源级 after hook `mark_sync_task_settled`，按 `status ∈ {SUCCESS, ERROR, CANCELED}`（大小写不敏感）派生内部指示字段 `settled`（`"true"`/`"false"`）；settled waiter 改为 `probe: wait_status` + 既有 `match.fields: {settled: "true"}` 正向单值匹配，interval/timeout 不变。`detail` probe 不挂 hook，get/list/create/cancel 回读继续走 `detail`。该 hook 属 spec schema 无法表达的规范化（仓库规则允许 Go hook 承担），先例为已合入的 `specs/acr/repository-build-record.yaml`（#289）：waiter 专用 probe `wait_status` + after hook `normalize_build_record_wait_status` 派生指示值、回读用干净 `detail`，同一模式；零引擎/schema 变更，纯派生零额外云调用（waiter 轮询与回读各一次 API，与原设计一致）。未知状态一律视为非终态继续等待：即使服务未来新增终态，最坏结果是等待超时退出（fail-closed），不会误报成功。
+
+**R4 前提修正（2026-12-21）**：R3 设计「派生字段不声明进 probe `response.fields`，CLI 输出按声明字段裁剪，回读视图不变」的前提被 scratch 实证否证——引擎 `mapProbeItem` 先按声明字段构造 item，随后 `applyAfterProbeHooks` 直接改写 items；CLI `resourceActionPayload` 原样输出 `result.Item`，无 schema 裁剪。hook 挂 `detail` 时实测 create 回读视图泄漏未声明字段 `settled`。waiter 专用 probe 的结果不进入命令输出，故 hook 挂 `wait_status` 时回读视图天然不变；同一 scratch 用例实测 create 全程等待 `RECORDED→SYNCHRONIZING→SECOND_PHASE→SUCCESS`（4 轮轮询 + 1 次回读），回读视图仅含声明字段（证据：执行端本地证据目录 `ecctl-250-impl-r4/`、Harness Memory `c57a4263`）。
 
 ## 错误归一（cr HTTP200 业务码）
 
@@ -203,7 +205,7 @@ E2E 前置另需（均已由既有资源覆盖）：`cr:CreateSyncRule`/`cr:List
 - `acr.rule --rule-type sync` 的输入输出逐字节不变，本资源只读用 `SyncRuleId`。
 - 新增 `pkg/aliyun/acr_sync_task.go` 的业务码映射只作用于本资源的 5 个 API，不影响其它 cr 资源的归一结果。
 - 共享文件（catalog 生成物、drift-baseline、e2e coverage、website 参考页、cli-design-rules 第 7 节）均为追加式增量。
-- R3 等待修复不改共享引擎与 waiter schema：仅新增资源内 probe after hook，并调整本资源 spec 的 waiter、status 枚举与 create 帮助文案（「等待任务离开 PENDING/SYNCHRONIZING」改为「等待任务到达终态 SUCCESS/ERROR/CANCELED」）；`settled` 派生字段不进入输出声明，get/list/create 回读视图不变；`canceled` waiter（`state_only` + `failure.states`）不变。
+- 等待修复（R3/R4）不改共享引擎与 waiter schema：仅在本资源内新增 waiter 专用只读 probe `wait_status`（同一 `GetRepoSyncTask`，仅 `id`/`status`）及其 after hook，并调整本资源 spec 的 settled waiter（probe 改 `wait_status`、`match.fields` 正向匹配 `settled`）、status 枚举与 create 帮助文案（「等待任务离开 PENDING/SYNCHRONIZING」改为「等待任务到达终态 SUCCESS/ERROR/CANCELED」）；`detail` probe 与 get/list/create/cancel 回读视图不变，`settled` 仅存在于 waiter 轮询结果、不进入任何命令输出；`canceled` waiter（`state_only` + `failure.states`，probe `detail`）不变。
 
 ## 验证与清理（E2E）
 
@@ -234,7 +236,7 @@ canonical 用例 `e2e/cases/acr/sync-task-lifecycle.yaml`（coverage 资源键 `
 
 门禁：先 `make -C e2e lint`；public 用例 runner 参数 `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线检查整个匹配能力面并拒绝无效条目；live 只跑本资源变更/新增操作（create/get/list/cancel）及必要依赖（实例、命名空间、仓库、同步规则的创建与清理，镜像推送前置，ListRepoTag 回读），逐项 `live-pass`、无新增 `offline`/invalid、清理已确认。每个操作 live 轮次上限 3（复现、一次诊断重跑、最终公开验证）。
 
-R3 修复候选的 live 预算：R1（复现）与 D1（唯一诊断轮）已消耗，仅余最终公开验证一轮；回归断言为 create（手动/规则/冲突路径）回读必为终态（`SUCCESS`/`ERROR`/`CANCELED`），不得停在 `RECORDED`/`SECOND_PHASE` 等中间态。离线侧新增 hook 单测（终态/中间态/未知状态分支）与 waiter 匹配契约测试，并重跑 `make generate` 核对 catalog。
+修复候选（R4）的 live 预算：R1（复现）与 D1（唯一诊断轮）已消耗，仅余最终公开验证一轮；回归断言为 create（手动/规则/冲突路径）回读必为终态（`SUCCESS`/`ERROR`/`CANCELED`），不得停在 `RECORDED`/`SECOND_PHASE` 等中间态，且回读视图不含内部派生字段 `settled`。离线侧新增 hook 单测（终态/中间态/未知状态分支）、waiter 匹配契约测试与输出不泄漏断言（waiter 挂 `wait_status` 时 get/create 回读键集合与声明字段一致），并重跑 `make generate` 核对 catalog。
 
 ## 待核实契约（live 观察项，不阻塞设计）
 
@@ -266,7 +268,7 @@ R3 修复候选的 live 预算：R1（复现）与 D1（唯一诊断轮）已消
 - [同账号同步实例（源标准版/高级版、目标经济版起、目标命名空间/仓库要求、OSS 存储计费、公共云地域限制）](https://help.aliyun.com/zh/acr/user-guide/replicate-images-between-instances-in-the-same-account)
 - [CreateRepoSyncRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createreposyncrule) / [ListRepoSyncRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listreposyncrule) / [DeleteRepoSyncRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deletereposyncrule)（同步规则前置的 RAM 授权项）
 - [GetAuthorizationToken](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getauthorizationtoken) / [CreateRepoTag](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createrepotag) / [ListRepoTag](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepotag)（E2E 前置与回读）
-- 固定元数据锁 `aliyun/aliyun-openapi-meta@aeefa2238d97887bc998f6f446633e61ac87eeef`（`cr/2018-12-01`；2026-12-18 `make metadata-prepare` 后对 5 个 API 的参数必填性/类型/响应字段逐项离线核对，与上述官方页面一致）
+- 固定元数据锁 `aliyun/aliyun-openapi-meta@0ad5159c3f0438bd776df27582e6c70335f1cf9c`（`cr/2018-12-01`；2026-12-18 对旧锁 `aeefa2238d97` 逐项离线核对 5 个 API 的参数必填性/类型/响应字段，与上述官方页面一致；2026-12-21 复核新旧锁 canonical JSON 语义逐项一致）
 - [Issue #250](https://github.com/aliyun/elastic-compute-control-cli/issues/250)（范围与验收）；承接 [#147](https://github.com/aliyun/elastic-compute-control-cli/issues/147)，关联 [#241](https://github.com/aliyun/elastic-compute-control-cli/issues/241)（已并入 `acr.rule`）
-- 既有实测与设计先例：`docs/design/acr/rule.md`（sync 规则、run-scoped 实例与清理）、`docs/design/acr/instance-endpoint.md`（稳态 waiter 的 match 表达先例）、`docs/design/ack/task.md`（任务取消语义）、`docs/design/acr/repository-release.md`（per-product 业务码归一与 E2E 前置写法）、`specs/acr/repository.yaml`（probe after hook 规范化先例 `normalize_repository_tags_page`）
-- Harness Memory：`eb5258f1`（Enterprise_Basic 不支持 sync，`INSATNCE_UNSUPPORT_CAPABILITY`）、`b732b220`（cr HTTP200 业务码需显式 NotFound 归一）、`80f867aa`（RAM 授权项以官方授权表为准）、`552b0624`（ListRepoTag TotalCount 实测类型、托管 Bucket 重建后镜像推送恢复）、`72275b60`（sync-task 实测状态机 RECORDED/SECOND_PHASE 与正向终态等待，#250 live R1+D1）
+- 既有实测与设计先例：`docs/design/acr/rule.md`（sync 规则、run-scoped 实例与清理）、`docs/design/acr/instance-endpoint.md`（稳态 waiter 的 match 表达先例）、`docs/design/ack/task.md`（任务取消语义）、`docs/design/acr/repository-release.md`（per-product 业务码归一与 E2E 前置写法）、`specs/acr/repository.yaml`（probe after hook 规范化先例 `normalize_repository_tags_page`）、`specs/acr/repository-build-record.yaml`（waiter 专用 probe `wait_status` + after hook 派生指示值、回读用干净 `detail` 的已合入先例，#289）
+- Harness Memory：`eb5258f1`（Enterprise_Basic 不支持 sync，`INSATNCE_UNSUPPORT_CAPABILITY`）、`b732b220`（cr HTTP200 业务码需显式 NotFound 归一）、`80f867aa`（RAM 授权项以官方授权表为准）、`552b0624`（ListRepoTag TotalCount 实测类型、托管 Bucket 重建后镜像推送恢复）、`72275b60`（sync-task 实测状态机 RECORDED/SECOND_PHASE 与正向终态等待，#250 live R1+D1）、`c57a4263`（输出不按声明字段裁剪，waiter 派生指示字段须挂 waiter 专用 probe，#250 implement R4）
