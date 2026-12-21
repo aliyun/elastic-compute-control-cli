@@ -967,37 +967,6 @@ func mergeProbeResult(result *Result, probeResult ProbeResult) {
 	}
 }
 
-// applyAuthoritativeProbeFields makes a merge probe the sole source of the
-// fields it declares. mergeProbeResult only overwrites non-empty values, so a
-// value synthesized by an earlier step (for example a waiter terminal marker)
-// would survive a readback that omits the field. Declared fields the probe did
-// not return are dropped instead of keeping the stale value.
-func applyAuthoritativeProbeFields(result *Result, probeResult ProbeResult, probe spec.Probe) {
-	if result.Item == nil {
-		return
-	}
-	observed := map[string]any{}
-	if len(probeResult.Items) > 0 {
-		observed = probeResult.Items[0]
-	}
-	declared := map[string]bool{}
-	for field := range probe.Response.Fields {
-		declared[field] = true
-	}
-	if probe.Response.ID != "" {
-		declared["id"] = true
-	}
-	if probe.Response.State != "" {
-		declared["status"] = true
-	}
-	for field := range declared {
-		if value, ok := observed[field]; ok && !isEmpty(value) {
-			continue
-		}
-		delete(result.Item, field)
-	}
-}
-
 func appendWorkflowProbeResult(result *Result, probeResult ProbeResult) {
 	if probeResult.NextToken != "" {
 		result.NextToken = probeResult.NextToken

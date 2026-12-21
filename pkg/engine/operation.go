@@ -160,9 +160,6 @@ func (e *Executor) executeOperationWorkflow(ctx context.Context, req Request, op
 			}
 			if step.Merge {
 				mergeProbeResult(&result, probeResult)
-				if step.Authoritative {
-					applyAuthoritativeProbeFields(&result, probeResult, e.spec.Probes[step.Probe])
-				}
 			} else if step.Append {
 				appendWorkflowProbeResult(&result, probeResult)
 			} else {

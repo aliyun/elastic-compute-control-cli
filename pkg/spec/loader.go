@@ -696,23 +696,22 @@ type OperationCall struct {
 }
 
 type WorkflowStep struct {
-	Binding       string        `yaml:"binding"`
-	WaitUnless    string        `yaml:"wait_unless"`
-	Wait          string        `yaml:"wait"`
-	Probe         string        `yaml:"probe"`
-	Hook          string        `yaml:"hook"`
-	APICalls      []HookAPICall `yaml:"api_calls"`
-	Many          bool          `yaml:"many"`
-	IDs           []string      `yaml:"ids"`
-	As            string        `yaml:"as"`
-	NotFound      string        `yaml:"not_found"`
-	When          string        `yaml:"when"`
-	WhenAny       []string      `yaml:"when_any"`
-	Merge         bool          `yaml:"merge"`
-	Authoritative bool          `yaml:"authoritative"`
-	Append        bool          `yaml:"append"`
-	Unless        string        `yaml:"unless"`
-	Emit          any           `yaml:"emit"`
+	Binding    string        `yaml:"binding"`
+	WaitUnless string        `yaml:"wait_unless"`
+	Wait       string        `yaml:"wait"`
+	Probe      string        `yaml:"probe"`
+	Hook       string        `yaml:"hook"`
+	APICalls   []HookAPICall `yaml:"api_calls"`
+	Many       bool          `yaml:"many"`
+	IDs        []string      `yaml:"ids"`
+	As         string        `yaml:"as"`
+	NotFound   string        `yaml:"not_found"`
+	When       string        `yaml:"when"`
+	WhenAny    []string      `yaml:"when_any"`
+	Merge      bool          `yaml:"merge"`
+	Append     bool          `yaml:"append"`
+	Unless     string        `yaml:"unless"`
+	Emit       any           `yaml:"emit"`
 }
 
 func Load(raw []byte) (ResourceSpec, error) {
@@ -1369,9 +1368,6 @@ func Validate(spec ResourceSpec) error {
 				if _, ok := spec.Probes[step.Probe]; !ok {
 					return fmt.Errorf("operation %q workflow step %d references unknown probe %q", name, i, step.Probe)
 				}
-			}
-			if step.Authoritative && (step.Probe == "" || !step.Merge) {
-				return fmt.Errorf("operation %q workflow step %d authoritative requires a merge probe step", name, i)
 			}
 			if step.Hook != "" {
 				if step.Binding != "" || step.Wait != "" || step.Probe != "" || step.Emit != nil {

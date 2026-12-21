@@ -358,62 +358,11 @@ func TestACRBuildRecordCancelNoWait(t *testing.T) {
 	}
 }
 
-func buildRecordDetailResponseWithoutStatus(recordID, requestID string) map[string]any {
-	detail := buildRecordDetailResponseForID(recordID, requestID)
-	delete(detail, "Status")
-	return detail
-}
-
 func executeBuildRecordError(t *testing.T, caller *buildRecordCaller, action string, input map[string]any, timeout time.Duration) (engine.Result, error) {
 	t.Helper()
 	restore := engine.SetTimeScaleForTest(0.001)
 	defer restore()
 	return engine.NewExecutor(buildRecordSpec(t), caller).Execute(context.Background(), engine.Request{Action: action, Input: input, Timeout: timeout})
-}
-
-func TestACRBuildRecordCreateDetailMissingStatusOmitsStatus(t *testing.T) {
-	emptyStatus := buildRecordDetailResponseForID("uuid-1", "req-detail")
-	emptyStatus["Status"] = ""
-	for _, tc := range []struct {
-		name   string
-		detail map[string]any
-	}{
-		{name: "missing", detail: buildRecordDetailResponseWithoutStatus("uuid-1", "req-detail")},
-		{name: "empty", detail: emptyStatus},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			caller := &buildRecordCaller{responses: []map[string]any{
-				{"BuildRecordId": "uuid-1", "Code": "success", "IsSuccess": true, "RequestId": "req-create"},
-				buildRecordStatusResponse("SUCCESS", "req-status"),
-				tc.detail,
-			}}
-			result := executeBuildRecord(t, caller, "create", map[string]any{"instance": "cri-1", "repository": "crr-1", "rule": "crbr-1"})
-			if result.Item["id"] != "uuid-1" || result.Item["build_status"] != "SUCCESS" {
-				t.Fatalf("item = %#v", result.Item)
-			}
-			if _, leaked := result.Item["status"]; leaked {
-				t.Fatalf("detail without Status must omit status, got %#v", result.Item)
-			}
-			if result.Item["start_time"] != 1568718698000 {
-				t.Fatalf("detail fields lost: %#v", result.Item)
-			}
-		})
-	}
-}
-
-func TestACRBuildRecordCancelDetailMissingStatusOmitsStatus(t *testing.T) {
-	caller := &buildRecordCaller{responses: []map[string]any{
-		{"Code": "success", "IsSuccess": true, "RequestId": "req-cancel"},
-		buildRecordStatusResponse("CANCELED", "req-status"),
-		buildRecordDetailResponseWithoutStatus("uuid-1", "req-detail"),
-	}}
-	result := executeBuildRecord(t, caller, "cancel", map[string]any{"instance": "cri-1", "repository": "crr-1", "id": "uuid-1"})
-	if result.Item["build_status"] != "CANCELED" {
-		t.Fatalf("item = %#v", result.Item)
-	}
-	if _, leaked := result.Item["status"]; leaked {
-		t.Fatalf("cancel detail without Status must omit status, got %#v", result.Item)
-	}
 }
 
 func TestACRBuildRecordCreateFailedTerminalSucceeds(t *testing.T) {

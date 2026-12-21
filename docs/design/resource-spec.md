@@ -322,20 +322,6 @@ workflow:
 
 查询型附加 API 可以在 probe step 上使用 `merge: true`，把回读字段并入当前资源视图；`as` 可把 probe 结果保存到 `$captures.<name>.items` 供显式 output 使用。
 
-`merge: true` 只覆盖 probe 返回的非空值，因此前序步骤写入的字段（例如 waiter 为终态匹配合成的状态值）在回读缺失该字段时会保留。若该 probe 是所声明字段的唯一权威来源，追加 `authoritative: true`（仅允许与 `merge: true` 组合）：probe 在 `response.fields`（以及 `response.id` / `response.state`）中声明但本次未返回值的字段会从资源视图中移除，而不是保留旧值。典型用法是 create/cancel 的等待后回读：`status` 等字段只以权威详情 API 的返回为准，未返回即缺省。
-
-```yaml
-workflow:
-  - wait: terminal_after_create
-    ids:
-      - $context.id
-  - probe: detail
-    ids:
-      - $context.id
-    merge: true
-    authoritative: true
-```
-
 operation input 可以覆盖这些 operation-local 属性：
 
 - `required`
