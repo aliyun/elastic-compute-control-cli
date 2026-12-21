@@ -284,3 +284,29 @@ func TestNormalizeACRSyncTaskTotalCount(t *testing.T) {
 		}
 	}
 }
+
+func TestACRSyncTaskListFilterDependencies(t *testing.T) {
+	resource, err := spec.LoadResource("..", "acr", "sync-task")
+	if err != nil {
+		t.Fatalf("load spec: %v", err)
+	}
+	list := resource.Operations["list"]
+	want := []spec.ConditionalRequirement{
+		{WhenAny: []string{"repo"}, RequireAny: []string{"namespace"}},
+		{WhenAny: []string{"tag"}, RequireAny: []string{"namespace"}},
+		{WhenAny: []string{"tag"}, RequireAny: []string{"repo"}},
+	}
+	if !reflect.DeepEqual(list.RequireWhen, want) {
+		t.Fatalf("list require_when = %#v, want %#v", list.RequireWhen, want)
+	}
+	for key, target := range map[string]string{
+		"namespace":   "namespace",
+		"repo":        "repo",
+		"tag":         "tag",
+		"sync-record": "sync_record",
+	} {
+		if filter, ok := list.Filters[key]; !ok || filter.Target != target {
+			t.Fatalf("list filter %q = %#v, want target %q", key, filter, target)
+		}
+	}
+}

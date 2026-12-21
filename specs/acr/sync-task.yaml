@@ -538,6 +538,16 @@ operations:
     description:
       en: List image sync tasks of a source instance
       zh-CN: 分页列出源实例的镜像同步任务
+    help:
+      en: "Filters have server-side dependencies: repo also requires namespace, and tag also requires namespace and repo. Combinations missing a dependency are rejected on the client before any cloud call."
+      zh-CN: "筛选条件存在服务端依赖：repo 过滤必须同时给 namespace，tag 过滤必须同时给 namespace 与 repo。缺依赖的组合在客户端直接拒绝，不发起云调用。"
+    require_when:
+      - when_any: [repo]
+        require_any: [namespace]
+      - when_any: [tag]
+        require_any: [namespace]
+      - when_any: [tag]
+        require_any: [repo]
     input:
       fields:
         - instance:

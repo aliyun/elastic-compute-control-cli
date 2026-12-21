@@ -325,9 +325,9 @@ steps:
       $.pagination.returned: { eq: 1 }
       $.sync_tasks: { type: array, len: 1 }
       $.total: { ge: 2 }
+      $.actions: { exists: false }
     assert:
       - '$.pagination.has_more == ($.total > 1)'
-      - 'len($.actions[?(@.action_name == "ListRepoSyncTask")]) == 1'
     capture:
       first_page_task_id: $.sync_tasks[0].id
 
@@ -361,6 +361,7 @@ steps:
     run: >
       ecctl acr sync-task list
       --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter namespace={{.prerequisites.acr.sync_task_image.namespace}}
       --filter repo={{.prerequisites.acr.sync_task_image.repo_name}}
       --limit 100
     assert:
@@ -372,6 +373,8 @@ steps:
     run: >
       ecctl acr sync-task list
       --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter namespace={{.prerequisites.acr.sync_task_image.namespace}}
+      --filter repo={{.prerequisites.acr.sync_task_image.repo_name}}
       --filter tag={{.prerequisites.acr.sync_task_image.tag_a}}
       --limit 100
     assert:
@@ -383,6 +386,8 @@ steps:
     run: >
       ecctl acr sync-task list
       --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter namespace={{.prerequisites.acr.sync_task_image.namespace}}
+      --filter repo={{.prerequisites.acr.sync_task_image.repo_name}}
       --filter tag=ecctl-absent-{{.run_id}}
       --limit 100
     expect:
@@ -457,8 +462,8 @@ steps:
       id: { eq: "{{.cancel_task_id}}" }
       status: { eq: CANCELED }
 
-  # ---- cancel of an already successful task is rejected (acceptance 7) ----
-  - name: terminal cancel is rejected
+  # ---- cancel of an already successful task is accepted and waits to WaitFailed (acceptance 7) ----
+  - name: terminal cancel waits failed
     depends_on: [manual sync get]
     run: >
       ecctl acr sync-task cancel {{.manual_task_id}}
@@ -466,8 +471,22 @@ steps:
     exit: 2
     expect:
       $.error.kind: { eq: service }
+      $.error.code: { eq: WaitFailed }
+      $.error.current_state: { eq: SUCCESS }
+      $.error.expected_states[0]: { eq: CANCELED }
     assert:
-      - 'len($.actions[?(@.action_name == "CancelRepoSyncTask" && @.code != "" && @.message != "" && @.request_id != "")]) == 1'
+      - 'len($.actions[?(@.action_name == "CancelRepoSyncTask" && @.request_id != "")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetRepoSyncTask" && @.request_id != "")]) >= 1'
+
+  - name: terminal cancel leaves task successful
+    depends_on: [terminal cancel waits failed]
+    run: >
+      ecctl acr sync-task get {{.manual_task_id}}
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+    at: $.sync_task
+    expect:
+      id: { eq: "{{.manual_task_id}}" }
+      status: { eq: SUCCESS }
 
   # ---- client negatives: zero cloud calls (acceptance 3 and 8) ----
   - name: rule and target flags conflict
@@ -525,6 +544,43 @@ steps:
       $.error.code: { eq: MissingParameter }
       $.actions: { exists: false }
 
+  - name: list filter repo without namespace is rejected
+    depends_on: [source fixture is advanced and running]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter repo={{.prerequisites.acr.sync_task_image.repo_name}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
+  - name: list filter tag without namespace is rejected
+    depends_on: [source fixture is advanced and running]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter tag={{.prerequisites.acr.sync_task_image.tag_a}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
+  - name: list filter tag with namespace but without repo is rejected
+    depends_on: [source fixture is advanced and running]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --filter namespace={{.prerequisites.acr.sync_task_image.namespace}}
+      --filter tag={{.prerequisites.acr.sync_task_image.tag_a}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
   - name: cancel absent task is not found
     depends_on: [source fixture is advanced and running]
     run: >
@@ -540,7 +596,7 @@ steps:
   # ---- cleanup: the sync rule is deleted explicitly; repositories, namespace
   # and the target instance are removed by their registered teardown ----
   - name: delete sync rule
-    depends_on: [rule sync get, list second page, conflict sync get, canceled task get, terminal cancel is rejected]
+    depends_on: [rule sync get, list second page, conflict sync get, canceled task get, terminal cancel leaves task successful, list filter repo without namespace is rejected, list filter tag without namespace is rejected, list filter tag with namespace but without repo is rejected]
     run: >
       ecctl acr rule delete {{.sync_rule_id}}
       --instance {{.prerequisites.acr.sync_task_image.instance_id}} --rule-type sync

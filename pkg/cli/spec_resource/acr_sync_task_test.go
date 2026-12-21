@@ -601,6 +601,174 @@ func TestACRSyncTaskCancelReachesOtherTerminalStateWaitFailed(t *testing.T) {
 	}
 }
 
+func liveACRSyncTaskListItem(id, status, sourceTag, targetTag string) map[string]any {
+	item := map[string]any{
+		"SyncTaskId":      id,
+		"SyncBatchTaskId": "batch-" + id,
+		"TaskStatus":      status,
+		"TaskTrigger":     "INITIATIVE",
+		"Priority":        3,
+		"CrossUser":       false,
+		"CustomLink":      false,
+		"CreateTime":      float64(1797826147000),
+		"ModifedTime":     float64(1797826164000),
+		"ImageFrom": map[string]any{
+			"InstanceId":        "cri-src",
+			"RegionId":          "cn-beijing",
+			"RepoNamespaceName": "ns-a",
+			"RepoName":          "repo-src",
+			"ImageTag":          sourceTag,
+		},
+		"ImageTo": map[string]any{
+			"InstanceId":        "cri-tgt",
+			"RegionId":          "cn-hangzhou",
+			"RepoNamespaceName": "ns-a",
+			"RepoName":          "repo-tgt",
+			"ImageTag":          targetTag,
+		},
+	}
+	if status == "ERROR" {
+		item["TaskIssue"] = "TAG_CONFLICT"
+	}
+	if status == "SUCCESS" {
+		item["SyncRuleId"] = "crsr-rule-1"
+	}
+	return item
+}
+
+func TestACRSyncTaskListFilterDependencyRejectedClientSide(t *testing.T) {
+	t.Parallel()
+	for _, filters := range [][]string{
+		{"repo=repo-src"},
+		{"tag=tag-a"},
+		{"namespace=ns-a", "tag=tag-a"},
+		{"repo=repo-src", "tag=tag-a"},
+	} {
+		fake := &fakeSpecCaller{}
+		runCLI := acrSyncTaskCaller(t, fake)
+		args := []string{"acr", "sync-task", "list", "--instance", "cri-src", "--region", "cn-beijing"}
+		for _, filter := range filters {
+			args = append(args, "--filter", filter)
+		}
+		stdout, _, code := runCLI(args...)
+		if code != 1 || len(fake.calls) != 0 {
+			t.Fatalf("filters %v must fail client-side without cloud calls: code=%d calls=%#v stdout=%s", filters, code, fake.calls, stdout)
+		}
+		if got := errorCode(t, stdout); got != "MissingParameter" {
+			t.Fatalf("filters %v error.code = %q, want MissingParameter; stdout=%s", filters, got, stdout)
+		}
+		if message := errorMessage(t, stdout); !strings.Contains(message, "--filter") {
+			t.Fatalf("filters %v error.message = %q, want --filter hint", filters, message)
+		}
+	}
+}
+
+func TestACRSyncTaskListSecondPageFromLiveResponseShape(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		{
+			"RequestId":  "req-list-page-1",
+			"Code":       "success",
+			"IsSuccess":  true,
+			"TotalCount": 5,
+			"SyncTasks":  []any{liveACRSyncTaskListItem("rst-conflict", "ERROR", "tag-b", "tag-conflict")},
+		},
+		{
+			"RequestId":  "req-list-page-2",
+			"Code":       "success",
+			"IsSuccess":  true,
+			"TotalCount": 5,
+			"SyncTasks":  []any{liveACRSyncTaskListItem("rst-rule", "SUCCESS", "tag-a", "tag-a")},
+		},
+	}}
+	runCLI := acrSyncTaskCaller(t, fake)
+
+	firstID := ""
+	for _, page := range []string{"1", "2"} {
+		stdout, stderr, code := runCLI("acr", "sync-task", "list", "--instance", "cri-src",
+			"--page", page, "--limit", "1", "--region", "cn-beijing")
+		if code != 0 {
+			t.Fatalf("list page %s exit %d stderr=%s stdout=%s", page, code, stderr, stdout)
+		}
+		out := decodeObject(t, stdout)
+		if _, ok := out["actions"]; ok {
+			t.Fatalf("read-only list page %s must not emit actions: %s", page, stdout)
+		}
+		if out["total"] != float64(5) {
+			t.Fatalf("list page %s total = %#v, want 5; stdout=%s", page, out["total"], stdout)
+		}
+		pagination, _ := out["pagination"].(map[string]any)
+		wantPage := float64(1)
+		wantNext := float64(2)
+		if page == "2" {
+			wantPage, wantNext = 2, 3
+		}
+		if pagination["page"] != wantPage || pagination["next_page"] != wantNext ||
+			pagination["limit"] != float64(1) || pagination["returned"] != float64(1) || pagination["has_more"] != true {
+			t.Fatalf("list page %s pagination = %#v; stdout=%s", page, pagination, stdout)
+		}
+		tasks, _ := out["sync_tasks"].([]any)
+		item, _ := tasks[0].(map[string]any)
+		if len(tasks) != 1 || item["modified_time"] != float64(1797826164000) {
+			t.Fatalf("list page %s items = %#v; stdout=%s", page, out["sync_tasks"], stdout)
+		}
+		id, _ := item["id"].(string)
+		if page == "1" {
+			firstID = id
+			continue
+		}
+		if id == "" || id == firstID {
+			t.Fatalf("second page id %q must differ from first page %q; stdout=%s", id, firstID, stdout)
+		}
+	}
+	if len(fake.calls) != 2 {
+		t.Fatalf("calls = %#v, want one list call per page", fake.calls)
+	}
+	for index, wantPage := range []any{1, 2} {
+		call := fake.calls[index]
+		if call.operation != "ListRepoSyncTask" || call.request["PageNo"] != wantPage || call.request["PageSize"] != 1 {
+			t.Fatalf("call %d = %#v, want ListRepoSyncTask PageNo %v PageSize 1", index, call, wantPage)
+		}
+	}
+}
+
+func TestACRSyncTaskCancelTerminalSuccessFromLiveResponseShape(t *testing.T) {
+	t.Parallel()
+	detail := fakeACRSyncTaskDetail("rst-terminal", "SUCCESS")
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		{"RequestId": "req-cancel-terminal", "Code": "success", "IsSuccess": true},
+		detail,
+	}}
+	runCLI := acrSyncTaskCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "sync-task", "cancel", "rst-terminal", "--instance", "cri-src", "--region", "cn-beijing")
+	if code != 2 {
+		t.Fatalf("cancel of a SUCCESS task exit %d, want 2; stdout=%s", code, stdout)
+	}
+	out := decodeObject(t, stdout)
+	errObj, _ := out["error"].(map[string]any)
+	if errObj["kind"] != "service" || errObj["code"] != "WaitFailed" || errObj["current_state"] != "SUCCESS" {
+		t.Fatalf("error = %#v, want service WaitFailed with current_state SUCCESS; stdout=%s", errObj, stdout)
+	}
+	expected, _ := errObj["expected_states"].([]any)
+	if len(expected) != 1 || expected[0] != "CANCELED" {
+		t.Fatalf("expected_states = %#v, want [CANCELED]; stdout=%s", expected, stdout)
+	}
+	actions, _ := out["actions"].([]any)
+	if len(actions) != 2 {
+		t.Fatalf("actions = %#v, want accepted cancel plus terminal probe; stdout=%s", actions, stdout)
+	}
+	for index, want := range []string{"CancelRepoSyncTask", "GetRepoSyncTask"} {
+		action, _ := actions[index].(map[string]any)
+		if action["action_name"] != want || action["request_id"] == "" || action["request_id"] == nil {
+			t.Fatalf("action %d = %#v, want %s with a request id", index, action, want)
+		}
+	}
+	if len(fake.calls) != 2 || fake.calls[0].operation != "CancelRepoSyncTask" || fake.calls[1].operation != "GetRepoSyncTask" {
+		t.Fatalf("calls = %#v, want accepted cancel plus one terminal probe", fake.calls)
+	}
+}
+
 func TestACRSyncTaskAliasAndHelp(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{responses: []map[string]any{fakeACRSyncTaskDetail("rst-alias", "SUCCESS")}}

@@ -808,27 +808,27 @@ resources:
         cancel:
           status: offline
           case: cases/acr/sync-task-lifecycle.yaml
-          fingerprint: sha256:f4fb1c13cce9f5211afc5f2fa03ad4a66ef73474ad2f1bc7e7efd016eee7db49
-          time: "2026-12-18T21:23:40.840433402+08:00"
-          reason: not-run
+          fingerprint: sha256:8546856173d70f9036f6caf95eed29520c1b2a24ccfd485665d519c0a5266ab4
+          time: "2026-12-21T13:24:38.83231618+08:00"
+          reason: case-changed
         create:
           status: offline
           case: cases/acr/sync-task-lifecycle.yaml
-          fingerprint: sha256:f4fb1c13cce9f5211afc5f2fa03ad4a66ef73474ad2f1bc7e7efd016eee7db49
-          time: "2026-12-18T21:23:40.840433402+08:00"
-          reason: not-run
+          fingerprint: sha256:8546856173d70f9036f6caf95eed29520c1b2a24ccfd485665d519c0a5266ab4
+          time: "2026-12-21T13:24:38.83231618+08:00"
+          reason: case-changed
         get:
           status: offline
           case: cases/acr/sync-task-lifecycle.yaml
-          fingerprint: sha256:f4fb1c13cce9f5211afc5f2fa03ad4a66ef73474ad2f1bc7e7efd016eee7db49
-          time: "2026-12-18T21:23:40.840433402+08:00"
-          reason: not-run
+          fingerprint: sha256:8546856173d70f9036f6caf95eed29520c1b2a24ccfd485665d519c0a5266ab4
+          time: "2026-12-21T13:24:38.83231618+08:00"
+          reason: case-changed
         list:
           status: offline
           case: cases/acr/sync-task-lifecycle.yaml
-          fingerprint: sha256:f4fb1c13cce9f5211afc5f2fa03ad4a66ef73474ad2f1bc7e7efd016eee7db49
-          time: "2026-12-18T21:23:40.840433402+08:00"
-          reason: not-run
+          fingerprint: sha256:8546856173d70f9036f6caf95eed29520c1b2a24ccfd485665d519c0a5266ab4
+          time: "2026-12-21T13:24:38.83231618+08:00"
+          reason: case-changed
   agentrun:
     sandbox:
       operations:
