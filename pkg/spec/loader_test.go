@@ -2405,6 +2405,12 @@ func TestValidateReportsReferenceErrors(t *testing.T) {
 		{name: "workflow unknown probe", mutate: func(spec *ResourceSpec) {
 			spec.Operations["get"] = Operation{Workflow: []WorkflowStep{{Probe: "missing"}}}
 		}, want: `operation "get" workflow step 0 references unknown probe "missing"`},
+		{name: "workflow authoritative without merge", mutate: func(spec *ResourceSpec) {
+			spec.Operations["get"] = Operation{Workflow: []WorkflowStep{{Probe: "lookup", Authoritative: true}}}
+		}, want: `operation "get" workflow step 0 authoritative requires a merge probe step`},
+		{name: "workflow authoritative without probe", mutate: func(spec *ResourceSpec) {
+			spec.Operations["create"] = Operation{Workflow: []WorkflowStep{{Binding: "create", Merge: true, Authoritative: true}}}
+		}, want: `operation "create" workflow step 0 authoritative requires a merge probe step`},
 		{name: "workflow hook combined with binding", mutate: func(spec *ResourceSpec) {
 			spec.Operations["create"] = Operation{Workflow: []WorkflowStep{{Hook: "cleanup", Binding: "create"}}}
 		}, want: `operation "create" workflow step 0 hook cannot combine with binding/wait/probe/emit`},

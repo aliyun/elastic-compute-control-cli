@@ -312,6 +312,7 @@ operations:
         ids:
           - $context.id
         merge: true
+        authoritative: true
         not_found: error
         unless: input.no_wait
       - emit:
@@ -408,6 +409,7 @@ operations:
         ids:
           - $input.id
         merge: true
+        authoritative: true
         not_found: error
         unless: input.no_wait
       - emit:
