@@ -913,3 +913,294 @@ func TestRejectInvalidListFilterOwnerFallsThrough(t *testing.T) {
 		}
 	}
 }
+func storageDomainRouteEntry(endpointType, instanceDomain, storageDomain string) map[string]any {
+	return map[string]any{"endpoint_type": endpointType, "instance_domain": instanceDomain, "storage_domain": storageDomain}
+}
+
+func storageDomainRouteResponse(routes ...map[string]any) map[string]any {
+	items := make([]any, 0, len(routes))
+	for _, route := range routes {
+		items = append(items, route)
+	}
+	return map[string]any{"RequestId": "req-get", "Code": "success", "RuleId": "crsdr-1", "Routes": items}
+}
+
+func storageDomainAPIRoute(endpointType, instanceDomain, storageDomain string) map[string]any {
+	return map[string]any{"EndpointType": endpointType, "InstanceDomain": instanceDomain, "StorageDomain": storageDomain}
+}
+
+func TestResolveStorageDomainRoutesCreate(t *testing.T) {
+	hook := beforeHook(t, "resolve_storage_domain_routes")
+	caller := &ruleSequenceCaller{}
+	resolved, err := hook(context.Background(), caller, map[string]any{
+		"RuleType":   "storage-domain-routing",
+		"InstanceId": "cri-1",
+		"Routes": []any{
+			storageDomainRouteEntry("Internet", "acr.example.com", "https://oss.example.com"),
+			storageDomainRouteEntry("VPC", "acr-vpc.example.com", "https://oss-vpc.example.com"),
+		},
+	})
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if len(caller.calls) != 0 {
+		t.Fatalf("create resolution must not call the cloud: %#v", caller.calls)
+	}
+	if _, present := resolved["RuleType"]; present {
+		t.Fatalf("RuleType carrier must be stripped: %#v", resolved)
+	}
+	payload, ok := resolved["Routes"].([]any)
+	if !ok || len(payload) != 2 {
+		t.Fatalf("Routes = %#v", resolved["Routes"])
+	}
+	first, _ := payload[0].(map[string]any)
+	if first["EndpointType"] != "Internet" || first["InstanceDomain"] != "acr.example.com" || first["StorageDomain"] != "https://oss.example.com" {
+		t.Fatalf("route payload = %#v", first)
+	}
+}
+
+func TestResolveStorageDomainRoutesCreateRejectsInvalidInput(t *testing.T) {
+	hook := beforeHook(t, "resolve_storage_domain_routes")
+	for _, tc := range []struct {
+		name    string
+		request map[string]any
+		wantErr string
+	}{
+		{"no routes", map[string]any{"RuleType": "storage-domain-routing", "InstanceId": "cri-1"}, "StorageDomainRouteRequired"},
+		{"empty routes", map[string]any{"RuleType": "storage-domain-routing", "Routes": []any{}}, "StorageDomainRouteRequired"},
+		{"missing storage domain", map[string]any{"RuleType": "storage-domain-routing", "Routes": []any{
+			map[string]any{"endpoint_type": "Internet", "instance_domain": "acr.example.com"},
+		}}, "StorageDomainRouteFieldsRequired"},
+		{"bad endpoint type", map[string]any{"RuleType": "storage-domain-routing", "Routes": []any{
+			storageDomainRouteEntry("Classic", "acr.example.com", "https://oss.example.com"),
+		}}, "StorageDomainRouteEndpointType"},
+		{"duplicate natural key", map[string]any{"RuleType": "storage-domain-routing", "Routes": []any{
+			storageDomainRouteEntry("Internet", "acr.example.com", "https://oss-a.example.com"),
+			storageDomainRouteEntry("Internet", "acr.example.com", "https://oss-b.example.com"),
+		}}, "StorageDomainRouteKeyDuplicate"},
+		{"other rule type", map[string]any{"RuleType": "scan"}, "InvalidRuleType"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &ruleSequenceCaller{}
+			_, err := hook(context.Background(), caller, tc.request)
+			var appErr *ecerrors.AppError
+			if !asAppError(err, &appErr) || appErr.Payload().Code != tc.wantErr {
+				t.Fatalf("err = %v, want %s", err, tc.wantErr)
+			}
+			if len(caller.calls) != 0 {
+				t.Fatalf("pure input rejection must not call the cloud: %#v", caller.calls)
+			}
+		})
+	}
+}
+
+func TestPreserveStorageDomainRoutesUpsertAndRemove(t *testing.T) {
+	hook := beforeHook(t, "preserve_storage_domain_routes")
+	for _, tc := range []struct {
+		name     string
+		current  []map[string]any
+		changes  []string
+		expected []map[string]any
+	}{
+		{
+			name:    "append preserves existing routes",
+			current: []map[string]any{storageDomainAPIRoute("Internet", "acr.example.com", "https://oss.example.com")},
+			changes: []string{"+endpoint-type=VPC,instance-domain=acr-vpc.example.com,storage-domain=https://oss-vpc.example.com"},
+			expected: []map[string]any{
+				storageDomainAPIRoute("Internet", "acr.example.com", "https://oss.example.com"),
+				storageDomainAPIRoute("VPC", "acr-vpc.example.com", "https://oss-vpc.example.com"),
+			},
+		},
+		{
+			name:    "upsert updates only the storage domain",
+			current: []map[string]any{storageDomainAPIRoute("Internet", "acr.example.com", "https://oss.example.com")},
+			changes: []string{"+endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss-new.example.com"},
+			expected: []map[string]any{
+				storageDomainAPIRoute("Internet", "acr.example.com", "https://oss-new.example.com"),
+			},
+		},
+		{
+			name: "remove keeps unrelated routes",
+			current: []map[string]any{
+				storageDomainAPIRoute("Internet", "acr.example.com", "https://oss.example.com"),
+				storageDomainAPIRoute("VPC", "acr-vpc.example.com", "https://oss-vpc.example.com"),
+			},
+			changes:  []string{"-endpoint-type=VPC,instance-domain=acr-vpc.example.com"},
+			expected: []map[string]any{storageDomainAPIRoute("Internet", "acr.example.com", "https://oss.example.com")},
+		},
+		{
+			name:     "removing the last route submits an empty table",
+			current:  []map[string]any{storageDomainAPIRoute("Internet", "acr.example.com", "https://oss.example.com")},
+			changes:  []string{"-endpoint-type=Internet,instance-domain=acr.example.com"},
+			expected: []map[string]any{},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &ruleSequenceCaller{responses: []map[string]any{storageDomainRouteResponse(tc.current...)}}
+			resolved, err := hook(context.Background(), caller, map[string]any{
+				"RuleType":     "storage-domain-routing",
+				"InstanceId":   "cri-1",
+				"RuleId":       "crsdr-1",
+				"RouteChanges": tc.changes,
+			})
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			if len(caller.calls) != 1 || caller.calls[0] != "GetStorageDomainRoutingRule" {
+				t.Fatalf("calls = %#v", caller.calls)
+			}
+			if caller.requests[0]["RuleId"] != "crsdr-1" || caller.requests[0]["InstanceId"] != "cri-1" {
+				t.Fatalf("preflight request = %#v", caller.requests[0])
+			}
+			for _, key := range []string{"RuleType", "RouteChanges"} {
+				if _, present := resolved[key]; present {
+					t.Fatalf("%s carrier must be stripped: %#v", key, resolved)
+				}
+			}
+			payload, ok := resolved["Routes"].([]any)
+			if !ok || len(payload) != len(tc.expected) {
+				t.Fatalf("Routes = %#v, want %#v", resolved["Routes"], tc.expected)
+			}
+			for index, want := range tc.expected {
+				got, _ := payload[index].(map[string]any)
+				for key, value := range want {
+					if got[key] != value {
+						t.Fatalf("route %d = %#v, want %#v", index, got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestPreserveStorageDomainRoutesPureInputErrorsSkipRead(t *testing.T) {
+	hook := beforeHook(t, "preserve_storage_domain_routes")
+	for _, tc := range []struct {
+		name    string
+		changes []string
+		wantErr string
+	}{
+		{"no changes", nil, "StorageDomainRouteChangeRequired"},
+		{"removal carries storage domain", []string{"-endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss.example.com"}, "StorageDomainRouteDeleteValue"},
+		{"addition missing storage domain", []string{"+endpoint-type=Internet,instance-domain=acr.example.com"}, "StorageDomainRouteFieldsRequired"},
+		{"removal missing instance domain", []string{"-endpoint-type=Internet"}, "StorageDomainRouteFieldsRequired"},
+		{"bad endpoint type", []string{"+endpoint-type=Classic,instance-domain=acr.example.com,storage-domain=https://oss.example.com"}, "StorageDomainRouteEndpointType"},
+		{"duplicate natural key", []string{
+			"+endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss-a.example.com",
+			"+endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss-b.example.com",
+		}, "StorageDomainRouteKeyDuplicate"},
+		{"missing sign", []string{"endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss.example.com"}, "StorageDomainRouteChangeInvalid"},
+		{"unknown member", []string{"+endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss.example.com,scope=REPO"}, "StorageDomainRouteChangeInvalid"},
+		{"entry without value", []string{"+endpoint-type"}, "StorageDomainRouteChangeInvalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &ruleSequenceCaller{}
+			_, err := hook(context.Background(), caller, map[string]any{
+				"RuleType": "storage-domain-routing", "InstanceId": "cri-1", "RuleId": "crsdr-1", "RouteChanges": tc.changes,
+			})
+			var appErr *ecerrors.AppError
+			if !asAppError(err, &appErr) || appErr.Payload().Code != tc.wantErr {
+				t.Fatalf("err = %v, want %s", err, tc.wantErr)
+			}
+			if len(caller.calls) != 0 {
+				t.Fatalf("pure input rejection must not read or write: %#v", caller.calls)
+			}
+			if actions := appErr.Actions(); len(actions) != 0 {
+				t.Fatalf("pure input rejection must not report cloud actions: %#v", actions)
+			}
+		})
+	}
+}
+
+func TestPreserveStorageDomainRoutesMissingKeyReadsOnceWithoutWrite(t *testing.T) {
+	hook := beforeHook(t, "preserve_storage_domain_routes")
+	caller := &ruleSequenceCaller{responses: []map[string]any{
+		storageDomainRouteResponse(storageDomainAPIRoute("Internet", "acr.example.com", "https://oss.example.com")),
+	}}
+	_, err := hook(context.Background(), caller, map[string]any{
+		"RuleType": "storage-domain-routing", "InstanceId": "cri-1", "RuleId": "crsdr-1",
+		"RouteChanges": []string{"-endpoint-type=VPC,instance-domain=acr-vpc.example.com"},
+	})
+	var appErr *ecerrors.AppError
+	if !asAppError(err, &appErr) || appErr.Payload().Code != "StorageDomainRouteKeyMissing" || appErr.ExitCode() != 1 {
+		t.Fatalf("err = %v, want client StorageDomainRouteKeyMissing", err)
+	}
+	if len(caller.calls) != 1 || caller.calls[0] != "GetStorageDomainRoutingRule" {
+		t.Fatalf("state-dependent rejection must read exactly once and never write: %#v", caller.calls)
+	}
+	actions := appErr.Actions()
+	if len(actions) != 1 || actions[0].ActionName != "GetStorageDomainRoutingRule" || actions[0].RequestID != "req-get" {
+		t.Fatalf("actions = %#v, want the single preflight Get", actions)
+	}
+}
+
+func TestPreserveStorageDomainRoutesReadFailurePaths(t *testing.T) {
+	hook := beforeHook(t, "preserve_storage_domain_routes")
+	request := map[string]any{
+		"RuleType": "storage-domain-routing", "InstanceId": "cri-1", "RuleId": "crsdr-1",
+		"RouteChanges": []string{"+endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss.example.com"},
+	}
+	t.Run("absent rule surfaces not found", func(t *testing.T) {
+		caller := &ruleSequenceCaller{errs: []error{ecerrors.NotFound("NotFound", "rule not found")}}
+		_, err := hook(context.Background(), caller, request)
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.ExitCode() != 4 {
+			t.Fatalf("err = %v, want NotFound", err)
+		}
+		if len(caller.calls) != 1 || caller.calls[0] != "GetStorageDomainRoutingRule" {
+			t.Fatalf("calls = %#v", caller.calls)
+		}
+		if actions := appErr.Actions(); len(actions) != 1 || actions[0].ActionName != "GetStorageDomainRoutingRule" {
+			t.Fatalf("actions = %#v, want the single preflight Get", actions)
+		}
+	})
+	t.Run("business failure passes through", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-err", "Code": "InternalError", "Message": "internal"},
+		}}
+		_, err := hook(context.Background(), caller, request)
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "CloudAPIError" {
+			t.Fatalf("err = %v, want CloudAPIError", err)
+		}
+		if actions := appErr.Actions(); len(actions) != 1 || actions[0].ActionName != "GetStorageDomainRoutingRule" || actions[0].RequestID != "req-err" {
+			t.Fatalf("actions = %#v, want the failed preflight Get", actions)
+		}
+	})
+	t.Run("invalid routes shape is rejected", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{
+			{"RequestId": "req-bad", "Code": "success", "Routes": "not-an-array"},
+		}}
+		_, err := hook(context.Background(), caller, request)
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "InvalidRuleResponse" {
+			t.Fatalf("err = %v, want InvalidRuleResponse", err)
+		}
+		if actions := appErr.Actions(); len(actions) != 1 || actions[0].ActionName != "GetStorageDomainRoutingRule" || actions[0].RequestID != "req-bad" {
+			t.Fatalf("actions = %#v, want the preflight Get evidence", actions)
+		}
+	})
+	t.Run("absent routes field starts from an empty table", func(t *testing.T) {
+		caller := &ruleSequenceCaller{responses: []map[string]any{{"RequestId": "req-get", "Code": "success"}}}
+		resolved, err := hook(context.Background(), caller, request)
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if payload, ok := resolved["Routes"].([]any); !ok || len(payload) != 1 {
+			t.Fatalf("Routes = %#v", resolved["Routes"])
+		}
+	})
+}
+
+func TestRejectStorageDomainRoutingList(t *testing.T) {
+	hook := beforeHook(t, "reject_storage_domain_routing_list")
+	caller := &ruleSequenceCaller{}
+	_, err := hook(context.Background(), caller, map[string]any{"RuleType": "storage-domain-routing", "InstanceId": "cri-1"})
+	var appErr *ecerrors.AppError
+	if !asAppError(err, &appErr) || appErr.Payload().Code != "StorageDomainRoutingListUnsupported" || appErr.ExitCode() != 1 {
+		t.Fatalf("err = %v, want client StorageDomainRoutingListUnsupported", err)
+	}
+	if len(caller.calls) != 0 {
+		t.Fatalf("list rejection must not call the cloud: %#v", caller.calls)
+	}
+}

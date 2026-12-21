@@ -1,9 +1,11 @@
-# Canonical acr.rule lifecycle: one product-level resource, seven rule types
+# Canonical acr.rule lifecycle: one product-level resource, eight rule types
 # selected by --rule-type (build, trigger, scan, chain, subscription, lifecycle,
-# sync), each an independent DAG branch with create/get/list/update/delete.
+# sync, storage-domain-routing), each an independent DAG branch with
+# create/get/list/update/delete. storage-domain-routing has no list API, so its
+# branch asserts the explicit list rejection instead of a listing.
 #
 # Per maintainer 2026-12-15 the ACR instances are run-scoped and newly created
-# (never reused): an advanced source instance carries all seven types (chain
+# (never reused): an advanced source instance carries all eight types (chain
 # needs Enterprise_Advanced; sync source needs Standard/Advanced) and a basic
 # target instance in a second region backs sync. Both are paid subscription
 # purchases refunded on cleanup. Namespaces/repositories are free and run-scoped.
@@ -1195,6 +1197,339 @@ steps:
     exit: 4
     expect:
       $.error.kind: { eq: not_found }
+
+  # ---- storage-domain-routing: instance-level routes, no list API ----
+  # The rule acts on the instance, so this branch needs no repository.
+  # instance_domain comes from the read-only endpoint list and storage_domain
+  # is the default OSS bucket <instance-id>-registry public/internal domain.
+  # The create response RuleId is captured verbatim and reused for readback,
+  # update and cleanup: its prefix stays unasserted until live observation
+  # resolves the documented crsdr-/crasr- mismatch.
+  - name: storage routing domains
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr instance endpoint list
+      --instance {{.source_instance_id}}
+    expect:
+      $.endpoints: { type: array, min_len: 2 }
+    assert:
+      - 'len($.endpoints[?(@.endpoint_type == "internet")].domains[?(@.type == "SYSTEM")].domain) >= 1'
+      - 'len($.endpoints[?(@.endpoint_type == "vpc")].domains[?(@.type == "SYSTEM")].domain) >= 1'
+    capture:
+      storage_internet_domains: '$.endpoints[?(@.endpoint_type == "internet")].domains[?(@.type == "SYSTEM")].domain'
+      storage_vpc_domains: '$.endpoints[?(@.endpoint_type == "vpc")].domains[?(@.type == "SYSTEM")].domain'
+
+  # Read-only whitelist preflight: an instance without a routing rule may
+  # answer NotFound, which is not a whitelist rejection.
+  - name: storage routing whitelist preflight
+    depends_on: [storage routing domains]
+    run: >
+      ecctl acr rule get
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+    not_found_ok: true
+
+  - name: storage routing create
+    depends_on: [storage routing whitelist preflight]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}}
+      --rule-type storage-domain-routing
+      --route endpoint-type=Internet,instance-domain={{index .storage_internet_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+    at: $.rule
+    expect:
+      id: { type: string, min_len: 1 }
+      instance: { eq: "{{.source_instance_id}}" }
+      $.rule_type: { eq: storage-domain-routing }
+      routes: { type: array, len: 1 }
+      routes[0].endpoint_type: { eq: Internet }
+      routes[0].instance_domain: { eq: "{{index .storage_internet_domains 0}}" }
+      routes[0].storage_domain: { eq: "https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com" }
+      create_time: { type: integer, gt: 0 }
+      modified_time: { type: integer, gt: 0 }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreateStorageDomainRoutingRule")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetStorageDomainRoutingRule")]) >= 1'
+    capture:
+      storage_route_id: id
+    teardown: >
+      ecctl acr rule delete {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+
+  - name: storage routing get
+    depends_on: [storage routing create]
+    run: >
+      ecctl acr rule get {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+    at: $.rule
+    expect:
+      id: { eq: "{{.storage_route_id}}" }
+      instance: { eq: "{{.source_instance_id}}" }
+      $.rule_type: { eq: storage-domain-routing }
+      routes: { type: array, len: 1 }
+      routes[0].endpoint_type: { eq: Internet }
+      routes[0].instance_domain: { eq: "{{index .storage_internet_domains 0}}" }
+      routes[0].storage_domain: { eq: "https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com" }
+
+  # Omitted RuleId is the instance-level read of the same rule. The returned
+  # RuleId shape is recorded as a live observation, not asserted.
+  - name: storage routing get instance level
+    depends_on: [storage routing create]
+    run: >
+      ecctl acr rule get
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+    at: $.rule
+    expect:
+      instance: { eq: "{{.source_instance_id}}" }
+      $.rule_type: { eq: storage-domain-routing }
+      routes: { type: array, len: 1 }
+      routes[0].endpoint_type: { eq: Internet }
+      routes[0].instance_domain: { eq: "{{index .storage_internet_domains 0}}" }
+      routes[0].storage_domain: { eq: "https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com" }
+
+  # State-dependent rejection: the natural key can only be judged after the
+  # preflight Get, so exactly one read and zero writes are allowed. Runs while
+  # the rule still holds only the Internet route.
+  - name: storage routing remove missing key is rejected
+    depends_on: [storage routing get]
+    run: >
+      ecctl acr rule update {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route -endpoint-type=VPC,instance-domain={{index .storage_vpc_domains 0}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: StorageDomainRouteKeyMissing }
+      $.actions[?(@.action_name == "GetStorageDomainRoutingRule")]: { type: array, len: 1 }
+      $.actions[?(@.action_name == "UpdateStorageDomainRoutingRule")]: { type: array, len: 0 }
+    assert:
+      - 'len($.actions) == 1'
+
+  - name: storage routing update append vpc
+    depends_on: [storage routing get, storage routing get instance level, storage routing remove missing key is rejected]
+    run: >
+      ecctl acr rule update {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route +endpoint-type=VPC,instance-domain={{index .storage_vpc_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}-internal.aliyuncs.com
+    at: $.rule
+    expect:
+      id: { eq: "{{.storage_route_id}}" }
+      $.rule_type: { eq: storage-domain-routing }
+      routes: { type: array, len: 2 }
+      routes[0].endpoint_type: { eq: Internet }
+      routes[0].instance_domain: { eq: "{{index .storage_internet_domains 0}}" }
+      routes[0].storage_domain: { eq: "https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com" }
+      routes[1].endpoint_type: { eq: VPC }
+      routes[1].instance_domain: { eq: "{{index .storage_vpc_domains 0}}" }
+      routes[1].storage_domain: { eq: "https://{{.source_instance_id}}-registry.oss-{{.region}}-internal.aliyuncs.com" }
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateStorageDomainRoutingRule")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetStorageDomainRoutingRule")]) >= 1'
+
+  # Same natural key with a new storage_domain is an upsert, not a duplicate.
+  - name: storage routing update upsert vpc
+    depends_on: [storage routing update append vpc]
+    run: >
+      ecctl acr rule update {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route +endpoint-type=VPC,instance-domain={{index .storage_vpc_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+    at: $.rule
+    expect:
+      id: { eq: "{{.storage_route_id}}" }
+      routes: { type: array, len: 2 }
+      routes[0].endpoint_type: { eq: Internet }
+      routes[0].instance_domain: { eq: "{{index .storage_internet_domains 0}}" }
+      routes[0].storage_domain: { eq: "https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com" }
+      routes[1].endpoint_type: { eq: VPC }
+      routes[1].instance_domain: { eq: "{{index .storage_vpc_domains 0}}" }
+      routes[1].storage_domain: { eq: "https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com" }
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateStorageDomainRoutingRule")]) == 1'
+
+  - name: storage routing update remove vpc
+    depends_on: [storage routing update upsert vpc]
+    run: >
+      ecctl acr rule update {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route -endpoint-type=VPC,instance-domain={{index .storage_vpc_domains 0}}
+    at: $.rule
+    expect:
+      id: { eq: "{{.storage_route_id}}" }
+      routes: { type: array, len: 1 }
+      routes[0].endpoint_type: { eq: Internet }
+      routes[0].instance_domain: { eq: "{{index .storage_internet_domains 0}}" }
+      routes[0].storage_domain: { eq: "https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com" }
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateStorageDomainRoutingRule")]) == 1'
+
+  - name: storage routing delete
+    depends_on: [storage routing get, storage routing get instance level, storage routing update remove vpc]
+    run: >
+      ecctl acr rule delete {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+    expect:
+      $.deleted: { eq: true }
+      $.rule_type: { eq: storage-domain-routing }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteStorageDomainRoutingRule")]) == 1'
+
+  - name: storage routing absent after delete
+    depends_on: [storage routing delete]
+    run: >
+      ecctl acr rule get {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+
+  # Instance-level read after the only rule is gone: the actual shape (empty
+  # routes or NotFound) is recorded as a live observation.
+  - name: storage routing instance level after delete
+    depends_on: [storage routing absent after delete]
+    run: >
+      ecctl acr rule get
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+    not_found_ok: true
+
+  # State-dependent rejection on the just-deleted real RuleId: the preflight
+  # Get reports NotFound and no Update is sent.
+  - name: storage routing update absent rule is not found
+    depends_on: [storage routing absent after delete]
+    run: >
+      ecctl acr rule update {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route +endpoint-type=VPC,instance-domain={{index .storage_vpc_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}-internal.aliyuncs.com
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.actions[?(@.action_name == "GetStorageDomainRoutingRule")]: { type: array, len: 1 }
+      $.actions[?(@.action_name == "UpdateStorageDomainRoutingRule")]: { type: array, len: 0 }
+    assert:
+      - 'len($.actions) == 1'
+
+  # ---- storage-domain-routing pure input negatives (no cloud call) ----
+  - name: storage routing list is unsupported
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule list
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: StorageDomainRoutingListUnsupported }
+      $.actions: { exists: false }
+
+  - name: storage routing create without route is rejected
+    depends_on: [verify source instance advanced]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
+  - name: storage routing create missing route field is rejected
+    depends_on: [storage routing domains]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route endpoint-type=Internet,instance-domain={{index .storage_internet_domains 0}}
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: MissingParameter }
+      $.actions: { exists: false }
+
+  - name: storage routing create bad endpoint type is rejected
+    depends_on: [storage routing domains]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route endpoint-type=Classic,instance-domain={{index .storage_internet_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: InvalidParameter }
+      $.actions: { exists: false }
+
+  - name: storage routing create duplicate key is rejected
+    depends_on: [storage routing domains]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route endpoint-type=Internet,instance-domain={{index .storage_internet_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+      --route endpoint-type=Internet,instance-domain={{index .storage_internet_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}-internal.aliyuncs.com
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: StorageDomainRouteKeyDuplicate }
+      $.actions: { exists: false }
+
+  - name: storage routing create foreign field is rejected
+    depends_on: [storage routing domains]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route endpoint-type=Internet,instance-domain={{index .storage_internet_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+      --sync-scope REPO
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: RuleTypeFieldMismatch }
+      $.actions: { exists: false }
+
+  - name: storage routing route on other rule type is rejected
+    depends_on: [storage routing domains]
+    run: >
+      ecctl acr rule create
+      --instance {{.source_instance_id}} --rule-type scan
+      --rule-name {{.resource_prefix}}-scan-route
+      --scan-scope INSTANCE --trigger-type MANUAL
+      --repo-tag-filter-pattern '.*'
+      --route endpoint-type=Internet,instance-domain={{index .storage_internet_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: RuleTypeFieldMismatch }
+      $.actions: { exists: false }
+
+  - name: storage routing update removal with value is rejected
+    depends_on: [storage routing create]
+    run: >
+      ecctl acr rule update {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route -endpoint-type=Internet,instance-domain={{index .storage_internet_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: StorageDomainRouteDeleteValue }
+      $.actions: { exists: false }
+
+  - name: storage routing update duplicate key is rejected
+    depends_on: [storage routing create]
+    run: >
+      ecctl acr rule update {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route +endpoint-type=VPC,instance-domain={{index .storage_vpc_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+      --route +endpoint-type=VPC,instance-domain={{index .storage_vpc_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}-internal.aliyuncs.com
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: StorageDomainRouteKeyDuplicate }
+      $.actions: { exists: false }
+
+  - name: storage routing update without sign is rejected
+    depends_on: [storage routing create]
+    run: >
+      ecctl acr rule update {{.storage_route_id}}
+      --instance {{.source_instance_id}} --rule-type storage-domain-routing
+      --route endpoint-type=VPC,instance-domain={{index .storage_vpc_domains 0}},storage-domain=https://{{.source_instance_id}}-registry.oss-{{.region}}.aliyuncs.com
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: InvalidParameter }
+      $.actions: { exists: false }
 
   # ---- cross-type client negatives (no cloud call) ----
   - name: cross type field mismatch is rejected

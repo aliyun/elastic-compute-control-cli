@@ -61,7 +61,7 @@ Manage Container Registry enterprise edition resources
 | [instance privatelink-endpoint-service](./resources/acr/instance-privatelink-endpoint-service.md) | Manage PrivateLink endpoint services of Container Registry enterprise edition instances |
 | [repository release](./resources/acr/repository-release.md) | Manage Helm Chart releases (versions) in a Chart repository of an ACR Enterprise Edition instance |
 | [repository](./resources/acr/repository.md) | Manage image repositories in an ACR Enterprise Edition instance |
-| [rule](./resources/acr/rule.md) | Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, and image sync) selected by --rule-type |
+| [rule](./resources/acr/rule.md) | Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, image sync, and storage domain routing) selected by --rule-type |
 
 ## [AGENTRUN](../category/agentrun)
 

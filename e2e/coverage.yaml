@@ -774,35 +774,35 @@ resources:
     rule:
       operations:
         create:
-          status: live-pass
+          status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
-          reason: live-verified
+          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
+          time: "2026-12-21T13:15:23.80458079+08:00"
+          reason: case-changed
         delete:
-          status: live-pass
+          status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
-          reason: live-verified
+          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
+          time: "2026-12-21T13:15:23.80458079+08:00"
+          reason: case-changed
         get:
-          status: live-pass
+          status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
-          reason: live-verified
+          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
+          time: "2026-12-21T13:15:23.80458079+08:00"
+          reason: case-changed
         list:
-          status: live-pass
+          status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
-          reason: live-verified
+          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
+          time: "2026-12-21T13:15:23.80458079+08:00"
+          reason: case-changed
         update:
-          status: live-pass
+          status: offline
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
-          reason: live-verified
+          fingerprint: sha256:4b6805b07296d60196e32d95c5dd8780dc96504425cd7ad00a8f2520b71d83bb
+          time: "2026-12-21T13:15:23.80458079+08:00"
+          reason: case-changed
   agentrun:
     sandbox:
       operations:

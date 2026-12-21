@@ -24,6 +24,9 @@ func TestACRRuleAbsenceBusinessCodeNormalizesNotFound(t *testing.T) {
 		{"GetArtifactLifecycleRule", "ARTIFACT_LIFECYCLE_RULE_NOT_EXIST"},
 		{"UpdateArtifactLifecycleRule", "ARTIFACT_LIFECYCLE_RULE_NOT_EXIST"},
 		{"DeleteArtifactLifecycleRule", "ARTIFACT_LIFECYCLE_RULE_NOT_EXIST"},
+		{"GetStorageDomainRoutingRule", "InvalidInstanceStorageDomainRoutingRule.NotFound"},
+		{"UpdateStorageDomainRoutingRule", "InvalidInstanceStorageDomainRoutingRule.NotFound"},
+		{"DeleteStorageDomainRoutingRule", "InvalidInstanceStorageDomainRoutingRule.NotFound"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.apiName, func(t *testing.T) {
@@ -60,6 +63,9 @@ func TestACRRuleBusinessErrorScopeAndPassthrough(t *testing.T) {
 		{"cross family code not absence", "cr", "rule", "GetChain", map[string]any{"Code": "SCAN_RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
 		{"subscription code not lifecycle absence", "cr", "rule", "GetArtifactLifecycleRule", map[string]any{"Code": "ARTIFACT_SUBSCRIPTION_RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
 		{"lifecycle code not subscription absence", "cr", "rule", "GetArtifactSubscriptionRule", map[string]any{"Code": "ARTIFACT_LIFECYCLE_RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
+		{"storage routing other code", "cr", "rule", "GetStorageDomainRoutingRule", map[string]any{"Code": "InternalError", "RequestId": "req-500"}, string(ecerrors.CategoryService)},
+		{"storage routing create passthrough", "cr", "rule", "CreateStorageDomainRoutingRule", map[string]any{"Code": "InvalidInstanceStorageDomainRoutingRule.NotFound"}, string(ecerrors.CategoryService)},
+		{"scan absence not storage routing absence", "cr", "rule", "GetScanRule", map[string]any{"Code": "InvalidInstanceStorageDomainRoutingRule.NotFound"}, string(ecerrors.CategoryService)},
 		{"legacy generic code not absence", "cr", "rule", "GetArtifactSubscriptionRule", map[string]any{"Code": "RULE_NOT_EXIST"}, string(ecerrors.CategoryService)},
 		{"capability code passthrough", "cr", "rule", "ListChain", map[string]any{"Code": "INSATNCE_UNSUPPORT_CAPABILITY"}, string(ecerrors.CategoryService)},
 		{"source binding code passthrough", "cr", "rule", "CreateRepoBuildRule", map[string]any{"Code": "InvalidRepoId"}, string(ecerrors.CategoryService)},
@@ -218,5 +224,35 @@ func TestValidateACRRuleInputTriggerRegExpTag(t *testing.T) {
 		"rule_type": "trigger", "instance": "cri-1", "trigger_type": "TAG_REG_EXP", "trigger_tag": "v.*",
 	}); err != nil {
 		t.Fatalf("TAG_REG_EXP with tag must be allowed: %v", err)
+	}
+}
+
+// storage-domain-routing has no verified ID prefix yet, so get/update/delete
+// accept any non-empty rule ID and read back/clean up with the create-returned ID.
+func TestValidateACRRuleInputStorageDomainRoutingAcceptsUnverifiedPrefix(t *testing.T) {
+	for _, id := range []string{"crsdr-1", "crasr-1", "other-1"} {
+		for _, action := range []string{"get", "update", "delete"} {
+			input := map[string]any{"rule_type": "storage-domain-routing", "instance": "cri-1", "id": id}
+			if err := validateACRRuleInput(action, input); err != nil {
+				t.Fatalf("%s with id %q rejected: %v", action, id, err)
+			}
+		}
+	}
+	if err := validateACRRuleInput("create", map[string]any{
+		"rule_type": "storage-domain-routing", "instance": "cri-1",
+		"route": []any{map[string]any{"endpoint_type": "Internet", "instance_domain": "a", "storage_domain": "b"}},
+	}); err != nil {
+		t.Fatalf("create with route rejected: %v", err)
+	}
+	if err := validateACRRuleInput("update", map[string]any{
+		"rule_type": "storage-domain-routing", "instance": "cri-1", "id": "crsdr-1",
+		"route_changes": []string{"+endpoint-type=Internet,instance-domain=a,storage-domain=b"},
+	}); err != nil {
+		t.Fatalf("update with route_changes rejected: %v", err)
+	}
+	if err := validateACRRuleInput("create", map[string]any{
+		"rule_type": "storage-domain-routing", "instance": "cri-1", "sync_scope": "REPO",
+	}); err == nil {
+		t.Fatal("storage-domain-routing must reject foreign fields")
 	}
 }

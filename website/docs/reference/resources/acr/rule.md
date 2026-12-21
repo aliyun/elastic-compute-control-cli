@@ -4,12 +4,12 @@ generated_by: "website/scripts/gen-reference.mjs"
 generated_command: "make build && npm --prefix website run gen:reference"
 title: acr rule
 sidebar_label: rule
-description: "Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, and image sync) selected by --rule-type"
+description: "Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, image sync, and storage domain routing) selected by --rule-type"
 ---
 
 # acr rule
 
-Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, and image sync) selected by --rule-type
+Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, image sync, and storage domain routing) selected by --rule-type
 
 Run `ecctl acr rule <action> -h` for usage, or `ecctl schema acr.rule.<action> --full` for the complete, agent-readable spec of every parameter and behavior.
 
@@ -32,10 +32,12 @@ Create a rule of the selected --rule-type
 | `CreateArtifactSubscriptionRule` | When `--rule-type` equals `subscription`. | Perform the resource operation. |
 | `CreateArtifactLifecycleRule` | When `--rule-type` equals `lifecycle`. | Perform the resource operation. |
 | `CreateRepoSyncRule` | When `--rule-type` equals `sync`. | Perform the resource operation. |
+| `CreateStorageDomainRoutingRule` | When `--rule-type` equals `storage-domain-routing`. | Perform the resource operation. |
 | `GetScanRule` | When `--rule-type` equals `scan`. | Read the resource view. |
 | `GetChain` | When `--rule-type` equals `chain`. | Read the resource view. |
 | `GetArtifactSubscriptionRule` | When `--rule-type` equals `subscription`. | Read the resource view. |
 | `GetArtifactLifecycleRule` | When `--rule-type` equals `lifecycle`. | Read the resource view. |
+| `GetStorageDomainRoutingRule` | When `--rule-type` equals `storage-domain-routing`. | Read the resource view. |
 | `ListRepoBuildRule` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `build`. | Read back the created build rule by exact BuildRuleId match across pages. (repeated) |
 | `ListRepoTrigger` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `trigger`. | Read back the created trigger by exact TriggerId match. (repeated) |
 | `ListRepoSyncRule` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `sync`. | Read back the created sync rule by exact SyncRuleId match across pages. (repeated) |
@@ -71,6 +73,7 @@ Create a rule of the selected --rule-type
 | `--repo-tag-filter-pattern` | string |  | scan rule repository tag filter pattern |
 | `--repository` | string |  | image repository ID (RepoId; required for build and trigger rules only) |
 | `--retention-tag-count` | integer |  | number of latest tags to retain (required when enable_delete_tag is true) |
+| `--route` | object |  | storage domain routing entry to create (repeatable --route; inline key=value, JSON object, or @file); the natural key is (endpoint_type, instance_domain) |
 | `--rule-name` | string |  | rule name (scan RuleName / chain Name / sync SyncRuleName) |
 | `--scan-scope` | string |  | scan rule scope |
 | `--scan-type` | string |  | scan rule type (cloud default VUL; not modifiable via update) |
@@ -102,7 +105,7 @@ Create a rule of the selected --rule-type
 ecctl acr rule update <id> [flags]
 ```
 
-Update a rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead)
+Update a rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead; storage-domain-routing reads current routes first and preserves unspecified entries)
 
 - Kind: `mutation` · Risk: medium
 
@@ -115,10 +118,13 @@ Update a rule of the selected --rule-type (sync rules cannot be updated; delete 
 | `UpdateChain` | When `--rule-type` equals `chain`. | Perform the resource operation. |
 | `UpdateArtifactSubscriptionRule` | When `--rule-type` equals `subscription`. | Perform the resource operation. |
 | `UpdateArtifactLifecycleRule` | When `--rule-type` equals `lifecycle`. | Perform the resource operation. |
+| `GetStorageDomainRoutingRule` | When `--rule-type` equals `storage-domain-routing`. | Read the current routes before applying the requested + and - route changes. |
+| `UpdateStorageDomainRoutingRule` | When `--rule-type` equals `storage-domain-routing`. | Perform the resource operation. |
 | `GetScanRule` | When `--rule-type` equals `scan`. | Read the resource view. |
 | `GetChain` | When `--rule-type` equals `chain`. | Read the resource view. |
 | `GetArtifactSubscriptionRule` | When `--rule-type` equals `subscription`. | Read the resource view. |
 | `GetArtifactLifecycleRule` | When `--rule-type` equals `lifecycle`. | Read the resource view. |
+| `GetStorageDomainRoutingRule` | When `--rule-type` equals `storage-domain-routing`. | Read the resource view. |
 | `ListRepoBuildRule` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `build`. | Read back the updated build rule by exact BuildRuleId match across pages. (repeated) |
 | `ListRepoTrigger` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `trigger`. | Read back the updated trigger by exact TriggerId match. (repeated) |
 | `ListRepoSyncRule` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `sync`. | Read back the updated sync rule by exact SyncRuleId match across pages. (repeated) |
@@ -154,6 +160,7 @@ Update a rule of the selected --rule-type (sync rules cannot be updated; delete 
 | `--repo-tag-filter-pattern` | string |  | scan rule repository tag filter pattern |
 | `--repository` | string |  | image repository ID (RepoId; required for build and trigger rules only) |
 | `--retention-tag-count` | integer |  | number of latest tags to retain (required when enable_delete_tag is true) |
+| `--route` | string |  | storage domain routing change (repeatable --route); + upserts an entry with endpoint-type, instance-domain and storage-domain, - removes the entry identified by endpoint-type and instance-domain; unspecified entries are preserved |
 | `--rule-name` | string |  | rule name (scan RuleName / chain Name / sync SyncRuleName) |
 | `--scan-scope` | string |  | scan rule scope |
 | `--schedule-time` | string |  | lifecycle automatic execution schedule (required when auto is true) |
@@ -198,10 +205,12 @@ Delete a rule of the selected --rule-type and wait until it is absent
 | `DeleteArtifactSubscriptionRule` | When `--rule-type` equals `subscription`. | Perform the resource operation. |
 | `DeleteArtifactLifecycleRule` | When `--rule-type` equals `lifecycle`. | Perform the resource operation. |
 | `DeleteRepoSyncRule` | When `--rule-type` equals `sync`. | Perform the resource operation. |
+| `DeleteStorageDomainRoutingRule` | When `--rule-type` equals `storage-domain-routing`. | Perform the resource operation. |
 | `GetScanRule` | When `--rule-type` equals `scan` and `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
 | `GetChain` | When `--rule-type` equals `chain` and `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
 | `GetArtifactSubscriptionRule` | When `--rule-type` equals `subscription` and `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
 | `GetArtifactLifecycleRule` | When `--rule-type` equals `lifecycle` and `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
+| `GetStorageDomainRoutingRule` | When `--rule-type` equals `storage-domain-routing` and `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
 | `ListRepoBuildRule` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--no-wait` is not specified and `--rule-type` equals `build`. | Wait until the build rule is absent by exact BuildRuleId match across pages. (repeated) |
 | `ListRepoTrigger` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--no-wait` is not specified and `--rule-type` equals `trigger`. | Wait until the trigger is absent by exact TriggerId match. (repeated) |
 | `ListRepoSyncRule` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--no-wait` is not specified and `--rule-type` equals `sync`. | Wait until the sync rule is absent by exact SyncRuleId match across pages. (repeated) |
@@ -219,7 +228,7 @@ Delete a rule of the selected --rule-type and wait until it is absent
 ecctl acr rule get <id> [flags]
 ```
 
-Get a rule of the selected --rule-type
+Get a rule of the selected --rule-type (storage-domain-routing accepts an omitted rule ID to read the instance-level routes)
 
 - Kind: `read` · Risk: low
 
@@ -229,6 +238,7 @@ Get a rule of the selected --rule-type
 | `GetChain` | When `--rule-type` equals `chain`. | Read the resource view. |
 | `GetArtifactSubscriptionRule` | When `--rule-type` equals `subscription`. | Read the resource view. |
 | `GetArtifactLifecycleRule` | When `--rule-type` equals `lifecycle`. | Read the resource view. |
+| `GetStorageDomainRoutingRule` | When `--rule-type` equals `storage-domain-routing`. | Read the resource view. |
 | `ListRepoBuildRule` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `build`. | Find the build rule by exact BuildRuleId match across pages within the repository. (repeated) |
 | `ListRepoTrigger` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `trigger`. | Find the trigger by exact TriggerId match within the repository. (repeated) |
 | `ListRepoSyncRule` | When (`--rule-type` equals `build` or `--rule-type` equals `trigger` or `--rule-type` equals `sync`) and `--rule-type` equals `sync`. | Find the sync rule by exact SyncRuleId match across pages within the source instance. (repeated) |
@@ -247,7 +257,7 @@ Get a rule of the selected --rule-type
 ecctl acr rule list [flags]
 ```
 
-List rules of the selected --rule-type
+List rules of the selected --rule-type (storage-domain-routing has no list API; use get instead)
 
 - Kind: `read` · Risk: low
 
