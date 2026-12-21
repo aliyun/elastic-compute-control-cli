@@ -32,6 +32,17 @@ ecctl acr repository artifact-build-rule create --instance <cri-id> --repository
 ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --repository <crr-id>
 ```
 
+## acr artifact-build-task
+
+查询 ACR 企业版实例内加速镜像构建任务的详情与构建日志，并取消进行中的任务
+
+```bash
+ecctl acr artifact-build-task get <build-task-id> --instance <cri-id>
+ecctl acr artifact-build-task logs <build-task-id> --instance <cri-id> --page 1 --limit 100
+ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id>
+ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> --no-wait
+```
+
 ## acr repository build-record
 
 管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录）

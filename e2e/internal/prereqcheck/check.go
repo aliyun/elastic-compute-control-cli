@@ -15,6 +15,7 @@ import (
 
 const (
 	ACKAutoRepairPolicy          = "ack.auto_repair_policy"
+	ACRArtifactBuildTask         = "acr.artifact_build_task"
 	ACRChartRelease              = "acr.chart_release"
 	ACRCustomDomain              = "acr.custom_domain"
 	ACRInstance                  = "acr.instance"
@@ -36,6 +37,7 @@ type fieldContract struct {
 
 var declarativeFieldContracts = []fieldContract{
 	{Prerequisite: ACKAutoRepairPolicy},
+	{Prerequisite: ACRArtifactBuildTask, Fields: []string{"instance_id", "terminal_task_id", "cancellable_task_id"}},
 	{Prerequisite: ACRChartRelease, Fields: []string{"instance_id", "namespace", "repo_name"}},
 	{Prerequisite: ACRCustomDomain, Fields: []string{"domain_zone", "cert_id", "cert_id_alt"}},
 	{Prerequisite: ACRInstance, Fields: []string{"instance_id"}},

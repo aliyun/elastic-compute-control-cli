@@ -4,11 +4,11 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 77
-  operations: 359
+  resources: 78
+  operations: 362
   missing_cases: 2
   passed: 338
-  not_passed: 19
+  not_passed: 22
 exclusions:
   - resource: acr/release
     reason: Chart 版本 fixture 仅能经数据面 helm push 创建；共享实例（push 500 oss NoSuchBucket）与新建专属实例（Chart 公网端点 Enable 无法生效，Registry 对照正常）的 Chart 数据面均不可用，cr 公开 API 无存储/组件初始化接口，维护者控制台初始化未解决；版本依赖断言由离线 fake-caller 单测覆盖，版本无关 live 探针（空列表、delete-absent NotFound）已实证
@@ -510,6 +510,26 @@ resources:
           fingerprint: sha256:79db54d0285b1456ba0f0bbe7f1ca974f9734c60114a24f7769ee4206bffd5b2
           time: "2026-12-19T09:46:45+08:00"
           reason: live-verified
+    artifact-build-task:
+      operations:
+        cancel:
+          status: offline
+          case: cases/acr/artifact-build-task-lifecycle.yaml
+          fingerprint: sha256:72b5322fc4445bfacfdf81160f218fcaf5a043adc34c056a055943d5875bc7b7
+          time: "2026-12-21T12:12:43.710264598+08:00"
+          reason: not-run
+        get:
+          status: offline
+          case: cases/acr/artifact-build-task-lifecycle.yaml
+          fingerprint: sha256:72b5322fc4445bfacfdf81160f218fcaf5a043adc34c056a055943d5875bc7b7
+          time: "2026-12-21T12:12:43.710264598+08:00"
+          reason: not-run
+        logs:
+          status: offline
+          case: cases/acr/artifact-build-task-lifecycle.yaml
+          fingerprint: sha256:72b5322fc4445bfacfdf81160f218fcaf5a043adc34c056a055943d5875bc7b7
+          time: "2026-12-21T12:12:43.710264598+08:00"
+          reason: not-run
     build-record:
       operations:
         cancel:

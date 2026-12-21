@@ -1,0 +1,201 @@
+# Accelerated image build tasks are execution objects produced by the
+# acceleration pipeline of an ACR Enterprise Edition instance. cr/2018-12-01
+# exposes no create/list/delete for them, so ecctl only reads task details,
+# pages build logs, and cancels an active task. A BuildTaskId cannot be minted
+# or enumerated by ecctl, therefore this case consumes maintainer-authorized
+# dedicated test tasks declared in the ignored e2e.local.yaml region profile:
+#
+#   prerequisites:
+#     acr.artifact_build_task:
+#       instance_id: cri-...
+#       terminal_task_id: i2a-...      # SUCCESS or FAILED; read-only assertions
+#       cancellable_task_id: i2a-...   # PENDING or BUILDING; cancelled once
+#
+# Both tasks are externally authorized inputs, not CLI-built prerequisites. The
+# owning instance is a read-only lookup: no step creates, deletes or
+# reconfigures an instance, repository, rule or image, and no new paid resource
+# is provisioned. Cancellation is the only mutation and is confined to the
+# dedicated cancellable task; the cancel readback proves the task left the
+# active states. Tasks expose no delete API, so the run audit records the exact
+# instance and task IDs used instead of a delete teardown.
+#
+# Live-observation boundary (design docs/design/acr/artifact-build-task.md): the
+# terminal TaskStatus a cancelled task settles on and the absence business code
+# of GetArtifactBuildTask are not documented upstream. The "get absent build
+# task" step asserts the pass-through contract that holds before a live round
+# observes an absence code; if the observation proves a not-found class code,
+# that code is normalized to NotFound and this step is updated to exit 4 in the
+# same candidate.
+resource: acr/artifact-build-task
+execution: dag
+serial: true
+timeout: 30m
+
+steps:
+  - name: get terminal build task
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task get
+      {{.prerequisites.acr.artifact_build_task.terminal_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+    at: $.build_task
+    expect:
+      id: {eq: "{{.prerequisites.acr.artifact_build_task.terminal_task_id}}"}
+      build_task_id: {eq: "{{.prerequisites.acr.artifact_build_task.terminal_task_id}}"}
+      status: {regex: "^(SUCCESS|FAILED)$"}
+      artifact_build_type: {type: string}
+      source_artifact: {type: object}
+      target_artifact: {type: object}
+      $.actions: {exists: false}
+      $.build_task.TaskStatus: {exists: false}
+      $.build_task.BuildTaskId: {exists: false}
+      $.build_task.InstanceId: {exists: false}
+    capture:
+      terminal_status: status
+
+  - name: read terminal build task logs
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task logs
+      {{.prerequisites.acr.artifact_build_task.terminal_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+      --page 1 --limit 2
+    expect:
+      logs: {type: array}
+      total: {type: integer, ge: 0}
+      $.pagination.page: {eq: 1}
+      $.pagination.limit: {eq: 2}
+      $.pagination.returned: {le: 2}
+      $.actions: {exists: false}
+    assert:
+      - '$.pagination.has_more == false || $.pagination.next_page == 2'
+      - 'len($.logs[?(@.line_number >= 1 && @.message != null)]) == len($.logs)'
+    capture:
+      logs_total: total
+
+  - name: raw log call confirms page mapping
+    depends_on: [read terminal build task logs]
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl call cr ListArtifactBuildTaskLog
+      --request '{"InstanceId":"{{.prerequisites.acr.artifact_build_task.instance_id}}","BuildTaskId":"{{.prerequisites.acr.artifact_build_task.terminal_task_id}}","Page":1,"PageSize":2}'
+      --region {{.region}} --output=json
+    assert:
+      - '$.response.IsSuccess == true'
+      - '$.response.TotalCount == {{.logs_total}}'
+
+  - name: read terminal build task logs next page
+    depends_on: [read terminal build task logs]
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task logs
+      {{.prerequisites.acr.artifact_build_task.terminal_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+      --page 2 --limit 2
+    expect:
+      logs: {type: array}
+      total: {type: integer, ge: 0}
+      $.pagination.page: {eq: 2}
+      $.pagination.limit: {eq: 2}
+      $.pagination.returned: {le: 2}
+      $.actions: {exists: false}
+    assert:
+      - '$.total == {{.logs_total}}'
+
+  - name: get cancellable build task before cancel
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task get
+      {{.prerequisites.acr.artifact_build_task.cancellable_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+    at: $.build_task
+    expect:
+      id: {eq: "{{.prerequisites.acr.artifact_build_task.cancellable_task_id}}"}
+      status: {regex: "^(PENDING|BUILDING)$"}
+      $.actions: {exists: false}
+
+  - name: cancel active build task
+    depends_on: [get cancellable build task before cancel]
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task cancel
+      {{.prerequisites.acr.artifact_build_task.cancellable_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+      --timeout 5m
+    at: $.build_task
+    expect:
+      id: {eq: "{{.prerequisites.acr.artifact_build_task.cancellable_task_id}}"}
+      $.actions: {type: array}
+    assert:
+      - 'len($.actions[?(@.action_name == "CancelArtifactBuildTask")]) == 1'
+      - 'len($.actions[?(@.action_name == "GetArtifactBuildTask")]) >= 1'
+      - '$.build_task.status != "PENDING" && $.build_task.status != "BUILDING"'
+    capture:
+      cancelled_status: status
+
+  - name: get cancelled build task readback
+    depends_on: [cancel active build task]
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task get
+      {{.prerequisites.acr.artifact_build_task.cancellable_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+    at: $.build_task
+    expect:
+      id: {eq: "{{.prerequisites.acr.artifact_build_task.cancellable_task_id}}"}
+      status: {eq: "{{.cancelled_status}}"}
+      $.actions: {exists: false}
+
+  - name: cancel terminal build task is rejected
+    depends_on: [get terminal build task]
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task cancel
+      {{.prerequisites.acr.artifact_build_task.terminal_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+    exit: 2
+    expect:
+      $.error.code: {eq: CloudAPIError}
+      $.build_task: {exists: false}
+    assert:
+      - 'len($.actions[?(@.action_name == "CancelArtifactBuildTask")]) == 1'
+      - '$.actions[0].request_id != ""'
+
+  - name: terminal build task status is unchanged
+    depends_on: [cancel terminal build task is rejected]
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task get
+      {{.prerequisites.acr.artifact_build_task.terminal_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+    at: $.build_task
+    expect:
+      id: {eq: "{{.prerequisites.acr.artifact_build_task.terminal_task_id}}"}
+      status: {eq: "{{.terminal_status}}"}
+      $.actions: {exists: false}
+
+  - name: get absent build task
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task get
+      i2a-absent-{{.run_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+    exit: 2
+    expect:
+      $.error.code: {eq: CloudAPIError}
+      $.build_task: {exists: false}
+    assert:
+      - 'len($.actions[?(@.action_name == "GetArtifactBuildTask")]) == 1'
+
+  - name: reject logs limit above provider maximum
+    requires_prerequisites: [acr.artifact_build_task]
+    run: >
+      ecctl acr artifact-build-task logs
+      {{.prerequisites.acr.artifact_build_task.terminal_task_id}}
+      --instance {{.prerequisites.acr.artifact_build_task.instance_id}}
+      --limit 101
+    exit: 1
+    expect:
+      $.error.code: {eq: InvalidLimit}
+      $.error.kind: {eq: client}
+      $.actions: {exists: false}

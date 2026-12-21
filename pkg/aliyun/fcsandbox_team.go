@@ -75,6 +75,9 @@ func (c *OpenAPICaller) resourceResponseError(req *openAPIRequest, response map[
 	if c.isACRBuildRecord() {
 		return c.acrBuildRecordResponseError(req, response)
 	}
+	if c.isACRArtifactBuildTask() {
+		return c.acrArtifactBuildTaskResponseError(response)
+	}
 	if !c.isFCSandboxTeam() {
 		return openAPIBusinessError(response)
 	}
