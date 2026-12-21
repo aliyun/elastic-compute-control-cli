@@ -160,40 +160,6 @@ func TestCheckValidatesACRSourceCodeRepoFields(t *testing.T) {
 	}
 }
 
-func TestCheckValidatesACRArtifactBuildTaskFields(t *testing.T) {
-	complete := map[string]map[string]any{
-		ACRArtifactBuildTask: {
-			"instance_id":         "cri-123",
-			"terminal_task_id":    "i2a-terminal",
-			"cancellable_task_id": "i2a-cancellable",
-		},
-	}
-	result, err := Check(context.Background(), Options{
-		Profiles: []fixtureconfig.RegionProfile{regionProfile("cn-beijing", complete)},
-		Required: map[string]bool{ACRArtifactBuildTask: true},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(result.Warnings) != 0 || !result.Profiles[0].HasPrerequisites([]string{ACRArtifactBuildTask}) {
-		t.Fatalf("complete artifact build task prerequisite was removed: %#v", result)
-	}
-
-	incomplete := map[string]map[string]any{
-		ACRArtifactBuildTask: {"instance_id": "cri-123", "terminal_task_id": "i2a-terminal"},
-	}
-	result, err = Check(context.Background(), Options{
-		Profiles: []fixtureconfig.RegionProfile{regionProfile("cn-beijing", incomplete)},
-		Required: map[string]bool{ACRArtifactBuildTask: true},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Profiles[0].HasPrerequisites([]string{ACRArtifactBuildTask}) || len(result.Warnings) != 1 {
-		t.Fatalf("incomplete artifact build task prerequisite must be removed with a warning: %#v", result)
-	}
-}
-
 func TestFindErrorStringPrefersStructuredErrorEnvelope(t *testing.T) {
 	value := map[string]any{
 		"actions": []any{map[string]any{"code": "404, raw API error"}},

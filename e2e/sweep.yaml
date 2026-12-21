@@ -363,14 +363,6 @@ non_sweepable:
   - resource: acr/artifact-build-rule
     reason: provider-no-delete
     review_after: "2027-01-29"
-  # ACR accelerated image build tasks cannot be tagged or selected by a run tag
-  # and the API family exposes no create or delete operation. They are produced
-  # by the instance's acceleration pipeline, so the case only reads and cancels
-  # maintainer-authorized dedicated tasks and never provisions new tasks. Never
-  # scan or delete tasks on the shared Enterprise Edition instance.
-  - resource: acr/artifact-build-task
-    reason: provider-no-delete
-    review_after: "2027-01-29"
   # ACR PrivateLink endpoint services cannot be tagged or selected by a run
   # tag. The endpoint-service case keeps explicit --force teardown and a cleanup
   # journal; the run-owned instance fixture is refunded separately. Never scan

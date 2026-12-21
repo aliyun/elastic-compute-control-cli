@@ -25,11 +25,6 @@ regions:
 # instance: declare the acr.instance prerequisite bundle (mode=lookup,
 # instance_id) under the matching region profile in e2e.local.yaml. The shared
 # instance is never deleted or reconfigured.
-# The acr.artifact_build_task case reads and cancels maintainer-authorized
-# dedicated accelerated image build tasks: declare the acr.artifact_build_task
-# bundle (instance_id, terminal_task_id, cancellable_task_id) under the matching
-# profile in e2e.local.yaml. The tasks and their instance are never created or
-# deleted by ecctl.
 
 # Paths to E2E files in the repository. Relative paths are resolved from this
 # file's directory.
