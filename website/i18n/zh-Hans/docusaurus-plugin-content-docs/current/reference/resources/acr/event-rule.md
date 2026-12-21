@@ -49,21 +49,24 @@ ecctl acr event-rule update <id> [flags]
 ecctl acr event-rule delete <id> [flags]
 ```
 
-删除事件通知规则并等待其不存在；未加 --force 时 CLI 先确认规则存在
+默认仅删除 ACR 规则。清理 EventBridge 配对规则须提供已核验的快照并显式指定 --cleanup-eventbridge。
 
 - 类型：`mutation` · 风险：high
 - 同步：等待 `absent`（waiter `absent_after_delete`，超时 `300s`）；用 `--no-wait` 跳过等待。
 
 | API | 调用时机 | 用途 |
 |---|---|---|
-| `ListEventCenterRuleName` | `--force` 不等于 `true` 时 | 未加 --force 删除前，按 RuleId 精确匹配确认事件通知规则存在。 |
-| `DeleteEventCenterRule` | 每次执行命令时 | 执行资源操作。 |
+| `ListEventCenterRuleName` | 前序步骤未生成 `acr_already_absent` 且 `--force` 不等于 `true` 时 | 未加 --force 删除前，按 RuleId 精确匹配确认事件通知规则存在。 |
+| `DeleteEventCenterRule` | 前序步骤未生成 `acr_already_absent` 时 | 执行资源操作。 |
 | `ListEventCenterRuleName` | 未指定 `--no-wait` 时 | 按 RuleId 精确匹配，等待事件通知规则不存在。（重复调用） |
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `--instance` | string | ✓ | ACR 企业版实例 ID（InstanceId） |
 | `--region` | string | ✓ | Alibaba Cloud region |
+| `--cleanup-eventbridge` | boolean |  | 同时清理经核验的 EventBridge 配对规则。须提供原名和更新前指纹，不能与 --no-wait 或 --force 合用。 |
+| `--eventbridge-fingerprint` | string |  | get --with-eventbridge 返回的原始配对指纹 |
+| `--eventbridge-rule-name` | string |  | ACR 改名前记录的 default 总线原规则名 |
 | `--force` | boolean |  | 跳过 CLI 存在性预检，结果由删除 API 决定（默认：`false`） |
 
 ## get
@@ -88,6 +91,7 @@ ecctl acr event-rule get <id> [flags]
 | `--fields` | string |  | 要包含的资源字段，使用逗号分隔 |
 | `--limit` | integer |  | 每页最多返回的事件历史记录数量（默认：`100`） |
 | `--page` | integer |  | 返回的事件历史结果页码（默认：`1`） |
+| `--with-eventbridge` | boolean |  | 改名前核验 default 总线同名规则，返回不含目标密钥的指纹。须固定账号身份。 |
 | `--with-records` | boolean |  | 在详情中附加该规则的事件历史 |
 
 ## list

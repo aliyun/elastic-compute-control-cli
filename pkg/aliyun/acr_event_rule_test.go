@@ -141,3 +141,16 @@ func TestACREventRuleListRecordPageParams(t *testing.T) {
 		}
 	}
 }
+
+func TestACREventRulePairedDeleteRequiresFreshCheckAfterThrottle(t *testing.T) {
+	fake := &fakeOpenAPIExecutor{callErrors: []error{errors.New("SDK.ServerError\nErrorCode: Throttling.User\nMessage: too many requests")}, response: `{"Code":"Success","Success":true,"RequestId":"unexpected-retry"}`}
+	acr := &OpenAPICaller{Product: "cr", Resource: "event-rule", Region: "cn-beijing", executor: fake, retryMaxAttempts: 3}
+	eb, err := acr.CallerForProduct("eventbridge", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = eb.Call(context.Background(), "DeleteRule", map[string]any{"EventBusName": "default", "RuleName": "original"})
+	if err == nil || len(fake.requests) != 1 || fake.requests[0].ApiName != "DeleteRule" {
+		t.Fatalf("attempts=%d, err=%v", len(fake.requests), err)
+	}
+}

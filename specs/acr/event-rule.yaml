@@ -102,6 +102,26 @@ schema:
         zh-CN: 事件历史的仓库名称过滤（RepoName）
 
 controls:
+  with_eventbridge:
+    type: boolean
+    description:
+      en: Verify the original same-name rule on the default bus before renaming. Return its fingerprint without target secrets. Requires a pinned account.
+      zh-CN: 改名前核验 default 总线同名规则，返回不含目标密钥的指纹。须固定账号身份。
+  cleanup_eventbridge:
+    type: boolean
+    description:
+      en: Also delete the verified EventBridge rule. Requires its original name and pre-update fingerprint. Incompatible with --no-wait and --force.
+      zh-CN: 同时清理经核验的 EventBridge 配对规则。须提供原名和更新前指纹，不能与 --no-wait 或 --force 合用。
+  eventbridge_rule_name:
+    type: string
+    description:
+      en: Original default bus rule name recorded before any ACR rename
+      zh-CN: ACR 改名前记录的 default 总线原规则名
+  eventbridge_fingerprint:
+    type: string
+    description:
+      en: Original pairing fingerprint from get --with-eventbridge
+      zh-CN: get --with-eventbridge 返回的原始配对指纹
   records:
     type: boolean
     description:
@@ -370,9 +390,10 @@ operations:
     examples:
       - ecctl acr event-rule delete <crecr-id> --instance <cri-id>
       - ecctl acr event-rule delete <crecr-id> --instance <cri-id> --force --no-wait
+      - ecctl acr event-rule delete <crecr-id> --instance <cri-id> --cleanup-eventbridge --eventbridge-rule-name <original-name> --eventbridge-fingerprint <fingerprint>
     description:
-      en: Delete an event notification rule and wait until it is absent; without --force the CLI confirms the rule exists first
-      zh-CN: 删除事件通知规则并等待其不存在；未加 --force 时 CLI 先确认规则存在
+      en: Delete the ACR rule only by default. Use --cleanup-eventbridge with a verified snapshot to remove the paired rule too.
+      zh-CN: 默认仅删除 ACR 规则。清理 EventBridge 配对规则须提供已核验的快照并显式指定 --cleanup-eventbridge。
     input:
       fields:
         - id:
@@ -381,18 +402,39 @@ operations:
         - instance:
             required: true
       controls:
+        - cleanup_eventbridge
+        - eventbridge_rule_name
+        - eventbridge_fingerprint
         - force
         - no_wait
         - timeout
+    conflicts:
+      - any: [cleanup_eventbridge]
+        with_any: [no_wait]
+    require_when:
+      - when_any: [cleanup_eventbridge]
+        require_any: [eventbridge_rule_name]
+      - when_any: [cleanup_eventbridge]
+        require_any: [eventbridge_fingerprint]
+      - when_any: [eventbridge_rule_name, eventbridge_fingerprint]
+        require_any: [cleanup_eventbridge]
     workflow:
+      - hook: check_event_pair
+        when: input.cleanup_eventbridge || has(input.eventbridge_rule_name) || has(input.eventbridge_fingerprint)
       - binding: delete_event_rule
+        unless: context.acr_already_absent
       - wait: absent_after_delete
         ids:
           - $input.id
         unless: input.no_wait
+      - hook: cleanup_event_pair
+        when: input.cleanup_eventbridge
       - emit:
           fields:
             id: $input.id
+            acr_absent: $context.acr_absent
+            eventbridge_absent: $context.eventbridge_absent
+            eventbridge_result: $context.eventbridge_result
           deleted: true
     output:
       fields:
@@ -415,6 +457,7 @@ operations:
         - instance:
             required: true
       controls:
+        - with_eventbridge
         - with_records
         - limit
         - page
@@ -435,6 +478,16 @@ operations:
           - $input.id
         when: input.with_records
         merge: true
+      - hook: snapshot_event_pair
+        when: input.with_eventbridge
+      - emit:
+          fields:
+            eventbridge_rule_name: $context.eventbridge_rule_name
+            eventbridge_fingerprint: $context.eventbridge_fingerprint
+            eventbridge_created_ms: $context.eventbridge_created_ms
+            eventbridge_event_type: $context.eventbridge_event_type
+            eventbridge_target_type: $context.eventbridge_target_type
+        when: input.with_eventbridge
     output:
       fields:
         actions: $result.actions

@@ -35,7 +35,22 @@ kind：`regional`；identity.field：`id`；identity.prefix：`crecr-`（RuleId 
 - 事件通知功能依赖事件总线 EventBridge：须先开通 EventBridge，且仅企业版实例支持。规则**只能在 ACR 控制台「实例管理 > 事件通知」创建**（公开 API 无 Create）；创建成功后 ACR 自动在 EventBridge 的 default 事件总线下创建一个**同名规则**并采用默认通知模板。
 - 通知方式支持钉钉（Webhook 地址 + 加签密钥）、HTTP、HTTPS。在 ACR 修改规则会用默认规则覆盖 EventBridge 侧修改（EventBridge 侧改通知模板不同步回 ACR）。
 - 配额与地域：每地域 ACR 与 EventBridge 各最多 10 条事件规则；华东金融云2、华南金融云1、华东金融云1、华北政务云1、伦敦地域暂不支持事件通知。EventBridge 按事件 ID 查询仅支持三天内事件。
-- **删除的跨产品副作用待 live 核实**：DeleteEventCenterRule 是否同步删除 EventBridge 配对规则，官方文档未说明。CLI 只调用 ACR DeleteEventCenterRule，不直接操作 EventBridge；配对规则清理行为记 live 观察项，并据此保守保留 delete 的 `--force` 安全门（见 delete）。
+- ACR 删除回执只覆盖当前实例的 RuleId。实测改名后，ACR 已查无该 ID，EventBridge 原名仍为 ENABLE。该观察不能证明所有删除都不会级联。普通删除保持原有行为，跨产品删除须显式选择。
+
+### 显式清理原配对
+
+仅用于维护者确认归属的专用规则。更新前先核对原始创建记录、地域、实例、事件类型及隔离通知目标。单凭同名无法证明所有权。以下命令使用相同的固定身份和地域。
+
+```bash
+ecctl acr event-rule get <crecr-id> --instance <cri-id> --with-eventbridge
+ecctl acr event-rule delete <crecr-id> --instance <cri-id> --cleanup-eventbridge --eventbridge-rule-name <original-name> --eventbridge-fingerprint <fingerprint>
+```
+
+读取调用 EventBridge 2020-04-01 的 [GetRule](https://help.aliyun.com/zh/eventbridge/developer-reference/api-eventbridge-2020-04-01-getrule)。保存返回的 eventbridge_rule_name 和 eventbridge_fingerprint，改名后仍使用这份快照。指纹绑定实例、RuleId、包含账号地域和原名的 ARN、创建时间、事件模式、状态、描述及唯一目标。只返回非敏感摘要，不输出地址、凭证或目标参数。无法核验固定身份、单实例和单一事件源/类型或目标时停止。
+
+联合删除额外需要 eventbridge:ListRules、eventbridge:GetRule 和仅限原规则的 [eventbridge:DeleteRule](https://help.aliyun.com/zh/eventbridge/developer-reference/api-eventbridge-2020-04-01-deleterule)。禁止同时使用 --force 和 --no-wait 中任一项。先核验原始指纹，再执行 ACR 删除并等待消失。重新读取 default 总线原名。已级联清理则跳过，仍存在则在删除前再次核对指纹。删除返回不明时只做有限次数的只读核验。两端确认后输出 event_rule.acr_absent 和 event_rule.eventbridge_absent。权限错误、目标变更或证据不完整时保留日志，恢复时先对账，跳过已完成的 ACR 删除。
+
+EventBridge 按名称删除，没有按版本条件删除的参数。预检无法完全排除最后一次核验与删除之间的同名替换。仅使用本轮独占的专用规则，禁止并发编辑或复用。
 - 对 CLI 作用域的影响：本资源是「既有规则的查询与维护」资源，不是「规则 provisioning」资源。E2E 无法自建规则，须复用维护者授权的专用规则（见「验证与清理」）。
 
 ## 资源身份与定位
@@ -75,7 +90,7 @@ kind：`regional`；identity.field：`id`；identity.prefix：`crecr-`（RuleId 
 调用 [DeleteEventCenterRule](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteeventcenterrule)（POST，InstanceId+RuleId，CLI 按语义必填，见「资源身份与定位」）。响应 `Code`（string，成功值 `success`）、`RequestId`。
 
 - **`--force=false` 安全默认 + 存在性预检**：默认在 delete binding 的 before hook 经 `find_event_rule`（ListEventCenterRuleName 精确匹配）预检目标存在；缺失以客户端 NotFound（exit 4）拒绝，不调用 DeleteEventCenterRule。`--force` 跳过预检直接删除。预检与删除是两次独立调用，存在竞态窗口（先例 `acr.chart`/`acr.repository.release`/`acr.instance.privatelink-endpoint-service` 的 force 预检）。
-- 保留 force 门的理由：删除可能波及 EventBridge 配对规则（跨产品副作用未证实，见「生命周期边界」），保守保留存在性预检 + force 跳过，符合 cli-design-rules「delete 必须保持 --force=false 安全默认」。若 live 证实纯单对象删除且无跨产品级联，可在后续按 `acr.rule`（无级联即无 force）简化，本期保守保留。
+- 普通删除默认检查精确 RuleId。--force 仅跳过普通 ACR 预检，不能代替配对授权。
 - 删除后默认等待 absent：经 `find_event_rule` hook 精确匹配耗尽确认目标消失（absent_after_delete waiter，同步默认）；支持 `--no-wait`/`--timeout`。
 - 预检以 `api_calls` 登记 ListEventCenterRuleName preflight 供 drift 覆盖（先例 privatelink-endpoint-service）。
 
@@ -155,19 +170,19 @@ RAM 授权项（均为实例级资源 `acs:cr:{#regionId}:{#accountId}:instance/
 canonical 用例 `e2e/cases/acr/event-rule-lifecycle.yaml`（一个资源一个 canonical lifecycle case），surface public。live 前先 `make -C e2e lint`；public 用例 runner 参数 `--ecctl-bin e2e/bin/ecctl-public --surface public`。顺序断言：
 
 1. `list --instance <cri-id>`：断言专用规则 `<crecr-rule-id>` 在 `event_rules[]` 中（rule_id/rule_name 匹配）。
-2. `get <crecr-rule-id> --instance <cri-id>`：派生精确匹配命中，rule_id 一致；不存在规则 ID 负例 → NotFound exit 4。
+2. `get <crecr-rule-id> --instance <cri-id> --with-eventbridge` 核对专用规则、原名、事件和授权指纹。不存在 ID 的普通查询返回 NotFound。
 3. `get <crecr-rule-id> --instance <cri-id> --with-records`：附加事件历史视图（可为空 `records[]`），分页字段存在。
 4. `list --records --instance <cri-id> [--filter rule-id=<crecr-rule-id>] --limit 1`：实例级历史页码分页、total/pagination 断言。
 5. `update <crecr-rule-id> --instance <cri-id> --event-type <type> --event-scope INSTANCE --rule-name <run-id-name>`：回读只断言规则仍存在且 `rule_id`/`rule_name` 与提交一致（ListEventCenterRuleName 仅返回这两个字段）；事件类型/范围/配置不做回读断言，其提交正确性由离线请求断言与 UpdateEventCenterRule 的 API 结果判定；条件必填负例（`--event-scope NAMESPACE` 缺 `--namespaces`）exit 1；非法 `--event-config` JSON exit 1。
-6. `delete <crecr-rule-id> --instance <cri-id>`：默认预检通过 → 删除 → absent 回读（list/get 不再命中）；不存在规则 delete 负例 → NotFound exit 4。
+6. 以上述联合删除命令清理。确认两个 absent 字段及 ACR get/list 回读。普通删除已不存在的规则返回 NotFound。
 
-清理顺序：update 断言 → delete（teardown，删除专用规则即清理）→ absent 回读确认。delete 失败时 cleanup journal 仅重放经校验的 `ecctl acr event-rule delete`（匹配 region/surface/binary）。本轮不新建实例/仓库/命名空间，无其它需清理资源；EventBridge 配对规则清理行为 live 观察并记录（不直接操作 EventBridge）。`e2e/sweep.yaml` 为 `acr/event-rule` 登记 non_sweepable（provider-limitation：无 Create API、不可 run-tag 选择，run teardown delete + cleanup journal 为恢复路径；绝不扫描/删除无关规则或受保护实例）。
+本轮在私有 prerequisites.acr.event_rule 中提供 rule_id、eventbridge_rule_name、eventbridge_fingerprint，明确获得两端授权后才设置 allow_pair_delete=true。绑定同一运行的 --cleanup-journal，禁止 --keep。先验证快照，再在首次写操作前持久化联合删除命令。按原始地域、surface 和二进制摘要恢复。哪个服务已清理以查询结果为准。两端分别回读并核销同一条记录，单侧 NotFound 不得核销。不得用原始 API 替代登记命令，不扫删其他规则，不直接操作通知目标或受保护实例。
 
 **live 授权前置（当前状态）**：维护者已确认执行端签发服务与 STS 身份核验恢复，凭证不再构成阻塞。但本轮设计修订**不授权**更新/删除规则、发送通知或执行新增 live 运行：live_e2e 仍须先取得「维护者授权的专用一次性规则 + 隔离通知目标」的明确授权，缺失时继续离线工作并按真实阻塞建立人工 Gate，不得以凭证可用推定操作授权。
 
 ## 待核实契约（live 观察项，不阻塞设计）
 
-- DeleteEventCenterRule 服务端对 InstanceId/RuleId 缺失的实际拒绝码（元数据/文档标 required=false，CLI 按语义必填）；删除是否级联清理 EventBridge 配对规则。
+- DeleteEventCenterRule 服务端对 InstanceId/RuleId 缺失的实际拒绝码（元数据/文档标 required=false，CLI 按语义必填）。另在有独立授权的专用样本上对照未改名删除的服务端行为。
 - update/delete 的「规则不存在」业务码（用于 NotFound 归一，须实证后映射，不臆测）。
 - `--event-scope NAMESPACE/REPO` 时服务端是否强制 namespaces/repo_names（条件必填的服务端口径）。
 - `--event-config` 各 notifyMethod 的 notifyConfig 必需键与服务端拒绝码（官方仅示例无完整 schema）。

@@ -243,3 +243,54 @@ func TestACREventRuleDeletePreflightAndAbsent(t *testing.T) {
 		t.Fatalf("deleted = %#v; stdout=%s", doc["deleted"], stdout)
 	}
 }
+
+func TestACREventRulePairFlags(t *testing.T) {
+	rule := fakeACREventRuleNames(fakeACREventRuleName("crecr-1", "original"))
+	empty := fakeACREventRuleNames()
+	eb := map[string]any{"Code": "Success", "Success": true, "RequestId": "req-eb", "Data": map[string]any{
+		"RuleARN": "acs:eventbridge:cn-beijing:1234:eventbus/default/rule/original", "EventBusName": "default", "RuleName": "original", "CreatedTimestamp": float64(12345),
+		"FilterPattern": `{"source":["acs.cr"],"type":["cr:Artifact:BuildCompleted"],"data":{"InstanceId":["cri-1"]}}`,
+		"Targets":       []any{map[string]any{"Type": "acs.dingtalk", "Endpoint": "private-secret", "Id": "1"}},
+	}}
+	fake := &fakeSpecCaller{pinnedAccountID: "1234", responses: []map[string]any{rule, rule, eb}}
+	run := acrEventRuleCaller(t, fake)
+	out, stderr, code := run("acr", "event-rule", "get", "crecr-1", "--instance", "cri-1", "--with-eventbridge", "--region", "cn-beijing")
+	if code != 0 || strings.Contains(out+stderr, "private-secret") {
+		t.Fatalf("get snapshot %d %s %s", code, out, stderr)
+	}
+	view := decodeObject(t, out)["event_rule"].(map[string]any)
+	if view["eventbridge_rule_name"] != "original" || len(view["eventbridge_fingerprint"].(string)) != 64 {
+		t.Fatalf("snapshot incomplete %v", view)
+	}
+	base := []string{"acr", "event-rule", "delete", "crecr-1", "--instance", "cri-1", "--region", "cn-beijing"}
+	extra := []string{"--cleanup-eventbridge", "--eventbridge-rule-name", "original", "--eventbridge-fingerprint", view["eventbridge_fingerprint"].(string)}
+	for _, bad := range [][]string{extra[:1], extra[1:], append(extra, "--force"), append(extra, "--no-wait")} {
+		fake.calls = nil
+		if _, _, exit := run(append(base, bad...)...); exit == 0 || len(fake.calls) != 0 {
+			t.Fatalf("unsafe flags %v exit %d calls=%v", bad, exit, fake.calls)
+		}
+	}
+	listed := map[string]any{"RequestId": "eb-list", "Code": "Success", "Success": true, "Data": map[string]any{"Total": 1, "Rules": []any{eb["Data"]}}}
+	gone := map[string]any{"RequestId": "eb-absent", "Code": "Success", "Success": true, "Data": map[string]any{"Total": 0, "Rules": []any{}}}
+	fake.responses = []map[string]any{rule, listed, eb, rule, {"RequestId": "acr-del", "Code": "success"}, empty, empty, listed, eb, {"RequestId": "eb-del", "Code": "Success", "Success": true}, gone, empty}
+	out, stderr, code = run(append(base, extra...)...)
+	if code != 0 || strings.Contains(out+stderr, "private-secret") {
+		t.Fatalf("delete pair %d %s %s", code, out, stderr)
+	}
+	doc := decodeObject(t, out)
+	result := doc["event_rule"].(map[string]any)
+	var called []string
+	for _, a := range doc["actions"].([]any) {
+		action := a.(map[string]any)
+		if action["request_id"] != nil {
+			called = append(called, action["action_name"].(string))
+		}
+	}
+	names := strings.Join(called, ",")
+	if !strings.Contains(names, "GetRule") || !strings.Contains(names, "DeleteEventCenterRule") || !strings.Contains(names, "DeleteRule,ListRules") || strings.Index(names, "GetRule") > strings.Index(names, "DeleteEventCenterRule") {
+		t.Fatalf("incomplete API receipts: %s", names)
+	}
+	if doc["deleted"] != true || result["eventbridge_absent"] != true || result["acr_absent"] != true {
+		t.Fatalf("missing receipt %s", out)
+	}
+}
