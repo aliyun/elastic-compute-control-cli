@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	stderrors "errors"
 	"fmt"
 	"strconv"
@@ -1005,36 +1006,52 @@ func recordAction(actions *[]ecerrors.Action, action ecerrors.Action) {
 }
 
 func dedupeActions(actions []ecerrors.Action) []ecerrors.Action {
-	type actionKey struct {
-		requestID        string
-		actionName       string
-		code             string
-		message          string
-		providerVerified bool
-		hasTarget        bool
-		target           ecerrors.ActionTarget
-	}
-	seen := make(map[actionKey]struct{}, len(actions))
+	seen := make(map[string]struct{}, len(actions))
 	deduped := make([]ecerrors.Action, 0, len(actions))
 	for _, action := range actions {
-		key := actionKey{
-			requestID:        action.RequestID,
-			actionName:       action.ActionName,
-			code:             action.Code,
-			message:          action.Message,
-			providerVerified: action.ProviderVerified,
+		key, ok := actionFingerprint(action)
+		if ok {
+			if _, duplicate := seen[key]; duplicate {
+				continue
+			}
+			seen[key] = struct{}{}
 		}
-		if action.Target != nil {
-			key.hasTarget = true
-			key.target = *action.Target
-		}
-		if _, ok := seen[key]; ok {
-			continue
-		}
-		seen[key] = struct{}{}
 		deduped = append(deduped, action)
 	}
 	return deduped
+}
+
+// actionFingerprint encodes the whole action value so every field participates
+// in deduplication, including fields added later. Actions that cannot be
+// encoded are reported as ok=false and must be retained.
+func actionFingerprint(action ecerrors.Action) (string, bool) {
+	encoded, err := json.Marshal(action)
+	if err != nil {
+		return "", false
+	}
+	return string(encoded), true
+}
+
+// appendDistinctActions keeps actions intact and appends only candidates whose
+// fingerprint is not already present in actions or a previous candidate.
+func appendDistinctActions(actions []ecerrors.Action, candidates ...ecerrors.Action) []ecerrors.Action {
+	seen := make(map[string]struct{}, len(actions)+len(candidates))
+	for _, action := range actions {
+		if key, ok := actionFingerprint(action); ok {
+			seen[key] = struct{}{}
+		}
+	}
+	for _, action := range candidates {
+		key, ok := actionFingerprint(action)
+		if ok {
+			if _, duplicate := seen[key]; duplicate {
+				continue
+			}
+			seen[key] = struct{}{}
+		}
+		actions = append(actions, action)
+	}
+	return actions
 }
 
 func actionsFromError(err error, fallbackAction string) []ecerrors.Action {
