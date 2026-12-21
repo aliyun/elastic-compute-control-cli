@@ -496,6 +496,7 @@ provision:
     resource: acr/instance
     mode: create
     lifetime: execution
+    needs: [security_group]
     run: >
       ecctl acr instance create
       --name {{.resource_prefix}}-pl

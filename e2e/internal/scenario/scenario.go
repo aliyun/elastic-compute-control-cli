@@ -517,7 +517,7 @@ func ValidateFixtureProbe(command string) error {
 			return fmt.Errorf("wait.run must name a raw API")
 		}
 		api := positionals[2]
-		if positionals[1] == "cr" && (api == "GetPrivateLinkEndpointService" || api == "ListPrivateLinkEndpoint") {
+		if positionals[1] == "cr" && (api == "GetPrivateLinkEndpointService" || api == "ListPrivateLinkEndpoints") {
 			return nil
 		}
 		return fmt.Errorf("wait.run must be a supported read-only Get/List/Describe/Query API")

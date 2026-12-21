@@ -69,3 +69,38 @@ func TestACRPrivatelinkEndpointAbsenceScopedToPrivatelinkEndpointResource(t *tes
 		})
 	}
 }
+
+func TestACRPrivatelinkEndpointDetailMustProveIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name, response string
+		valid          bool
+	}{
+		{"failure without code", `{"RequestId":"req-x","Success":false,"EndpointId":"crep-a","Message":"rejected"}`, false},
+		{"contradiction", `{"RequestId":"req-x","Code":"success","Success":false,"EndpointId":"crep-a"}`, false},
+		{"empty", `{}`, false},
+		{"missing ID", `{"RequestId":"req-x","Success":true}`, false},
+		{"wrong ID", `{"RequestId":"req-x","EndpointId":"crep-other"}`, false},
+		{"wrong service", `{"RequestId":"req-x","EndpointId":"crep-a","ServiceId":"creps-other"}`, false},
+		{"wrong instance", `{"RequestId":"req-x","EndpointId":"crep-a","InstanceId":"cri-other"}`, false},
+		{"still present", `{"Success":true,"RequestId":"req-x","EndpointId":"crep-a","Status":"DELETING"}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &OpenAPICaller{Product: "cr", Resource: "privatelink-endpoint", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
+			resp, err := caller.CallRaw(context.Background(), "GetPrivateLinkEndpoint", map[string]any{"InstanceId": "cri-a", "ServiceId": "creps-a", "EndpointId": "crep-a"})
+			if tc.valid {
+				if err != nil || resp["Status"] != "DELETING" {
+					t.Fatalf("response=%v err=%v", resp, err)
+				}
+				return
+			}
+			var app *ecerrors.AppError
+			if !errors.As(err, &app) || app.ExitCode() != 2 || app.Payload().Code != "CloudAPIError" {
+				t.Fatalf("response=%v error=%v", resp, err)
+			}
+			a := ecerrors.ActionFromError("GetPrivateLinkEndpoint", err)
+			if tc.response != "{}" && a.RequestID != "req-x" {
+				t.Fatalf("lost request ID: %+v", a)
+			}
+		})
+	}
+}

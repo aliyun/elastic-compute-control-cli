@@ -1505,7 +1505,8 @@ func waitFixtureReady(ctx context.Context, opt Options, execCfg execpkg.Config, 
 					return nil
 				}
 				last = fmt.Sprintf("%s=%v", ps.Wait.Field, val)
-				if val == "FAILED" && (ps.ID == "acr_privatelink_instance" || ps.ID == "acr_privatelink_service") {
+				if (ps.ID == "acr_privatelink_instance" && (val == "INIT_ERROR" || val == "FAILED")) ||
+					(ps.ID == "acr_privatelink_service" && val == "FAILED") {
 					return fmt.Errorf("fixture failed: %s", last)
 				}
 			} else {
