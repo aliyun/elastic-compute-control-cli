@@ -2,9 +2,12 @@ package acr
 
 import (
 	"context"
+	stderrors "errors"
 	"testing"
+	"time"
 
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
+	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
 	spechooks "github.com/aliyun/elastic-compute-control-cli/specs"
 )
@@ -67,13 +70,17 @@ type buildRecordCall struct {
 }
 
 type buildRecordCaller struct {
-	calls     []buildRecordCall
-	responses []map[string]any
+	calls                 []buildRecordCall
+	responses             []map[string]any
+	responseWhenExhausted map[string]any
 }
 
 func (c *buildRecordCaller) Call(_ context.Context, operation string, request map[string]any) (map[string]any, error) {
 	c.calls = append(c.calls, buildRecordCall{operation: operation, request: request})
 	if len(c.responses) == 0 {
+		if c.responseWhenExhausted != nil {
+			return c.responseWhenExhausted, nil
+		}
 		return map[string]any{}, nil
 	}
 	response := c.responses[0]
@@ -348,5 +355,95 @@ func TestACRBuildRecordCancelNoWait(t *testing.T) {
 	}
 	if result.Item["id"] != "uuid-1" || len(result.Actions) != 1 {
 		t.Fatalf("result = %#v", result)
+	}
+}
+
+func executeBuildRecordError(t *testing.T, caller *buildRecordCaller, action string, input map[string]any, timeout time.Duration) (engine.Result, error) {
+	t.Helper()
+	restore := engine.SetTimeScaleForTest(0.001)
+	defer restore()
+	return engine.NewExecutor(buildRecordSpec(t), caller).Execute(context.Background(), engine.Request{Action: action, Input: input, Timeout: timeout})
+}
+
+func TestACRBuildRecordCreateFailedTerminalSucceeds(t *testing.T) {
+	detail := buildRecordDetailResponseForID("uuid-1", "req-detail")
+	detail["Status"] = "FAILED"
+	caller := &buildRecordCaller{responses: []map[string]any{
+		{"BuildRecordId": "uuid-1", "Code": "success", "IsSuccess": true, "RequestId": "req-create"},
+		buildRecordStatusResponse("FAILED", "req-status"),
+		detail,
+	}}
+	result := executeBuildRecord(t, caller, "create", map[string]any{"instance": "cri-1", "repository": "crr-1", "rule": "crbr-1"})
+	wantCalls := []string{"CreateBuildRecordByRule", "GetRepoBuildRecordStatus", "GetRepoBuildRecord"}
+	gotCalls := buildRecordCallNames(caller)
+	if len(gotCalls) != len(wantCalls) {
+		t.Fatalf("calls = %v, want %v", gotCalls, wantCalls)
+	}
+	for index, name := range wantCalls {
+		if gotCalls[index] != name {
+			t.Fatalf("calls = %v, want %v", gotCalls, wantCalls)
+		}
+	}
+	if result.Item["build_status"] != "FAILED" || result.Item["status"] != "FAILED" {
+		t.Fatalf("item = %#v", result.Item)
+	}
+}
+
+func TestACRBuildRecordCreateUnsettledBuildStatusTimesOut(t *testing.T) {
+	for name, buildStatus := range map[string]string{"empty": "", "unknown": "RECORDED"} {
+		t.Run(name, func(t *testing.T) {
+			caller := &buildRecordCaller{
+				responses:             []map[string]any{{"BuildRecordId": "uuid-1", "Code": "success", "IsSuccess": true, "RequestId": "req-create"}},
+				responseWhenExhausted: buildRecordStatusResponse(buildStatus, "req-status"),
+			}
+			_, err := executeBuildRecordError(t, caller, "create", map[string]any{"instance": "cri-1", "repository": "crr-1", "rule": "crbr-1"}, 20*time.Millisecond)
+			var appErr *ecerrors.AppError
+			if !stderrors.As(err, &appErr) {
+				t.Fatalf("err = %v, want WaitTimeout AppError", err)
+			}
+			if appErr.Payload().Code != "WaitTimeout" || appErr.ExitCode() != 3 {
+				t.Fatalf("error = %#v exit=%d, want WaitTimeout exit 3", appErr.Payload(), appErr.ExitCode())
+			}
+			gotCalls := buildRecordCallNames(caller)
+			if len(gotCalls) < 3 || gotCalls[0] != "CreateBuildRecordByRule" {
+				t.Fatalf("calls = %v, want create plus repeated status polls", gotCalls)
+			}
+			for _, call := range gotCalls[1:] {
+				if call != "GetRepoBuildRecordStatus" {
+					t.Fatalf("unsettled build status must keep polling and never read detail: %v", gotCalls)
+				}
+			}
+		})
+	}
+}
+
+func TestACRBuildRecordLogsNonZeroOffset(t *testing.T) {
+	caller := &buildRecordCaller{responses: []map[string]any{
+		{
+			"BuildRecordLogs": []any{
+				map[string]any{"LineNumber": 4, "Message": "second page line"},
+				map[string]any{"LineNumber": 5, "Message": "second page tail"},
+			},
+			"PageNo":     1,
+			"PageSize":   2,
+			"TotalCount": "7",
+			"Code":       "success",
+			"IsSuccess":  true,
+			"RequestId":  "req-logs",
+		},
+	}}
+	result := executeBuildRecord(t, caller, "logs", map[string]any{"instance": "cri-1", "repository": "crr-1", "id": "uuid-1", "offset": 3})
+	request := caller.calls[0].request
+	if request["Offset"] != 3 {
+		t.Fatalf("logs Offset = %#v, want 3; request=%#v", request["Offset"], request)
+	}
+	if request["InstanceId"] != "cri-1" || request["RepoId"] != "crr-1" || request["BuildRecordId"] != "uuid-1" {
+		t.Fatalf("logs request = %#v", request)
+	}
+	if len(result.Items) != 2 || result.Items[0]["line_number"] != 4 || result.Items[1]["line_number"] != 5 {
+		t.Fatalf("items = %#v", result.Items)
+	}
+	if result.Extra["page"] != 1 || result.Extra["page_size"] != 2 || result.Extra["total_count"] != 7 {
+		t.Fatalf("extra = %#v", result.Extra)
 	}
 }
