@@ -524,9 +524,9 @@ func ValidateFixtureProbe(command string) error {
 	}
 	// Match the actual operation path. A positional ID named "get" or
 	// "list" cannot make a different operation safe to poll.
-	if len(positionals) >= 3 && positionals[0] == "acr" && positionals[1] == "instance" {
+	if len(positionals) >= 3 && (positionals[0] == "acr" || positionals[0] == "ecs") && positionals[1] == "instance" {
 		op := positionals[2:]
-		if op[0] == "privatelink-endpoint" || op[0] == "privatelink-endpoint-service" {
+		if positionals[0] == "acr" && (op[0] == "privatelink-endpoint" || op[0] == "privatelink-endpoint-service") {
 			op = op[1:]
 		}
 		if len(op) > 0 && (op[0] == "get" || op[0] == "list") {
