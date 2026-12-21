@@ -50,6 +50,11 @@ type ErrorPayload struct {
 	AcceptedVolume  *AcceptedVolume `json:"accepted_volume,omitempty"`
 }
 
+// Action records one API call made on behalf of an operation. Every field must
+// stay exported and JSON-encodable: engine.actionFingerprint deduplicates
+// recorded actions by encoding the whole value with encoding/json, so an
+// unexported field or a json:"-" tag would silently drop out of that key.
+// TestDedupeActionsCoversEveryActionField guards this rule for every field.
 type Action struct {
 	RequestID  string        `json:"request_id,omitempty"`
 	ActionName string        `json:"action_name"`
