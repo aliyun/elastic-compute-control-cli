@@ -2,6 +2,7 @@ package acr
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
@@ -23,25 +24,57 @@ func ensureACRPrivateLinkEndpointServiceEmpty(ctx context.Context, caller specho
 		return nil, ecerrors.WithActions(err, []ecerrors.Action{ecerrors.ActionFromError("ListPrivateLinkEndpoints", err)})
 	}
 	requestID, _ := response["RequestId"].(string)
-	if total := acrPrivateLinkEndpointCount(response["TotalCount"]); total > 0 {
+	if !acrPrivateLinkEndpointListProvesEmpty(response) {
 		err := ecerrors.Service("DependencyViolation", i18n.NewLocalizer("en").Message("DependencyViolation"), false, ecerrors.WithRequestID(requestID))
 		return nil, ecerrors.WithActions(err, []ecerrors.Action{{ActionName: "ListPrivateLinkEndpoints", RequestID: requestID}})
 	}
 	return request, nil
 }
 
-func acrPrivateLinkEndpointCount(value any) int {
+func acrPrivateLinkEndpointListProvesEmpty(response map[string]any) bool {
+	total, ok := acrPrivateLinkEndpointCount(response["TotalCount"])
+	if !ok || total != 0 {
+		return false
+	}
+	if value, present := response["Endpoints"]; present {
+		switch typed := value.(type) {
+		case []any:
+			if len(typed) != 0 {
+				return false
+			}
+		case []map[string]any:
+			if len(typed) != 0 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	if value, present := response["NextToken"]; present {
+		token, ok := value.(string)
+		if !ok || token != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func acrPrivateLinkEndpointCount(value any) (int64, bool) {
 	switch typed := value.(type) {
 	case int:
-		return typed
+		return int64(typed), typed >= 0
 	case int64:
-		return int(typed)
+		return typed, typed >= 0
 	case float64:
-		return int(typed)
+		count := int64(typed)
+		return count, count >= 0 && float64(count) == typed
+	case json.Number:
+		count, err := typed.Int64()
+		return count, err == nil && count >= 0
 	case string:
-		parsed, _ := strconv.Atoi(typed)
-		return parsed
+		count, err := strconv.ParseInt(typed, 10, 64)
+		return count, err == nil && count >= 0
 	default:
-		return 0
+		return 0, false
 	}
 }

@@ -240,6 +240,60 @@ func TestACRPrivateLinkEndpointServiceDeleteRejectsNonEmpty(t *testing.T) {
 	}
 }
 
+func TestACRPrivateLinkEndpointServiceDeleteRejectsUnprovableEmpty(t *testing.T) {
+	t.Parallel()
+	for _, preflight := range []map[string]any{
+		{"RequestId": "req-list", "Endpoints": []any{}},
+		{"RequestId": "req-list", "TotalCount": "many"},
+		{"RequestId": "req-list", "TotalCount": -1},
+		{"RequestId": "req-list", "TotalCount": float64(0.5)},
+		{"RequestId": "req-list", "TotalCount": "0", "Endpoints": []any{map[string]any{"EndpointId": "crep-123"}}},
+		{"RequestId": "req-list", "TotalCount": float64(0), "NextToken": "token-2"},
+	} {
+		fake := &fakeSpecCaller{responses: []map[string]any{preflight}}
+		runCLI := acrPrivateLinkEndpointServiceCaller(t, fake)
+
+		stdout, _, code := runCLI("acr", "instance", "privatelink-endpoint-service", "delete", "creps-123", "--instance", "cri-123", "--no-wait", "--region", "cn-beijing")
+		if code != 2 {
+			t.Fatalf("delete unprovable-empty exit %d, want 2; preflight=%#v stdout=%s", code, preflight, stdout)
+		}
+		if got := errorCode(t, stdout); got != "DependencyViolation" {
+			t.Fatalf("error.code = %q, want DependencyViolation; preflight=%#v stdout=%s", got, preflight, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "ListPrivateLinkEndpoints" {
+			t.Fatalf("unprovable-empty delete must stop at preflight: %#v; preflight=%#v", fake.calls, preflight)
+		}
+		if !hasAction(stdout, "ListPrivateLinkEndpoints") || hasAction(stdout, "DeletePrivateLinkEndpointService") {
+			t.Fatalf("rejected delete actions must record only the preflight: %s", stdout)
+		}
+		if got := actionCount(stdout, "ListPrivateLinkEndpoints"); got != 1 {
+			t.Fatalf("rejected delete actions must record the preflight exactly once, got %d: %s", got, stdout)
+		}
+	}
+}
+
+func TestACRPrivateLinkEndpointServiceDeleteBlocksOnPreflightError(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		errors: []error{ecerrors.Service("CloudAPIError", "list failed", false, ecerrors.WithRequestID("req-list"))},
+	}
+	runCLI := acrPrivateLinkEndpointServiceCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "privatelink-endpoint-service", "delete", "creps-123", "--instance", "cri-123", "--no-wait", "--region", "cn-beijing")
+	if code == 0 {
+		t.Fatalf("delete must fail when the preflight fails: %s", stdout)
+	}
+	if got := errorCode(t, stdout); got != "CloudAPIError" {
+		t.Fatalf("error.code = %q, want CloudAPIError; stdout=%s", got, stdout)
+	}
+	if len(fake.calls) != 1 || fake.calls[0].operation != "ListPrivateLinkEndpoints" {
+		t.Fatalf("failed preflight must stop before deletion: %#v", fake.calls)
+	}
+	if hasAction(stdout, "DeletePrivateLinkEndpointService") {
+		t.Fatalf("failed preflight must not record a deletion: %s", stdout)
+	}
+}
+
 func TestACRPrivateLinkEndpointServiceDeleteForceSkipsPrecheck(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{responses: []map[string]any{
