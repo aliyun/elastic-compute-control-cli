@@ -45,7 +45,7 @@ Manage Container Service for Kubernetes (ACK) clusters across their full lifecyc
 
 Manage Container Registry enterprise edition resources
 
-**12 resources**
+**13 resources**
 
 | Resource | Description |
 |---|---|
