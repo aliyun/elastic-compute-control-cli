@@ -508,12 +508,12 @@ func (e *Executor) runSingleBinding(ctx context.Context, req Request, step spec.
 	request, hookActions, err = e.applyBeforeBindingHooks(ctx, binding, request)
 	if err != nil {
 		if binding.Hooks.RecordAPICalls {
-			actions := append(append([]ecerrors.Action(nil), result.Actions...), hookActions...)
+			hookCalls := append([]ecerrors.Action(nil), hookActions...)
 			var appErr *ecerrors.AppError
 			if stderrors.As(err, &appErr) {
-				actions = append(actions, appErr.Actions()...)
+				hookCalls = appendDistinctActions(hookCalls, appErr.Actions()...)
 			}
-			actions = dedupeActions(actions)
+			actions := append(append([]ecerrors.Action(nil), result.Actions...), hookCalls...)
 			if len(actions) == 0 {
 				actions = actionsFromError(err, transition.Call)
 			}
