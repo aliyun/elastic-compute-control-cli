@@ -54,7 +54,10 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实
 
 同步默认：创建后等待构建到达终态（waiter `terminal_after_create`，probe `wait_status`=GetRepoBuildRecordStatus，after hook `normalize_build_record_wait_status` 把 BuildStatus 归一为等待器视图 `status`：SUCCESS/FAILED/CANCELED → `terminal`、空值 → 空、其余转小写原值；waiter `target: terminal`、`match.state_only: true`，默认 timeout 10m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读资源视图。实测 BuildStatus 枚举为 PENDING → BUILDING → SUCCESS/FAILED/CANCELED（大写）；FAILED 作为终态回读 `build_status` 且创建命令 exit 0。输出 `build_record`（id、build_status、status、start_time、end_time、image）与 `actions[]`（CreateBuildRecordByRule/ByRecord、GetRepoBuildRecordStatus、GetRepoBuildRecord）。
 
-回读视图以 `detail`（GetRepoBuildRecord）为权威：`status` 只取该 API 返回的 Status；详情未返回或返回空 Status 时 `status` 缺省，不得把等待器用于终态匹配的合成值（`terminal`）带入最终 `build_record`。
+回读视图区分当前行为与目标契约：
+
+- 当前行为（本轮候选，与主线一致）：等待成功时等待器把用于终态匹配的合成值 `terminal` 写入结果视图，`detail`（GetRepoBuildRecord）merge 仅以非空返回值覆盖。详情正常返回 Status 时 `status` 为实际大写枚举；详情未返回或返回空 Status 时，合成 `terminal` 会残留在最终 `build_record.status`（已知缺陷 R251A-01，本轮未修复，对应回归守卫一并暂缓）。
+- 目标契约（待交付，R251A-01 暂缓）：回读视图以 `detail` 为权威，`status` 只取该 API 返回的 Status；详情未返回或返回空 Status 时 `status` 缺省，不得把等待器合成值（`terminal`）带入最终 `build_record`。对应 authoritative merge 实现与缺/空 Status 回归单测保留于提交 `e879a74`（未合入），待维护者另行授权 live 验证后交付；本轮候选不包含该生产行为变更。
 
 手动立即构建仅支持固定 Branch/Tag 规则：构建规则须 PushType=GIT_BRANCH、PushName 为固定分支、ImageTag 为固定版本（正则规则或含时间/CommitID 命名捕获的规则不支持手动立即构建，官方文档明确）。前置构建规则按此形状创建。
 
@@ -63,7 +66,7 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实
 位置参数 `<build-record-id>` + 必填 `--instance`。
 
 - 默认 → [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)（InstanceId+BuildRecordId，无 RepoId）。响应字段：Status（string，已实测与 BuildStatus 一致、取同套大写枚举 `SUCCESS`/`FAILED`/`CANCELED`；官方文档示例 `true` 已过时）、StartTime/EndTime（UNIX 毫秒 integer）、BuildRecordId、Image{RepoNamespaceName, ImageTag, RepoName}。归一为 snake_case：`status`、`start_time`、`end_time`、`image{repo_namespace_name,image_tag,repo_name}`。
-- `status` 只来自本 API 的 Status：详情缺失或 Status 为空时该字段缺省，不用等待器合成值（`terminal`）兜底（create/cancel 的等待回读同一口径）。
+- `status` 只来自本 API 的 Status：纯 get 不经过等待器，详情缺失或 Status 为空时该字段缺省（当前行为）。create/cancel 的等待回读对齐同一口径（不用等待器合成值 `terminal` 兜底）为待交付目标契约，随 R251A-01 暂缓（见 create 章节的当前行为/目标契约区分）。
 - `--with-status`（条件必填 `--repository`）→ 附加 [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)（InstanceId+RepoId+BuildRecordId），响应 BuildStatus（实测大写枚举，如 `SUCCESS`/`BUILDING`/`CANCELED`）归一为 `build_status` 并入视图。
 - 不存在记录返回 `BUILD_NOT_EXIST`，归一 NotFound（exit 4），见「错误归一」。输出根 `build_record`，读路径不产生 mutation `actions[]`（沿用 cr 读路径口径）。
 
@@ -80,7 +83,7 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实
 位置参数 `<build-record-id>` + 必填 `--instance`、`--repository` → [CancelRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-cancelrepobuildrecord)（InstanceId+RepoId+BuildRecordId 全必填）。响应仅 Code/IsSuccess/RequestId。
 
 - 取消前置：对运行中构建取消 → 终态 CANCELED；对已终态（实测 SUCCESS）记录取消，云侧幂等受理（不返回拒绝业务码），CLI exit 0 并回读保持的原终态 `build_status`（live 实证；不构造客户端拒绝）。不存在仓库返回 `REPO_NOT_EXIST`，归一 NotFound（exit 4）。
-- 同步默认：取消后等待终态（waiter `canceled_after_cancel`，probe `wait_status`，与 create 同一 hook 归一，`target: terminal`、`state_only: true`，默认 timeout 5m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读最终状态。若构建在取消生效前已完成，回读如实报告实际终态（live 实证取消与完成竞态的服务端行为）。
+- 同步默认：取消后等待终态（waiter `canceled_after_cancel`，probe `wait_status`，与 create 同一 hook 归一，`target: terminal`、`state_only: true`，默认 timeout 5m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读最终状态。若构建在取消生效前已完成，回读如实报告实际终态（live 实证取消与完成竞态的服务端行为）。回读口径与 create 相同：当前行为下等待成功写入合成 `status=terminal`、detail merge 仅非空覆盖，详情缺/空 Status 时 `terminal` 残留（R251A-01 暂缓）；目标契约为以 detail 为权威、缺/空 Status 时 `status` 缺省（见 create 章节，实现保留于 `e879a74` 待另行授权 live）。
 - 输出 `build_record`（含最终 build_status）与 `actions[]`（CancelRepoBuildRecord、GetRepoBuildRecordStatus、GetRepoBuildRecord）。
 
 ## `ecctl acr repository build-record logs`
@@ -125,7 +128,7 @@ RAM 授权项以官方授权表为准（操作名 ≠ RAM 授权项，逐项核�
 
 ## 验证与清理（E2E·历史验收记录，今后 live 须另行授权）
 
-本轮（#251 续办）批准范围：只覆盖工单列明的状态兜底修复（R251A-01）、离线引擎级回归单测（R251A-03；R251B-01 本轮只做非零 offset 单测，整项仍开放）与设计文字修订（R251A-05、R251D-01）。本轮批准**不授权**任何新的 live 调用、云资源创建/变更或构建执行；验证只走离线构建与单测，沿用已有 live 证据。
+本轮（#251 续办 R2）批准范围：只覆盖不改变生产行为、不依赖待验行为的离线回归单测（R251A-03 中不依赖 authoritative 回读的部分：FAILED 终态 exit 0、空/未知 BuildStatus 超时失败、create 互斥/缺参与 get --with-status 缺 repository 的零云调用守卫；R251B-01 本轮只做非零 offset 单测，整项仍开放）与设计文字修订（R251A-05、R251D-01，及本稿对当前行为/目标契约的区分表述）。状态兜底修复（R251A-01）与缺/空 Status 回归单测**暂缓**：实现保留于提交 `e879a74`（未合入），待维护者另行授权 live 验证后交付；本轮候选相对主线零生产代码/spec/生成物改动。本轮批准**不授权**任何新的 live 调用、云资源创建/变更或构建执行；验证只走离线构建与单测，沿用已有 live 证据。
 
 本节以下内容为原 PR #289 交付轮已执行的历史验收记录（run `251live1-e63685` / `251live2-diag` / `251live3-b0b580`），并作为今后另行获得维护者明确授权时的执行方案保留；未经新的授权不得据此发起 live、创建云资源或触发构建。
 
