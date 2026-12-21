@@ -42,7 +42,7 @@ Bind a custom domain and SSL certificate to an instance module
 ecctl acr instance custom-domain update <domain> [flags]
 ```
 
-Rebind the SSL certificate of a custom domain
+Rebind the SSL certificate of a custom domain. Requires cr:UpdateInstanceCustomizedDomain and cr:GetInstanceCustomizedDomain on the target instance; after the update succeeds the CLI always reads the binding back with GetInstanceCustomizedDomain.
 
 - Kind: `mutation` · Risk: medium
 
@@ -65,7 +65,7 @@ Rebind the SSL certificate of a custom domain
 ecctl acr instance custom-domain delete <domain> [flags]
 ```
 
-Unbind a custom domain from an instance module
+Unbind a custom domain from an instance module. Requires only cr:DeleteInstanceCustomizedDomain on the target instance; a separate get to confirm the binding is gone additionally requires cr:GetInstanceCustomizedDomain.
 
 - Kind: `mutation` · Risk: high
 

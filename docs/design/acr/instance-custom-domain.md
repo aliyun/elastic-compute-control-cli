@@ -4,6 +4,12 @@
 
 本文件第 2 版按维护者 2026-12-15 对第 1 版设计卡的回复修订（评论 b8a85900：「先确认下海外地域的实例是否需要备案，然后检查测试下是否有可用证书。E2E的实例需要新建，测试完删除。」）：补充海外地域备案结论与官方依据、测试账号证书只读核查结果，并将 E2E 实例由共享 lookup 改为 run-scoped 新建+测试后退订删除（维护者明确授权）。第 1 版的命令面、API 契约、错误归一框架与兼容性结论不变；Get 不存在业务码已由只读探针实证。
 
+本文件第 3 版为验收 `acr-custom-domain-ram-policy-doc` 的续办补核（Issue #237 维护者授权补派，2026-12-21）：官方 cr 2018-12-01 授权元数据已收录 UpdateInstanceCustomizedDomain / DeleteInstanceCustomizedDomain 的授权项，核对与操作名一致，「权限与计费前提」「待核实契约」相应由推测改为已核实结论。命令面、API 契约、错误归一框架与兼容性结论不变，本轮不改资源行为、不为文档发起云调用。本版另按设计规范将命令章节排为 create/update/delete/get 顺序，并按设计自检规则将真实测试身份、实例与执行机路径值改用占位符（原值留私有执行记录）。
+
+本文件第 4 版按维护者 2026-12-21 对第 3 版的打回意见修订，仍仅限验收项 `acr-custom-domain-ram-policy-doc`：把 API 单项授权与 ecctl 命令成功所需最小权限分开写——update 成功后固定执行 detail 回读，需 `cr:UpdateInstanceCustomizedDomain` 与 `cr:GetInstanceCustomizedDomain`，Get 不是可选；delete 只需 `cr:DeleteInstanceCustomizedDomain`，另行 get 验证才需 Get；create 因固定回读同理需 Create 与 Get（仅在设计卡说明）；不给单一操作捆绑两个写权限。参考文档落点改为在 `specs/acr/instance-custom-domain.yaml` update、delete 两操作 description 的 en/zh-CN 文案追加最小权限语句并再生成中英文参考页（精确文案见「权限与计费前提」，批准后实施），不手改生成页。已有 API 调用表与 spec workflow 及单测调用断言一致，无需改表；官方授权项与操作名一致，「如有出入同步更新示例」不触发。测试域名区、证书 ID/名称与角色 RoleId 改用占位符；保留既有占位符与规范章节顺序（create/update/delete/get）。历史付费与测试授权仅属历史记录，不适用于本轮；本轮仅做离线文档补核，不新增资源行为、云操作、付费、实测或权限授权。
+
+本文件第 5 版按维护者 2026-12-21 对第 4 版的打回意见修订，仍仅限验收项 `acr-custom-domain-ram-policy-doc`：原工单仅派发 Update/Delete 最小权限文案，故将 spec 文案改动范围由四操作收窄为 update、delete 两操作 description 的 en/zh-CN 及对应必要生成物；create、get 两操作的独立描述与示例保持不变，其命令权限依赖（create 固定回读需 Create 与 Get）仅在本设计卡说明。第 4 版关于 update 固定回读、delete 单独执行与另行 get 的权限结论经核实正确，保留。已按最新 origin/main 基线复核 spec workflow、单测调用断言与参考页生成链路。本轮仍仅做离线文档补核，不新增资源行为、云操作、付费、实测或权限授权。
+
 优先级：P2
 
 别名：`cd`（资源名首字母缩写；自定义域名无稳定云生成 ID 前缀）
@@ -18,7 +24,7 @@ kind：`regional`；identity.field：`domain`（实例+模块内自然键，无�
 
 ## 设计目标与范围
 
-覆盖企业版实例自定义域名的绑定生命周期：`create / get / update / delete`。自定义域名绑定本身免费，不产生新计费；付费前置是企业版实例本身（`acr.instance`）。按维护者 2026-12-15 指示，E2E 实例**本轮新建、测试完删除**（run-scoped create fixture，非共享 lookup）：ap-southeast-1 地域 Enterprise_Basic，经 BSS 订阅新购，测试后经 RefundInstance 退订释放。官方用户指南明确：**经济版实例不支持自定义域名功能**；Basic 满足前提。实例新建/退订属付费操作，已获维护者明确授权（见「E2E 前置与授权」）；`acr/instance` 的 coverage 排除条目不变（其自身操作仍不注册/不测试），本 fixture 仅为 custom-domain E2E 的前置 provisioning/cleanup，不计覆盖。
+覆盖企业版实例自定义域名的绑定生命周期：`create / get / update / delete`。自定义域名绑定本身免费，不产生新计费；付费前置是企业版实例本身（`acr.instance`）。按维护者 2026-12-15 指示，E2E 实例**该轮新建、测试完删除**（run-scoped create fixture，非共享 lookup）：ap-southeast-1 地域 Enterprise_Basic，经 BSS 订阅新购，测试后经 RefundInstance 退订释放。官方用户指南明确：**经济版实例不支持自定义域名功能**；Basic 满足前提。实例新建/退订属付费操作，已获维护者 2026-12-15 明确授权（见「E2E 前置与授权」；仅属历史，不适用于本轮文档补核）；`acr/instance` 的 coverage 排除条目不变（其自身操作仍不注册/不测试），本 fixture 仅为 custom-domain E2E 的前置 provisioning/cleanup，不计覆盖。
 
 命令形态：
 
@@ -60,6 +66,26 @@ Get 响应中的 `DomainType`（示例 `USER`）与 `EndpointType`（示例 `int
 
 同步 API（响应仅 Code/IsSuccess/RequestId，无异步任务 ID）；成功后默认 Get 回读，输出最新资源视图。业务码失败（如域名已绑定、证书无效、经济版不支持）按 cr 业务码错误透传（exit 2），不做客户端归一。
 
+## `ecctl acr instance custom-domain update`
+
+调用 API：
+
+- [UpdateInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/UpdateInstanceCustomizedDomain)：更新实例自定义域名（重绑证书）。官方帮助中心未发布该 API 的独立文档页（slug 404，2026-12-14 实测，2026-12-21 复核仍未发布）；契约以固定元数据锁为准（[官方元数据仓库固定版本](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/UpdateInstanceCustomizedDomain.json)，已与本地准备元数据逐字节核对一致），OpenAPI Explorer 可调试。
+- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：回读更新后的资源视图。
+
+必填：`--instance`、`--module`、位置参数 `<domain>`、`--cert-id`（CertId，元数据标必填）。可选：`--cert-region-id`。
+
+同步 API；成功后默认 Get 回读，断言证书绑定已更新。不存在时归一 NotFound（exit 4），见「错误归一」节。
+
+## `ecctl acr instance custom-domain delete`
+
+调用 API：
+
+- [DeleteInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/DeleteInstanceCustomizedDomain)：删除实例自定义域名（解除绑定）。官方帮助中心未发布独立文档页（slug 404，2026-12-14 实测，2026-12-21 复核仍未发布）；契约以固定元数据锁为准（[官方元数据仓库固定版本](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/DeleteInstanceCustomizedDomain.json)，经 `make metadata-check` 对固定锁 manifest 哈希离线校验），OpenAPI Explorer 可调试。
+- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：删除后确认消失（NotFound，exit 4）。
+
+必填：`--instance`、`--module`、位置参数 `<domain>`。无 `--force`（无级联，见范围节）。同步 API；emit 契约 `deleted: true`（specs delete lint）。不隐式删除证书、DNS 记录或实例。
+
 ## `ecctl acr instance custom-domain get`
 
 调用 API：
@@ -72,26 +98,6 @@ Get 响应中的 `DomainType`（示例 `USER`）与 `EndpointType`（示例 `int
 
 明确请求的域名绑定不存在时归一为 `NotFound`（exit 4），原始 code/message/request_id 保留在 `actions[]`；归一实现见「错误归一」节。
 
-## `ecctl acr instance custom-domain update`
-
-调用 API：
-
-- [UpdateInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/UpdateInstanceCustomizedDomain)：更新实例自定义域名（重绑证书）。官方帮助中心未发布该 API 的独立文档页（slug 404，2026-12-14 实测）；契约以固定元数据锁为准（[官方元数据仓库固定版本](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/UpdateInstanceCustomizedDomain.json)，已与本地准备元数据逐字节核对一致），OpenAPI Explorer 可调试。
-- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：回读更新后的资源视图。
-
-必填：`--instance`、`--module`、位置参数 `<domain>`、`--cert-id`（CertId，元数据标必填）。可选：`--cert-region-id`。
-
-同步 API；成功后默认 Get 回读，断言证书绑定已更新。不存在时归一 NotFound（exit 4），见「错误归一」节。
-
-## `ecctl acr instance custom-domain delete`
-
-调用 API：
-
-- [DeleteInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/DeleteInstanceCustomizedDomain)：删除实例自定义域名（解除绑定）。官方帮助中心未发布独立文档页（slug 404，2026-12-14 实测）；契约以固定元数据锁为准（[官方元数据仓库固定版本](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/DeleteInstanceCustomizedDomain.json)，经 `make metadata-check` 对固定锁 manifest 哈希离线校验），OpenAPI Explorer 可调试。
-- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：删除后确认消失（NotFound，exit 4）。
-
-必填：`--instance`、`--module`、位置参数 `<domain>`。无 `--force`（无级联，见范围节）。同步 API；emit 契约 `deleted: true`（specs delete lint）。不隐式删除证书、DNS 记录或实例。
-
 ## 错误归一（cr HTTP200 业务码）
 
 cr 产品大量错误以 HTTP 200 + 响应体业务码返回（#147 已实证 `REPO_NOT_EXIST` / `NAMESPACE_NOT_EXIST` 等），通用 caller 会把非 success 业务码统一映射 `CloudAPIError`（exit 2），不经过 NotFound 归一。CustomizedDomain 四 API 的官方错误码表仅列 500 SystemError / 403 NoPrivilege，**未文档化不存在业务码**。
@@ -100,32 +106,53 @@ cr 产品大量错误以 HTTP 200 + 响应体业务码返回（#147 已实证 `R
 
 - Get/Update/Delete 明确请求的域名绑定不存在时，顶层 `error.code` 归一 `NotFound`、exit 4、`$.error.kind=not_found`；原始 code/message/request_id 保留在 `actions[]`（`ecerrors.WithRawCause` + `WithRequestID`）。
 - 实现沿用 `pkg/aliyun/acr_repository.go` 的 per-product 业务码归一模式（按 Resource/ApiProduct 分发，新增 custom-domain 分支或文件），不改动通用 caller 对其他产品/资源的行为。
-- **Get 不存在业务码已实证**：2026-12-15 以 E2E 身份（STS pin 核对）对共享实例 `cri-egnl7x14p5vw7qiu`（cn-beijing）发起只读 `GetInstanceCustomizedDomain`（不存在域名，无副作用），返回 HTTP 200 + `Code=DOMAIN_NOT_EXIST`（"Domain not exist."，RequestId 01A2799A-D469-5F39-A40D-152898E7EE15；证据 `ecctl-237-plan-r2/cr-get-absent-domain.json`）。Get 按 `DOMAIN_NOT_EXIST` 归一 NotFound。Update/Delete 的 absence 码官方未文档化，推定同族，live 首轮实证后按实测落地（若不同则按 API 族映射）。E2E 消失断言（exit 4）以归一已实现为前提。
+- **Get 不存在业务码已实证**：2026-12-15 以 E2E 身份（STS pin 核对）对共享实例 `<cri-shared-id>`（cn-beijing）发起只读 `GetInstanceCustomizedDomain`（不存在域名，无副作用），返回 HTTP 200 + `Code=DOMAIN_NOT_EXIST`（"Domain not exist."，RequestId 01A2799A-D469-5F39-A40D-152898E7EE15；证据 `ecctl-237-plan-r2/cr-get-absent-domain.json`）。Get 按 `DOMAIN_NOT_EXIST` 归一 NotFound。Update/Delete 的 absence 码官方未文档化，推定同族，live 首轮实证后按实测落地（若不同则按 API 族映射）。E2E 消失断言（exit 4）以归一已实现为前提。
 - Create 的业务码失败透传 `CloudAPIError`（exit 2），不归一。
 
 该归一属于 CLI 设计规则已登记的 NotFound 跨资源语义转译，随本设计卡送人工 review。
 
 ## 权限与计费前提
 
-- RAM 授权项（官方「授权信息」表逐项核实）：`cr:CreateInstanceCustomizedDomain`（访问级别 update）、`cr:GetInstanceCustomizedDomain`（访问级别 get）；必选资源类型 Instance：`acs:cr:{#regionId}:{#accountId}:instance/{#InstanceId}`；无条件关键字、无关联操作。
-- Update/Delete 无公开帮助页与授权信息表，授权项按操作名推测为 `cr:UpdateInstanceCustomizedDomain` / `cr:DeleteInstanceCustomizedDomain`，**未经官方授权表核实**（操作名≠授权项先例：`ListRepoTag` → `cr:ListRepositoryTag`）。E2E 身份已实证持有 AdministratorAccess，覆盖上述权限；最小权限策略文案待官方授权表发布后补核，不在本期阻塞。
-- 服务角色前置（官方用户指南）：账号须存在 RAM 角色 `AliyunContainerRegistryCustomizedDomainRole`，信任策略允许 `cr.aliyuncs.com` 扮演（`sts:AssumeRole`），并授予 `AliyunYundunCertReadOnlyAccess`（账号级），ACR 才能读取 SSL 证书。**已只读核验满足（2026-12-15）**：角色存在（RoleId 348662134606718514），信任策略 Principal.Service=`cr.aliyuncs.com`，已附加系统策略 `AliyunYundunCertReadOnlyAccess`（RequestId 01A27997-1B68-56B3-A5F9-70B86FA2B755 / 01A27997-310F-5047-940D-9B0051FCFDD1；证据 `ram-role-customdomain.json` / `ram-role-policies.json`）。
-- 域名前置（海外备案结论）：官方用户指南「如果ACR实例在无需备案的Region，则域名无需备案」；官方 ICP FAQ「如域名解析指向服务器为非中国内地服务器，则无需对网站进行工信备案，但是需要进行公安备案」。本轮 E2E 实例建在 **ap-southeast-1（海外，无需工信备案）**，域名无需 ICP 备案。公安备案针对向公众提供服务的网站；本 E2E 仅做 API 级绑定/回读/解除，不配置 DNS 解析、不提供网站访问，不构成需公安备案的网站服务行为；如未来需真实 HTTPS 访问验证，另行评估备案义务（不在本期）。测试域名须由维护者授权：拟用账号既有测试域名区 `yingzhao-wty.top` 的 run-scoped 子域名（如 `acr-237-<run>.yingzhao-wty.top`，单标签 ≤63 字符，小写字母/数字/连字符），由通配证书覆盖；Agent 不自行注册/购买域名。
-- 证书前置（2026-12-15 只读核查，cas `ListUserCertificateOrder`，共 6 张，证据 `cas-list-cert.json`）：候选 A=`26927444`（cas-upload-brjhoy，CN/SAN=`yingzhao-wty.top,*.yingzhao-wty.top`，自签 CA，2026-08-22→2028-08-21，ISSUED）；B=`25351157`（cas-upload-fm0yrl，同域通配，自签 CA，指纹不同 3869AF…≠96ACBE…，2026-06-02→2027-06-02，ISSUED）→ update A→B 强断言可用。备选（若 ACR 拒绝自签证书，live 实证后启用）：`27785718`（Let's Encrypt，`*.acs-native-test.yingzhao-wty.top`，公信，→2027-01-10，域名改用 `acr-237-<run>.acs-native-test.yingzhao-wty.top`）或 `27693854`（DigiCert，`acs-sandbox-test.yingzhao-wty.top`，公信，→2027-04-08）。证书为账号既有资产，本子项不创建/购买证书。**自签证书是否被 ACR 绑定接受为待 live 实证契约**（备选已就绪）。CertRegionId：证书详情无地域字段（`cas-cert-detail-26927444.json`），省略透传；若跨地域绑定失败再显式传 `cn-hangzhou`（元数据示例值），live 实证。
-- 计费：域名绑定本身免费。E2E 实例新建为付费操作（维护者已授权）：只读询价实证 ap-southeast-1 Basic 1 个月 TradePrice ¥399.16（原价 ¥1024，合同优惠 3.898 折；`GetSubscriptionPrice` RequestId 01A27998-BFC2-5C2D-AA3E-F46EA9EAEE0E，**未下单**）；最大预算敞口 ¥399.16。测试完经 RefundInstance 退订：仅退还实付金额、已使用代金券不退、不可恢复；当日新建当日退订，净成本为已使用部分。不删除证书、不改 DNS。
+- API 单项授权（官方逐项核实，每个 API 恰对应一个授权项）：`cr:CreateInstanceCustomizedDomain`（访问级别 update）、`cr:GetInstanceCustomizedDomain`（访问级别 get）经官方帮助中心「授权信息」表核实（2026-12-14）；`cr:UpdateInstanceCustomizedDomain` / `cr:DeleteInstanceCustomizedDomain`（访问级别 update）经官方 cr 2018-12-01 api-docs.json 逐项核实（2026-12-21 抓取，见「来源」）：ram.ramActions 与两操作 ramActions 一致，授权项与操作名一致，authLevel=resource（资源级），必选资源类型 Instance：`acs:cr:{#regionId}:{#accountId}:instance/{#InstanceId}`，无条件关键字、无关联操作。官方帮助中心仍未发布 Update/Delete 两 API 独立文档页（slug 404，2026-12-21 复核），授权项以官方 api-docs.json 为准。
+- ecctl 命令成功所需最小权限（与 API 单项授权分开；均授予在目标实例 ARN `acs:cr:{#regionId}:{#accountId}:instance/{#InstanceId}` 上）：
+  - `create`：`cr:CreateInstanceCustomizedDomain` + `cr:GetInstanceCustomizedDomain`。创建成功后 CLI 固定以 detail 探针（GetInstanceCustomizedDomain）回读，Get 是命令成功的必需权限，不是可选。
+  - `update`：`cr:UpdateInstanceCustomizedDomain` + `cr:GetInstanceCustomizedDomain`。`specs/acr/instance-custom-domain.yaml` 的 update workflow 在 update_domain 成功后固定执行 detail 探针，Get 同样不是可选。
+  - `delete`：仅 `cr:DeleteInstanceCustomizedDomain`。delete workflow 只调用 delete_domain 并 emit `deleted: true`，不回读；用户另行执行 get 确认绑定已不存在时才另需 `cr:GetInstanceCustomizedDomain`。
+  - `get`：`cr:GetInstanceCustomizedDomain`。
+  - 不给单一操作捆绑两个写权限：每个 mutation 命令恰含一个写授权项。依据：spec workflow（create/update 以 `probe: detail` 收尾，delete 以 emit 收尾）与 `pkg/cli/spec_resource/acr_custom_domain_test.go` 调用断言（TestACRCustomDomainCreateMapsTripleKeyAndCertificate 断言 2 次调用 Create→Get；TestACRCustomDomainUpdateRebindsCertificate 断言 2 次调用 Update→Get；TestACRCustomDomainDeleteEmitsDeleted 断言仅 1 次调用 Delete；TestACRCustomDomainGetMapsTripleKey 断言 1 次调用 Get）。E2E 身份 2026-12-15 已实证持有 AdministratorAccess，覆盖上述权限（历史观察）。
+- 参考文档落点（验收「修订设计卡与参考文档中的最小权限策略文案」）：en/zh 参考页（`website/docs/reference/resources/acr/instance-custom-domain.md` 与 zh-Hans 对应页）由 `website/scripts/gen-reference.mjs` 从 spec 操作 description 生成（操作段落渲染 action.description，zh 经 `ecctl schema --lang zh-CN`），现无最小权限文案。原验收仅派发 Update/Delete 最小权限文案，本轮仅在 `specs/acr/instance-custom-domain.yaml` update、delete 两操作 description 的 en/zh-CN 各追加一句最小权限语句（精确文案见下），create、get 两操作的独立描述与示例保持不变；随后 `make generate` 再生成 `pkg/spec/catalog_generated.go`、`make build && npm --prefix website run gen:reference` 再生成 en/zh 参考页；不手改生成页，不改 bindings/probes/workflow、输入字段与参数契约。已有 API 调用表与实际行为一致（create/update 表列写 API + GetInstanceCustomizedDomain「Every time the command runs」，delete 表仅列 DeleteInstanceCustomizedDomain，与 spec workflow 及上述单测断言一致），无需改表；官方授权项与操作名一致，「如有出入同步更新示例」不触发，示例命令不变。
+
+拟追加的 spec description 精确文案（仅 update、delete 两操作；保留原首句，仅追加权限句；批准后实施）：
+
+```yaml
+# specs/acr/instance-custom-domain.yaml operations.update/delete.description
+update:
+  en: Rebind the SSL certificate of a custom domain. Requires cr:UpdateInstanceCustomizedDomain and cr:GetInstanceCustomizedDomain on the target instance; after the update succeeds the CLI always reads the binding back with GetInstanceCustomizedDomain.
+  zh-CN: 重新绑定自定义域名的 SSL 证书。需在目标实例上授予 cr:UpdateInstanceCustomizedDomain 与 cr:GetInstanceCustomizedDomain；更新成功后 CLI 固定通过 GetInstanceCustomizedDomain 回读绑定视图。
+delete:
+  en: Unbind a custom domain from an instance module. Requires only cr:DeleteInstanceCustomizedDomain on the target instance; a separate get to confirm the binding is gone additionally requires cr:GetInstanceCustomizedDomain.
+  zh-CN: 解除实例模块的自定义域名绑定。仅需在目标实例上授予 cr:DeleteInstanceCustomizedDomain；另行执行 get 确认绑定已不存在时另需 cr:GetInstanceCustomizedDomain。
+```
+
+- 服务角色前置（官方用户指南）：账号须存在 RAM 角色 `AliyunContainerRegistryCustomizedDomainRole`，信任策略允许 `cr.aliyuncs.com` 扮演（`sts:AssumeRole`），并授予 `AliyunYundunCertReadOnlyAccess`（账号级），ACR 才能读取 SSL 证书。**已只读核验满足（2026-12-15）**：角色存在（RoleId `<role-id>`），信任策略 Principal.Service=`cr.aliyuncs.com`，已附加系统策略 `AliyunYundunCertReadOnlyAccess`（RequestId 01A27997-1B68-56B3-A5F9-70B86FA2B755 / 01A27997-310F-5047-940D-9B0051FCFDD1；证据 `ram-role-customdomain.json` / `ram-role-policies.json`）。
+- 域名前置（海外备案结论）：官方用户指南「如果ACR实例在无需备案的Region，则域名无需备案」；官方 ICP FAQ「如域名解析指向服务器为非中国内地服务器，则无需对网站进行工信备案，但是需要进行公安备案」。该轮 E2E 实例建在 **ap-southeast-1（海外，无需工信备案）**，域名无需 ICP 备案。公安备案针对向公众提供服务的网站；该 E2E 仅做 API 级绑定/回读/解除，不配置 DNS 解析、不提供网站访问，不构成需公安备案的网站服务行为；如未来需真实 HTTPS 访问验证，另行评估备案义务（不在本期）。测试域名须由维护者授权：拟用账号既有测试域名区 `<test-domain-zone>` 的 run-scoped 子域名（如 `acr-237-<run>.<test-domain-zone>`，单标签 ≤63 字符，小写字母/数字/连字符），由通配证书覆盖；Agent 不自行注册/购买域名。
+- 证书前置（2026-12-15 只读核查，cas `ListUserCertificateOrder`，共 6 张，证据 `cas-list-cert.json`）：候选 A=`<cert-id-a>`（`<cert-name-a>`，CN/SAN=`<test-domain-zone>,*.<test-domain-zone>`，自签 CA，2026-08-22→2028-08-21，ISSUED）；B=`<cert-id-b>`（`<cert-name-b>`，同域通配，自签 CA，指纹不同（A≠B），2026-06-02→2027-06-02，ISSUED）→ update A→B 强断言可用。备选（若 ACR 拒绝自签证书，live 实证后启用）：`<cert-id-alt1>`（Let's Encrypt，`*.<alt-subzone-1>.<test-domain-zone>`，公信，→2027-01-10，域名改用 `acr-237-<run>.<alt-subzone-1>.<test-domain-zone>`）或 `<cert-id-alt2>`（DigiCert，`<alt-subzone-2>.<test-domain-zone>`，公信，→2027-04-08）。证书为账号既有资产，本子项不创建/购买证书。**自签证书是否被 ACR 绑定接受为待 live 实证契约**（备选已就绪）。CertRegionId：证书详情无地域字段（`cas-cert-detail-<cert-id-a>.json`），省略透传；若跨地域绑定失败再显式传 `cn-hangzhou`（元数据示例值），live 实证。
+- 计费：域名绑定本身免费。E2E 实例新建为付费操作（2026-12-15 维护者授权，仅属历史，本轮不发起付费）：只读询价实证 ap-southeast-1 Basic 1 个月 TradePrice ¥399.16（原价 ¥1024，合同优惠 3.898 折；`GetSubscriptionPrice` RequestId 01A27998-BFC2-5C2D-AA3E-F46EA9EAEE0E，**未下单**）；最大预算敞口 ¥399.16。测试完经 RefundInstance 退订：仅退还实付金额、已使用代金券不退、不可恢复；当日新建当日退订，净成本为已使用部分。不删除证书、不改 DNS。
 
 ## E2E 前置与授权（需维护者确认域名/证书选择）
 
-授权执行端：本机 ARUN。身份：现有 E2E profile `ecctl-e2e-arun`（External credential_process）；STS GetCallerIdentity 已 pin 核对 AccountId 1754580903499898 / RAMUser qitan / UserId 229050894712721687（RequestId 01A27996-526E-55D1-864A-138FF92EBA15，pin 文件 `/etc/ecctl-harness/e2e-test-identity.json`）。E2E 地域 **ap-southeast-1**（海外，免工信备案；fixture 与用例步骤显式 `--region`）。真实身份、实例与配置路径值仅存在于 run-local `e2e.local.yaml` 与私有配置，不写入仓库。
+本节与「验证与清理」为 2026-12-15 live 轮的历史记录（该轮授权仅适用于该轮）；本轮仅做离线文档补核，不沿用这些付费/测试授权，不发起云调用。
 
-授权来源：维护者奇潭 2026-12-15 设计卡回复（评论 b8a85900）「E2E的实例需要新建，测试完删除」——明确授权本轮 E2E 新建实例并测试后删除（含付费新购与退订）。
+授权执行端：本机 ARUN。身份：现有 E2E profile `<e2e-profile>`（External credential_process）；STS GetCallerIdentity 已 pin 核对 AccountId `<account-id>` / RAMUser `<ram-user>` / UserId `<user-id>`（RequestId 01A27996-526E-55D1-864A-138FF92EBA15，pin 文件 `<identity-pin-file>`）。E2E 地域 **ap-southeast-1**（海外，免工信备案；fixture 与用例步骤显式 `--region`）。真实身份、实例与配置路径值仅存在于 run-local `e2e.local.yaml` 与私有配置，不写入仓库。
+
+授权来源：维护者奇潭 2026-12-15 设计卡回复（评论 b8a85900）「E2E的实例需要新建，测试完删除」——明确授权该轮 E2E 新建实例并测试后删除（含付费新购与退订）。
 
 前置清单：
 
 1. **`acr.instance` run-scoped create fixture（本轮新建，测试完删除）**：`fixtures/stack.yaml` 新增节点（id 如 `acr_custom_domain_instance`，`resource: acr/instance`，`mode: create`，`lifetime: execution`）；run=`ecctl acr instance create --name {{.resource_prefix}}-cd --spec basic --period 1 --site cn --region ap-southeast-1`（默认等待 RUNNING，≤600s；名称 3~30 字符约束，run-scoped 前缀）；capture 实例 id；teardown=`ecctl acr instance delete <id> --site cn --region ap-southeast-1`（RefundInstance 退订释放，等待 absent ≤300s）。先例：ACK 付费集群 create fixture（`ack_shared_cluster`）。caselint 排除规则仅禁止排除资源作为用例 primary/covers，fixture provisioning 不受限；`acr/instance` coverage 排除条目不变。只读询价已实证该地域/规格/站点组合可购（见计费）。
 2. **lookup 前置 `acr.custom_domain`（账号既有资产，不可自建）**：
-   - `domain_zone`：维护者授权的测试域名区 `yingzhao-wty.top`（账号既有测试域名，证书证据充分）；用例生成 run-scoped 单标签子域名 `<label>.yingzhao-wty.top`（通配证书覆盖）；
-   - `cert_id`=26927444、`cert_id_alt`=25351157（两张同域通配、不同指纹证书，update A→B 强断言）；
+   - `domain_zone`：维护者授权的测试域名区 `<test-domain-zone>`（账号既有测试域名，证书证据充分）；用例生成 run-scoped 单标签子域名 `<label>.<test-domain-zone>`（通配证书覆盖）；
+   - `cert_id`=`<cert-id-a>`、`cert_id_alt`=`<cert-id-b>`（两张同域通配、不同指纹证书，update A→B 强断言）；
    - `cert_region_id`（可选）：省略透传，跨地域失败时显式 cn-hangzhou。
    - mode=lookup，不 teardown；在 `e2e/internal/prereqcheck` 按既有 declarative field contract 模式登记字段校验；具体值记入 run-local `e2e.local.yaml`。
 3. RAM 角色 `AliyunContainerRegistryCustomizedDomainRole`：**已只读核验满足**（见「权限与计费前提」）。
@@ -155,6 +182,8 @@ teardown：delete 域名绑定（失败路径兜底），get 确认 exit 4。清
 
 相对 `origin/main` 为既有产品 `acr` 下的纯新增嵌套资源，additive，不改动既有 instance/namespace/repository 命令面与引擎行为。spec 用现有 `schema_version: 2` + `parent: instance` 能力（ack policy-instance / rg policy-version 先例），无需引擎扩展。
 
+第 4/5 版为纯文档修订：仅在 `specs/acr/instance-custom-domain.yaml` update、delete 两操作 description 的 en/zh-CN 文案追加最小权限语句，并随之再生成 `pkg/spec/catalog_generated.go` 与 website en/zh 参考页；create、get 的描述与示例不变，不改 bindings/probes/workflow、输入字段与参数契约、命令面与引擎行为，不新增云调用。第 3 版未改 specs 与生成物。
+
 共享面与合并顺序：`specs/acr/product.yaml` resources 列表（追加 `instance-custom-domain`）、`pkg/spec/catalog_generated.go`（改 specs 后 `make generate` 并提交生成物）、`e2e/coverage.yaml` 注册表、`e2e/fixtures/stack.yaml`（新增实例 create fixture 节点）、website en/zh 参考页（`reference/resources/acr/instance-custom-domain.md`）与索引。兄弟任务 #232（acr.repo-tag）、#233（acr.chart-namespace）、#234（acr.chart-repository）、#235（chart-repository.release）与本项相互独立、无依赖；各自从最新 `origin/main` 实施，仅追加自己的条目，rebase 解决共享文件冲突，避免重复修改已交付子项的共享文件。
 
 用户可见文案放 `pkg/i18n` 或 spec localized text（en/zh-CN）；断言精确文案的测试显式 `--lang en`。
@@ -162,11 +191,11 @@ teardown：delete 域名绑定（失败路径兜底），get 确认 exit 4。清
 ## 待核实契约
 
 1. **不存在业务码**：Get 已实证 `DOMAIN_NOT_EXIST`（见「错误归一」）；Update/Delete absence 码推定同族，live 首轮实证后按实测落地。
-2. **Update/Delete RAM 授权项**：无公开授权表；E2E 以 AdministratorAccess 覆盖，最小权限文案待补核。
+2. **Update/Delete RAM 授权项（已核实 2026-12-21）**：官方 cr 2018-12-01 api-docs.json 的 ram.ramActions 与两操作 ramActions 已收录 `cr:UpdateInstanceCustomizedDomain` / `cr:DeleteInstanceCustomizedDomain`，与操作名一致，资源级 Instance ARN、无条件关键字；最小权限文案已按此修订（见「权限与计费前提」）。
 3. **ModuleName 有效值集**：官方示例 Registry/Chart，无枚举；本期透传不校验，E2E 用 Registry。
 4. **create/update 后 Get 回读即时一致性**：默认同步回读；若 live 实证存在延迟，再为 spec 增加有界等待探针并另行记录。
 5. **CertRegionId 省略时的默认行为**：证书详情无地域字段；省略透传，跨地域失败时显式 cn-hangzhou，live 实证。
-6. **自签证书接受度**：ACR 绑定是否接受自签 CA 证书未文档化；live 实证，备选公信证书已就绪（27785718 / 27693854）。
+6. **自签证书接受度**：ACR 绑定是否接受自签 CA 证书未文档化；live 实证，备选公信证书已就绪（`<cert-id-alt1>` / `<cert-id-alt2>`）。
 7. **海外地域自定义域名支持**：ap-southeast-1 企业版实例自定义域名功能可用性无地域限制文档；live 实证（create 绑定失败则诊断）。
 8. **BSS 新购/退订全路径**：只读询价已实证可购；真实 CreateInstance→RUNNING 与 RefundInstance→absent 全路径 live 实证（#147 已实证 RefundInstance 可达性，无产品支持限制）。
 
@@ -174,12 +203,13 @@ teardown：delete 域名绑定（失败路径兜底），get 确认 exit 4。清
 
 - [CreateInstanceCustomizedDomain - 创建实例自定义域名](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createinstancecustomizeddomain)（请求参数、授权信息、错误码，2026-12-14 抓取核实）
 - [GetInstanceCustomizedDomain - 查询实例自定义域名](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)（请求/返回参数、授权信息，2026-12-14 抓取核实）
-- Update/Delete 官方帮助中心 slug 404（2026-12-14 实测）；契约依据固定元数据锁：[UpdateInstanceCustomizedDomain.json](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/UpdateInstanceCustomizedDomain.json)（与本地准备元数据逐字节一致）、[DeleteInstanceCustomizedDomain.json](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/DeleteInstanceCustomizedDomain.json)（`make metadata-check` 对 manifest 哈希离线校验通过）
+- Update/Delete 官方帮助中心 slug 404（2026-12-14 实测，2026-12-21 复核仍未发布）；契约依据固定元数据锁：[UpdateInstanceCustomizedDomain.json](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/UpdateInstanceCustomizedDomain.json)（与本地准备元数据逐字节一致）、[DeleteInstanceCustomizedDomain.json](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/DeleteInstanceCustomizedDomain.json)（`make metadata-check` 对 manifest 哈希离线校验通过）
 - OpenAPI Explorer：[UpdateInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/UpdateInstanceCustomizedDomain)、[DeleteInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/DeleteInstanceCustomizedDomain)
+- [官方 cr 2018-12-01 API 元数据 api-docs.json](https://api.aliyun.com/meta/v1/products/cr/versions/2018-12-01/api-docs.json)（2026-12-21 抓取，sha256 f8ad8207236ca5e165839a8b1ad62e4773ad4632f42d2b4436f992915a2b041a）：ram.ramActions 与 UpdateInstanceCustomizedDomain / DeleteInstanceCustomizedDomain 的 ramActions 收录授权项 `cr:UpdateInstanceCustomizedDomain` / `cr:DeleteInstanceCustomizedDomain`，authLevel=resource，资源类型 Instance `acs:cr:{#regionId}:{#accountId}:instance/{#InstanceId}`，无条件关键字、无关联操作
 - [通过自定义域名访问容器镜像服务企业版实例](https://help.aliyun.com/zh/acr/user-guide/use-a-custom-domain-name-to-access-a-container-registry-enterprise-edition-instance)（经济版不支持、已备案域名、SSL 证书 TLS1.1/1.2、云解析、RAM 角色前置，2026-12-14 抓取核实）
 - [配置使用自定义域名时的RAM访问控制](https://help.aliyun.com/zh/acr/user-guide/grant-permissions-to-a-ram-role-before-you-use-a-custom-domain-name)（AliyunContainerRegistryCustomizedDomainRole、AliyunYundunCertReadOnlyAccess、信任 cr.aliyuncs.com，2026-12-14 抓取核实）
 - [未备案域名解析至不同地区是否可以访问？](https://help.aliyun.com/zh/icp-filing/not-for-the-record-dns-can-access-to-different-areas)（非中国内地服务器无需工信备案、需公安备案，2026-12-15 抓取核实）
 - [ICP备案FAQ](https://help.aliyun.com/zh/icp-filing/basic-icp-service/support/faq-about-icp-filing-preparations)（中国内地节点备案要求，2026-12-15 抓取核实）
-- 只读探针证据（2026-12-15，本机 ARUN，STS pin 核对）：`/var/lib/ecctl-harness/.local/state/ecctl-237-plan-r2/`（sts-identity.json、cas-list-cert.json、cas-cert-detail-26927444.json、ram-role-customdomain.json、ram-role-policies.json、bss-price-sg.json、cr-get-absent-domain.json）
+- 只读探针证据（2026-12-15，本机 ARUN，STS pin 核对）：私有执行记录目录 `<probe-evidence-dir>`（ecctl-237-plan-r2：sts-identity.json、cas-list-cert.json、cas-cert-detail-<cert-id-a>.json、ram-role-customdomain.json、ram-role-policies.json、bss-price-sg.json、cr-get-absent-domain.json）
 - 固定元数据锁 `aliyun/aliyun-openapi-meta@674230d8a80b7797a10cf5cebce4a5f529796577`（cr/2018-12-01，119 操作）
 - 先例：`docs/design/acr/repository.md`（cr 业务码归一、update 必填透传、毫秒时间戳）、`docs/design/acr/instance.md`（共享实例与地域绑定）、`specs/ack/policy-instance.yaml` / `specs/rg/policy-version.yaml`（嵌套资源与无级联 delete）
