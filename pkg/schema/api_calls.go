@@ -116,14 +116,16 @@ func operationAPICalls(resource spec.ResourceSpec, operation spec.Operation, lan
 				Purpose:   localizer.Message(purposeID),
 				Cached:    cached,
 			})
-			for _, hookCall := range probe.Hooks.APICalls {
-				calls = append(calls, APICall{
-					API:       hookCall.API,
-					Phase:     hookCall.Phase,
-					Condition: combineAPIConditions(probeCondition, hookCall.Condition),
-					Purpose:   hookCall.Purpose.Text(lang),
-					Repeated:  true,
-				})
+			if !cached {
+				for _, hookCall := range probe.Hooks.APICalls {
+					calls = append(calls, APICall{
+						API:       hookCall.API,
+						Phase:     hookCall.Phase,
+						Condition: combineAPIConditions(probeCondition, hookCall.Condition),
+						Purpose:   hookCall.Purpose.Text(lang),
+						Repeated:  true,
+					})
+				}
 			}
 			cache = &apiCallCache{probe: step.Probe, ids: ids, condition: probeCondition}
 		case step.Hook != "":
