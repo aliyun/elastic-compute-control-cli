@@ -188,8 +188,8 @@ operations:
     examples:
       - ecctl acr instance custom-domain update <domain> --instance <cri-id> --module Registry --cert-id <cert-id>
     description:
-      en: Rebind the SSL certificate of a custom domain
-      zh-CN: 重新绑定自定义域名的 SSL 证书
+      en: Rebind the SSL certificate of a custom domain. Requires cr:UpdateInstanceCustomizedDomain and cr:GetInstanceCustomizedDomain on the target instance; after the update succeeds the CLI always reads the binding back with GetInstanceCustomizedDomain.
+      zh-CN: 重新绑定自定义域名的 SSL 证书。需在目标实例上授予 cr:UpdateInstanceCustomizedDomain 与 cr:GetInstanceCustomizedDomain；更新成功后 CLI 固定通过 GetInstanceCustomizedDomain 回读绑定视图。
     help:
       en: "Only the certificate binding (CertId/CertRegionId) can change; the domain and module are identity keys and cannot be renamed. --cert-id is required by the API even when re-confirming the current certificate. After the synchronous update succeeds the CLI reads the binding back with GetInstanceCustomizedDomain."
       zh-CN: "仅证书绑定（CertId/CertRegionId）可变；域名与模块是身份键，不支持改名。即使只是确认当前证书，API 也要求显式提供 --cert-id。同步更新成功后 CLI 通过 GetInstanceCustomizedDomain 回读绑定视图。"
@@ -217,8 +217,8 @@ operations:
     examples:
       - ecctl acr instance custom-domain delete <domain> --instance <cri-id> --module Registry
     description:
-      en: Unbind a custom domain from an instance module
-      zh-CN: 解除实例模块的自定义域名绑定
+      en: Unbind a custom domain from an instance module. Requires only cr:DeleteInstanceCustomizedDomain on the target instance; a separate get to confirm the binding is gone additionally requires cr:GetInstanceCustomizedDomain.
+      zh-CN: 解除实例模块的自定义域名绑定。仅需在目标实例上授予 cr:DeleteInstanceCustomizedDomain；另行执行 get 确认绑定已不存在时另需 cr:GetInstanceCustomizedDomain。
     help:
       en: "Delete only removes the domain binding from the instance; it does not delete the SSL certificate, DNS records, or the instance itself. Confirm the binding is gone with get (NotFound)."
       zh-CN: "删除仅解除实例上的域名绑定，不删除 SSL 证书、DNS 解析记录或实例本身。删除后可用 get 确认绑定已不存在（NotFound）。"

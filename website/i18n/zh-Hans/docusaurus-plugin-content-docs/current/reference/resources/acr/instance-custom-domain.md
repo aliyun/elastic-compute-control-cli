@@ -42,7 +42,7 @@ ecctl acr instance custom-domain create <domain> [flags]
 ecctl acr instance custom-domain update <domain> [flags]
 ```
 
-重新绑定自定义域名的 SSL 证书
+重新绑定自定义域名的 SSL 证书。需在目标实例上授予 cr:UpdateInstanceCustomizedDomain 与 cr:GetInstanceCustomizedDomain；更新成功后 CLI 固定通过 GetInstanceCustomizedDomain 回读绑定视图。
 
 - 类型：`mutation` · 风险：medium
 
@@ -65,7 +65,7 @@ ecctl acr instance custom-domain update <domain> [flags]
 ecctl acr instance custom-domain delete <domain> [flags]
 ```
 
-解除实例模块的自定义域名绑定
+解除实例模块的自定义域名绑定。仅需在目标实例上授予 cr:DeleteInstanceCustomizedDomain；另行执行 get 确认绑定已不存在时另需 cr:GetInstanceCustomizedDomain。
 
 - 类型：`mutation` · 风险：high
 
