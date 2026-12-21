@@ -313,8 +313,11 @@ steps:
       issue: { type: string, ne: "" }
 
   # ---- pagination and filters (acceptance 4) ----
+  # ListRepoSyncTask is newest-first. Pagination reads must wait for every
+  # task-creating step so a concurrent create cannot shift the head between
+  # page 1 and page 2 and repeat the same task ID on the next page.
   - name: list first page
-    depends_on: [manual sync create, rule sync create]
+    depends_on: [manual sync create, rule sync create, conflict second sync fails, cancel window create without wait]
     run: >
       ecctl acr sync-task list
       --instance {{.prerequisites.acr.sync_task_image.instance_id}}
