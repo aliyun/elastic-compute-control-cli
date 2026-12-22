@@ -105,6 +105,95 @@ func TestAttachACRArtifactSubscriptionTaskResultsStopsOnEmptyPage(t *testing.T) 
 	}
 }
 
+func TestAttachACRArtifactSubscriptionTaskResultsStopsOnEmptyPageBelowTotalCount(t *testing.T) {
+	caller := &acrArtifactSubscriptionTaskHookCaller{responses: []map[string]any{
+		{"RequestId": "req-1", "Code": "success", "IsSuccess": true, "TotalCount": 5, "TaskResults": []any{
+			artifactSubscriptionTaskResultItem("v1", 1, 2),
+		}},
+		{"RequestId": "req-2", "Code": "success", "IsSuccess": true, "TotalCount": 5, "TaskResults": []any{}},
+	}}
+	derived, err := attachACRArtifactSubscriptionTaskResults(context.Background(), caller, map[string]any{
+		"input": map[string]any{"instance": "cri-123", "id": "crast-123"},
+	})
+	if err != nil {
+		t.Fatalf("hook error: %v", err)
+	}
+	if len(caller.requests) != 2 {
+		t.Fatalf("requests = %d, want 2", len(caller.requests))
+	}
+	results := derived["results"].([]any)
+	if len(results) != 1 {
+		t.Fatalf("results = %#v, want 1 entry", results)
+	}
+	if tag := results[0].(map[string]any)["tag"]; tag != "v1" {
+		t.Fatalf("results[0] tag = %#v, want v1", tag)
+	}
+}
+
+func TestAttachACRArtifactSubscriptionTaskResultsGuardsRepeatedPages(t *testing.T) {
+	page := map[string]any{"RequestId": "req-repeat", "Code": "success", "IsSuccess": true, "TaskResults": []any{
+		artifactSubscriptionTaskResultItem("v1", 1, 2),
+	}}
+	responses := make([]map[string]any, artifactSubscriptionTaskResultPageLimit)
+	for index := range responses {
+		responses[index] = page
+	}
+	caller := &acrArtifactSubscriptionTaskHookCaller{responses: responses}
+	derived, err := attachACRArtifactSubscriptionTaskResults(context.Background(), caller, map[string]any{
+		"input": map[string]any{"instance": "cri-123", "id": "crast-123"},
+	})
+	var appErr *ecerrors.AppError
+	if !stderrors.As(err, &appErr) || appErr.Payload().Code != "IncompletePagination" || appErr.ExitCode() != 2 {
+		t.Fatalf("error = %#v, want IncompletePagination exit 2", err)
+	}
+	if derived != nil {
+		t.Fatalf("derived = %#v, want no partial result list", derived)
+	}
+	actions := appErr.Actions()
+	if len(actions) != 1 || actions[0].ActionName != artifactSubscriptionTaskResultAPI || actions[0].RequestID != "req-repeat" {
+		t.Fatalf("actions = %#v", actions)
+	}
+	if len(caller.requests) != artifactSubscriptionTaskResultPageLimit {
+		t.Fatalf("requests = %d, want %d", len(caller.requests), artifactSubscriptionTaskResultPageLimit)
+	}
+	if last := caller.requests[len(caller.requests)-1]; last["PageNo"] != artifactSubscriptionTaskResultPageLimit {
+		t.Fatalf("last request = %#v, want PageNo %d", last, artifactSubscriptionTaskResultPageLimit)
+	}
+}
+
+func TestAttachACRArtifactSubscriptionTaskResultsPreservesDuplicatesAndOrder(t *testing.T) {
+	caller := &acrArtifactSubscriptionTaskHookCaller{responses: []map[string]any{
+		{"RequestId": "req-1", "Code": "success", "IsSuccess": true, "TotalCount": 5, "TaskResults": []any{
+			artifactSubscriptionTaskResultItem("v2", 2, 3),
+			artifactSubscriptionTaskResultItem("v1", 1, 2),
+			artifactSubscriptionTaskResultItem("v2", 2, 3),
+		}},
+		{"RequestId": "req-2", "Code": "success", "IsSuccess": true, "TotalCount": 5, "TaskResults": []any{
+			artifactSubscriptionTaskResultItem("v1", 1, 2),
+			artifactSubscriptionTaskResultItem("v3", 3, 4),
+		}},
+	}}
+	derived, err := attachACRArtifactSubscriptionTaskResults(context.Background(), caller, map[string]any{
+		"input": map[string]any{"instance": "cri-123", "id": "crast-123"},
+	})
+	if err != nil {
+		t.Fatalf("hook error: %v", err)
+	}
+	if len(caller.requests) != 2 {
+		t.Fatalf("requests = %d, want 2", len(caller.requests))
+	}
+	results := derived["results"].([]any)
+	wantTags := []string{"v2", "v1", "v2", "v1", "v3"}
+	if len(results) != len(wantTags) {
+		t.Fatalf("results = %#v, want %d entries", results, len(wantTags))
+	}
+	for index, want := range wantTags {
+		if tag := results[index].(map[string]any)["tag"]; tag != want {
+			t.Fatalf("results[%d] tag = %#v, want %s", index, tag, want)
+		}
+	}
+}
+
 func TestAttachACRArtifactSubscriptionTaskResultsGuardsPagination(t *testing.T) {
 	items := make([]any, artifactSubscriptionTaskResultPageSize)
 	for index := range items {
@@ -235,6 +324,7 @@ func TestAwaitACRArtifactSubscriptionTaskSettledResult(t *testing.T) {
 		wantStatus string
 	}{
 		{"completed without result stays pending", "COMPLETED", "", "RUNNING"},
+		{"completed mixed case without result stays pending", "Completed", "", "RUNNING"},
 		{"completed with result is settled", "COMPLETED", "SUCCESS", "COMPLETED"},
 		{"failed stays a failure terminal", "FAILED", "", "FAILED"},
 		{"running is untouched", "RUNNING", "", "RUNNING"},
