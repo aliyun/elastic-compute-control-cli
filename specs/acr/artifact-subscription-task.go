@@ -2,6 +2,7 @@ package acr
 
 import (
 	"context"
+	"strings"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
@@ -26,10 +27,11 @@ func init() {
 // empty is demoted to the RUNNING pending state and polled again. FAILED stays a
 // failure terminal regardless of result, and a record that never settles hits the
 // waiter timeout (fail-closed, task ID preserved). Only the waiter-facing state is
-// rewritten; the raw get read path is untouched.
+// rewritten; the raw get read path is untouched. The COMPLETED comparison is
+// case-insensitive so it matches the waiter engine's EqualFold target matching.
 func awaitACRArtifactSubscriptionTaskSettledResult(_ context.Context, _ spechooks.OperationCaller, _ map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {
 	for _, item := range items {
-		if stringValue(item["status"]) == "COMPLETED" && stringValue(item["task_result"]) == "" {
+		if strings.EqualFold(stringValue(item["status"]), "COMPLETED") && stringValue(item["task_result"]) == "" {
 			item["status"] = "RUNNING"
 		}
 	}
