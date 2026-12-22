@@ -19,9 +19,21 @@ var acrService = regexp.MustCompile(`^ecctl acr instance privatelink-endpoint-se
 
 var acrEndpoint = regexp.MustCompile(`^ecctl acr instance privatelink-endpoint delete crep-[a-zA-Z0-9-]+ --instance cri-[a-zA-Z0-9-]+ --service creps-[a-zA-Z0-9-]+ --region cn-beijing$`)
 
-// Other lifecycle fixtures use unscoped instance or service teardown.
-// Classify the scoped commands using the same tokenization as exec.Run,
-// then require the exact journal form before executing any of them.
+func acrRefundDelete(args []string) bool {
+	for i, arg := range args {
+		if arg == "--delete-option" && i+1 < len(args) && args[i+1] == "default-oss-bucket" {
+			return true
+		}
+		if arg == "--delete-option=default-oss-bucket" {
+			return true
+		}
+	}
+	return false
+}
+
+// Other lifecycle fixtures delete instances and services outside this paid
+// lifecycle. Classify the PrivateLink commands using the same tokenization as
+// exec.Run, then require the exact journal form before executing any of them.
 func acrCleanupKind(command string) *regexp.Regexp {
 	args, err := shlex.Split(command)
 	if err != nil || len(args) < 4 || args[0] != "ecctl" || args[1] != "acr" || args[2] != "instance" {
@@ -34,7 +46,7 @@ func acrCleanupKind(command string) *regexp.Regexp {
 		if arg != "--region" && !strings.HasPrefix(arg, "--region=") {
 			continue
 		}
-		if args[3] == "delete" {
+		if args[3] == "delete" && acrRefundDelete(args) {
 			return acrRefund
 		}
 		if len(args) > 4 && args[3] == "privatelink-endpoint-service" && args[4] == "delete" {

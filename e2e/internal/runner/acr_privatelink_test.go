@@ -201,6 +201,8 @@ esac
 
 func TestACRPrivateLinkCleanupScope(t *testing.T) {
 	for _, command := range []string{
+		"ecctl acr instance delete cri-a --site cn --region ap-southeast-1",
+		"ecctl acr instance delete cri-a --site cn",
 		"ecctl acr instance delete cri-a --delete-option default-oss-bucket --timeout 10m",
 		"ecctl acr instance delete cri-a --site cn --delete-option default-oss-bucket --timeout 10m",
 		"ecctl acr instance privatelink-endpoint-service delete creps-a --instance cri-a --force",
@@ -225,6 +227,9 @@ func TestACRPrivateLinkCleanupScope(t *testing.T) {
 		if journalfile.ValidateACRCleanup(command, "cn-hangzhou") == nil || journalfile.ValidateACRCleanup(command+" --force", "cn-beijing") == nil {
 			t.Fatal(command)
 		}
+	}
+	if err := journalfile.ValidateACRCleanup("ecctl acr instance delete cri-a --site cn --region cn-beijing --timeout 10m --delete-option=default-oss-bucket", "cn-beijing"); err == nil {
+		t.Fatal("--delete-option= form must keep the exact journal form")
 	}
 }
 
