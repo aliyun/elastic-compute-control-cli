@@ -791,6 +791,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/instance" ||
 		resource == "acr/privatelink-endpoint-service" ||
 		resource == "acr/build-record" ||
+		resource == "acr/artifact-subscription-task" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||
@@ -831,7 +832,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 
 func allowsFixtureOwnedCreate(suite *scenario.Suite, resource string) bool {
 	switch resource {
-	case "ack/check", "ack/report", "ack/vuls", "lingjun/net-test":
+	case "ack/check", "ack/report", "ack/vuls", "lingjun/net-test", "acr/artifact-subscription-task":
 		// These APIs create immutable task/report history and expose no delete
 		// operation. The disposable cluster/node fixture owns their lifetime.
 		return true

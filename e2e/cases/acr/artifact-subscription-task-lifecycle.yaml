@@ -1,0 +1,101 @@
+# Artifact subscription task lifecycle in a run-owned Enterprise Edition
+# instance. The stack fixture chain creates an advanced instance, an isolated
+# namespace, a private target repository, and one subscription rule pulling a
+# single DOCKER_HUB nginx:latest image. The task record is immutable execution
+# history with no delete API: it disappears when the fixture chain refunds the
+# instance, so the create step registers no teardown (the fixture-owned create
+# exemption in caselint).
+#
+# Contract items verified live before finalizing enums/absence codes (issue
+# #252 design): terminal TaskStatus/TaskResult values, MANUAL TaskType,
+# not-found business codes, AUTO task concurrency, and whether
+# ListArtifactSubscriptionTask honors PageNo/PageSize.
+resource: acr/artifact-subscription-task
+needs: [acr_rule_subscription_task]
+serial: true
+
+steps:
+  - name: create
+    run: >
+      ecctl acr artifact-subscription-task create
+      --instance {{.stack.acr_instance_subscription_task}}
+      --rule {{.stack.acr_rule_subscription_task}}
+    at: $.task
+    expect:
+      id: { type: string, prefix: "crast-" }
+      task_status: { eq: COMPLETED }
+      task_result: { eq: SUCCESS }
+      instance: { eq: "{{.stack.acr_instance_subscription_task}}" }
+    assert:
+      - len($.actions[?(@.action_name == "CreateArtifactSubscriptionTask")]) >= 1
+      - len($.actions[?(@.action_name == "GetArtifactSubscriptionTask")]) >= 1
+    capture:
+      task_id: id
+
+  - name: get
+    run: >
+      ecctl acr artifact-subscription-task get {{.task_id}}
+      --instance {{.stack.acr_instance_subscription_task}}
+    expect:
+      $.task.id: { eq: "{{.task_id}}" }
+      $.task.task_status: { eq: COMPLETED }
+      $.task.task_result: { eq: SUCCESS }
+      $.task.task_type: { type: string }
+      $.task.source_provider: { eq: DOCKER_HUB }
+      $.task.source_repo: { eq: nginx }
+      $.task.namespace: { eq: "{{.resource_prefix}}-ast-ns" }
+      $.task.repo: { eq: "{{.resource_prefix}}-ast-tgt" }
+      $.actions: { exists: false }
+
+  - name: get with results
+    run: >
+      ecctl acr artifact-subscription-task get {{.task_id}}
+      --instance {{.stack.acr_instance_subscription_task}} --with-results
+    at: $.task
+    expect:
+      id: { eq: "{{.task_id}}" }
+    assert:
+      - 'len($.task.results[?(@.tag == "latest" && @.status == "COMPLETED" && @.result == "SUCCESS")]) >= 1'
+
+  - name: list
+    run: >
+      ecctl acr artifact-subscription-task list
+      --instance {{.stack.acr_instance_subscription_task}}
+    expect:
+      $.pagination.page: { eq: 1 }
+      $.pagination.limit: { eq: 100 }
+    assert:
+      - 'len($.tasks[?(@.id == "{{.task_id}}")]) >= 1'
+
+  # The rule family has precedents where the server ignores PageSize; assert
+  # only the echoed request limit and a non-empty page until live confirms.
+  - name: list limit one
+    run: >
+      ecctl acr artifact-subscription-task list
+      --instance {{.stack.acr_instance_subscription_task}} --limit 1
+    expect:
+      $.pagination.limit: { eq: 1 }
+    assert:
+      - len($.tasks) >= 1
+
+  # Absence business code for an unknown TaskId is undocumented; the design
+  # forbids a speculative NotFound normalization, so the raw service error
+  # (exit 2) is asserted until live observation lands.
+  - name: nonexistent task
+    run: >
+      ecctl acr artifact-subscription-task get crast-nonexistent000
+      --instance {{.stack.acr_instance_subscription_task}}
+    exit: 2
+    expect:
+      $.error.kind: { eq: service }
+
+  - name: invalid rule prefix is rejected
+    run: >
+      ecctl acr artifact-subscription-task create
+      --instance {{.stack.acr_instance_subscription_task}}
+      --rule crast-invalid
+    exit: 1
+    expect:
+      $.error.kind: { eq: client }
+      $.error.code: { eq: InvalidACRSubscriptionRuleID }
+      $.actions: { exists: false }

@@ -482,3 +482,76 @@ provision:
     capture:
       acr_instance_privatelink: id
     teardown: ecctl acr instance delete {{.acr_instance_privatelink}} --site cn
+
+  # Artifact subscription tasks run only on Enterprise Edition instances and
+  # need a subscription rule plus an isolated target repository. Per the
+  # maintainer's run-owned instance direction this chain creates a fresh
+  # advanced instance (Artifact subscription task execution support on Basic is
+  # unverified; see issue #252) and removes every prerequisite in reverse order
+  # after the task case joins. The task itself has no delete API and disappears
+  # with the instance refund.
+  - id: acr_instance_subscription_task
+    resource: acr/instance
+    mode: create
+    lifetime: execution
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-ast
+      --spec advanced --period 1 --site cn
+    at: $.instance
+    capture:
+      acr_instance_subscription_task: id
+    teardown: ecctl acr instance delete {{.acr_instance_subscription_task}} --site cn
+
+  - id: acr_namespace_subscription_task
+    resource: acr/namespace
+    lifetime: execution
+    needs: [acr_instance_subscription_task]
+    run: >
+      ecctl acr namespace create
+      --instance {{.acr_instance_subscription_task}}
+      --name {{.resource_prefix}}-ast-ns
+    teardown: >
+      ecctl acr namespace delete {{.resource_prefix}}-ast-ns
+      --instance {{.acr_instance_subscription_task}}
+
+  - id: acr_repository_subscription_task
+    resource: acr/repository
+    lifetime: execution
+    needs: [acr_namespace_subscription_task]
+    run: >
+      ecctl acr repository create
+      --instance {{.acr_instance_subscription_task}}
+      --namespace {{.resource_prefix}}-ast-ns
+      --name {{.resource_prefix}}-ast-tgt
+      --repo-type PRIVATE
+      --summary "ecctl E2E artifact subscription task {{.run_id}}"
+    at: $.repository
+    capture:
+      acr_repository_subscription_task: id
+    teardown: >
+      ecctl acr repository delete {{.acr_repository_subscription_task}}
+      --instance {{.acr_instance_subscription_task}} --force
+
+  - id: acr_rule_subscription_task
+    resource: acr/rule
+    lifetime: execution
+    needs: [acr_repository_subscription_task]
+    run: >
+      ecctl acr rule create
+      --instance {{.acr_instance_subscription_task}}
+      --rule-type subscription
+      --source-provider DOCKER_HUB
+      --source-repo nginx
+      --namespace {{.resource_prefix}}-ast-ns
+      --repo {{.resource_prefix}}-ast-tgt
+      --tag-list latest
+      --platform linux/amd64
+      --accelerate=false
+      --override=false
+    at: $.rule
+    capture:
+      acr_rule_subscription_task: id
+    teardown: >
+      ecctl acr rule delete {{.acr_rule_subscription_task}}
+      --instance {{.acr_instance_subscription_task}} --rule-type subscription

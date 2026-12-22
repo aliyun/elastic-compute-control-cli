@@ -2079,6 +2079,20 @@
     },
     {
       "product": "acr",
+      "resource": "artifact-subscription-task",
+      "binding": "create_artifact_subscription_task",
+      "api": "CreateArtifactSubscriptionTask",
+      "parameters": [
+        "InstanceId",
+        "RuleId"
+      ],
+      "covered": [
+        "InstanceId",
+        "RuleId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "build-record",
       "binding": "cancel_build_record",
       "api": "CancelRepoBuildRecord",

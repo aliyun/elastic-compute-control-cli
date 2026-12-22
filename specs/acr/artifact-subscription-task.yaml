@@ -1,0 +1,398 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: artifact-subscription-task
+kind: regional
+aliases: [ast]
+display_name:
+  en: artifact subscription task
+  zh-CN: 制品订阅任务
+description:
+  en: Trigger and track artifact subscription tasks of an ACR Enterprise Edition instance
+  zh-CN: 触发并追踪 ACR 企业版实例的制品订阅任务
+examples:
+  - ecctl acr artifact-subscription-task create --instance <cri-id> --rule <crasr-id>
+  - ecctl acr artifact-subscription-task get <crast-id> --instance <cri-id>
+  - ecctl acr artifact-subscription-task get <crast-id> --instance <cri-id> --with-results
+  - ecctl acr artifact-subscription-task list --instance <cri-id>
+
+identity:
+  field: id
+  prefix: crast-
+  output_root:
+    one: task
+    many: tasks
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: subscription task ID (TaskId)
+        zh-CN: 订阅任务 ID（TaskId）
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    rule:
+      type: string
+      description:
+        en: artifact subscription rule ID that triggers the task (RuleId)
+        zh-CN: 触发任务的制品订阅规则 ID（RuleId）
+    task_status:
+      type: string
+      description:
+        en: task execution status (TaskStatus)
+        zh-CN: 任务执行状态（TaskStatus）
+    task_result:
+      type: string
+      description:
+        en: task outcome once it reaches a terminal status (TaskResult)
+        zh-CN: 任务到达终态后的同步结果（TaskResult）
+    task_type:
+      type: string
+      description:
+        en: task trigger type (TaskType)
+        zh-CN: 任务触发类型（TaskType）
+    artifact_type:
+      type: string
+      description:
+        en: subscribed artifact type (ArtifactType)
+        zh-CN: 订阅的制品类型（ArtifactType）
+    source_provider:
+      type: string
+      description:
+        en: source artifact provider (SourceProvider)
+        zh-CN: 源制品提供方（SourceProvider）
+    source_repo_type:
+      type: string
+      description:
+        en: source repository visibility (SourceRepoType)
+        zh-CN: 源仓库可见性（SourceRepoType）
+    source_namespace:
+      type: string
+      description:
+        en: source namespace name (SourceNamespaceName)
+        zh-CN: 源命名空间名称（SourceNamespaceName）
+    source_repo:
+      type: string
+      description:
+        en: source repository name (SourceRepoName)
+        zh-CN: 源仓库名称（SourceRepoName）
+    namespace:
+      type: string
+      description:
+        en: target namespace name (NamespaceName)
+        zh-CN: 目标命名空间名称（NamespaceName）
+    repo:
+      type: string
+      description:
+        en: target repository name (RepoName)
+        zh-CN: 目标仓库名称（RepoName）
+    tag_subscription_count:
+      type: integer
+      description:
+        en: number of tags subscribed by this task (TagSubscriptionCount)
+        zh-CN: 本次任务订阅的版本数量（TagSubscriptionCount）
+    tag_total_count:
+      type: integer
+      description:
+        en: number of tags matched by the rule (TagTotalCount)
+        zh-CN: 规则匹配到的版本总数（TagTotalCount）
+    start_time:
+      type: integer
+      description:
+        en: task start time as an int64 millisecond timestamp
+        zh-CN: 任务开始时间，int64 毫秒时间戳
+    end_time:
+      type: integer
+      description:
+        en: task end time as an int64 millisecond timestamp
+        zh-CN: 任务结束时间，int64 毫秒时间戳
+    message:
+      type: string
+      description:
+        en: task message returned by the API (Message)
+        zh-CN: API 返回的任务信息（Message）
+    results:
+      type: array
+      description:
+        en: per-tag subscription results aggregated across every result page; only returned by get --with-results
+        zh-CN: 跨页聚合后的逐版本订阅结果；仅 get --with-results 返回
+      items:
+        type: object
+        fields:
+          tag:
+            type: string
+            description:
+              en: subscribed image tag (Tag)
+              zh-CN: 订阅的镜像版本（Tag）
+          status:
+            type: string
+            description:
+              en: per-tag execution status (Status)
+              zh-CN: 该版本的执行状态（Status）
+          result:
+            type: string
+            description:
+              en: per-tag subscription outcome (Result)
+              zh-CN: 该版本的订阅结果（Result）
+          message:
+            type: string
+            description:
+              en: per-tag message (Message)
+              zh-CN: 该版本的信息（Message）
+          namespace:
+            type: string
+            description:
+              en: target namespace name (NamespaceName)
+              zh-CN: 目标命名空间名称（NamespaceName）
+          repo:
+            type: string
+            description:
+              en: target repository name (RepoName)
+              zh-CN: 目标仓库名称（RepoName）
+          instance:
+            type: string
+            description:
+              en: ACR Enterprise Edition instance ID (InstanceId)
+              zh-CN: ACR 企业版实例 ID（InstanceId）
+          task_id:
+            type: string
+            description:
+              en: owning subscription task ID (TaskId)
+              zh-CN: 所属订阅任务 ID（TaskId）
+          start_time:
+            type: integer
+            description:
+              en: per-tag start time as an int64 millisecond timestamp
+              zh-CN: 该版本开始时间，int64 毫秒时间戳
+          end_time:
+            type: integer
+            description:
+              en: per-tag end time as an int64 millisecond timestamp
+              zh-CN: 该版本结束时间，int64 毫秒时间戳
+
+controls:
+  no_wait:
+    type: boolean
+    description:
+      en: return as soon as the task is submitted, without waiting for a terminal status
+      zh-CN: 任务提交成功后立即返回，不等待终态
+  timeout:
+    type: duration
+    description:
+      en: wait timeout; defaults to the operation's waiter timeout (create 600s)
+      zh-CN: 等待超时时间；默认取操作 waiter 的超时（create 600s）
+  with_results:
+    type: boolean
+    description:
+      en: include every per-tag subscription result of the task
+      zh-CN: 附带该任务的全部逐版本订阅结果
+  limit:
+    type: integer
+    default: 100
+    max: 100
+    description:
+      en: maximum subscription tasks to return
+      zh-CN: 最多返回订阅任务数量
+  page:
+    type: integer
+    default: 1
+    description:
+      en: results page to return
+      zh-CN: 返回结果页码
+
+probes:
+  detail:
+    api: GetArtifactSubscriptionTask
+    request:
+      InstanceId: $.instance
+      TaskId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.TaskId
+      state: $.TaskStatus
+      fields: &task_detail_fields
+        id: $.TaskId
+        instance: $.InstanceId
+        task_status: $.TaskStatus
+        task_result: $.TaskResult
+        task_type: $.TaskType
+        artifact_type: $.ArtifactType
+        source_provider: $.SourceProvider
+        source_repo_type: $.SourceRepoType
+        source_namespace: $.SourceNamespaceName
+        source_repo: $.SourceRepoName
+        namespace: $.NamespaceName
+        repo: $.RepoName
+        tag_subscription_count: $.TagSubscriptionCount
+        tag_total_count: $.TagTotalCount
+        start_time: $.StartTime
+        end_time: $.EndTime
+        message: $.Message
+  settled_detail:
+    api: GetArtifactSubscriptionTask
+    request:
+      InstanceId: $.instance
+      TaskId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.TaskId
+      state: $.TaskStatus
+      fields: *task_detail_fields
+    hooks:
+      after: [await_settled_task_result]
+  list:
+    api: ListArtifactSubscriptionTask
+    request:
+      InstanceId: $.instance
+      PageNo: $.page
+      PageSize: $.limit
+    response:
+      items: $.Tasks
+      total: $.TotalCount
+      request_id: $.RequestId
+      id: $.TaskId
+      state: $.TaskStatus
+      fields:
+        id: $.TaskId
+        instance: $.InstanceId
+        task_status: $.TaskStatus
+        task_result: $.TaskResult
+        task_type: $.TaskType
+        artifact_type: $.ArtifactType
+        source_provider: $.SourceProvider
+        source_repo_type: $.SourceRepoType
+        source_namespace: $.SourceNamespaceName
+        source_repo: $.SourceRepoName
+        namespace: $.NamespaceName
+        repo: $.RepoName
+        tag_subscription_count: $.TagSubscriptionCount
+        tag_total_count: $.TagTotalCount
+        start_time:
+          int: $.StartTime
+        end_time:
+          int: $.EndTime
+        message: $.Message
+
+waiters:
+  completed_after_create:
+    probe: settled_detail
+    target: COMPLETED
+    interval: 5s
+    timeout: 600s
+    pending:
+      - field: task_status
+        values: [RUNNING]
+    failure:
+      states: [FAILED]
+      detail_field: id
+
+bindings:
+  create_artifact_subscription_task:
+    api: CreateArtifactSubscriptionTask
+    request:
+      InstanceId: $.instance
+      RuleId: $.rule
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+    id_from: $.TaskId
+    request_id_from: $.RequestId
+
+operations:
+  create:
+    examples:
+      - ecctl acr artifact-subscription-task create --instance <cri-id> --rule <crasr-id>
+      - ecctl acr artifact-subscription-task create --instance <cri-id> --rule <crasr-id> --no-wait
+    description:
+      en: Trigger one artifact subscription run from a subscription rule
+      zh-CN: 按订阅规则触发一次制品订阅
+    help:
+      en: "The task is free; the Enterprise Edition instance and the images it pulls are billed separately. Submitting the task and synchronizing the artifacts are different outcomes: actions[] records the accepted CreateArtifactSubscriptionTask call, while the task view reports whether the artifacts actually arrived. By default the command waits for the task to reach COMPLETED with its sync result settled and reads it back; a terminal record whose TaskResult has not been written yet is treated as still running. A FAILED terminal status exits 2 and a wait timeout exits 3, both keeping the task ID so get can continue the orchestration. --no-wait returns the submitted task (id/instance/rule) while it may still be RUNNING. The subscription rule must already exist; its existence is not pre-checked."
+      zh-CN: "任务本身免费；企业版实例与订阅拉取的镜像单独计费。提交成功与制品同步成功是两件事：actions[] 记录 CreateArtifactSubscriptionTask 已受理，任务视图反映制品是否真正同步到位。默认等待任务进入 COMPLETED 且同步结果落定后回读；终态但 TaskResult 尚未写入的记录按仍在运行处理。失败终态 FAILED 以退出码 2 结束，等待超时以退出码 3 结束，两者都保留任务 ID，可继续用 get 编排。--no-wait 在任务可能仍为 RUNNING 时返回已提交的任务（id/instance/rule）。订阅规则须已存在，本命令不做规则存在性预检。"
+    input:
+      fields:
+        - instance:
+            required: true
+        - rule:
+            required: true
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: create_artifact_subscription_task
+      - wait: completed_after_create
+        ids:
+          - $context.id
+        unless: input.no_wait
+      - probe: settled_detail
+        ids:
+          - $context.id
+        as: final
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $context.id
+            instance: $input.instance
+            rule: $input.rule
+        when: input.no_wait
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr artifact-subscription-task get <crast-id> --instance <cri-id>
+      - ecctl acr artifact-subscription-task get <crast-id> --instance <cri-id> --with-results
+    description:
+      en: Get a subscription task, optionally with every per-tag result
+      zh-CN: 获取订阅任务，可附带全部逐版本结果
+    help:
+      en: "--with-results additionally pages GetArtifactSubscriptionTaskResult (PageNo from 1, PageSize 100) and attaches every per-tag result as results[]. An empty page or reaching TotalCount ends the aggregation; a 100-page guard that runs out reports IncompletePagination instead of a partial list, and any page-level call failure, IsSuccess=false, or missing/unparsable items fails closed."
+      zh-CN: "--with-results 额外自 PageNo=1、PageSize=100 逐页调用 GetArtifactSubscriptionTaskResult，并把全部逐版本结果附为 results[]。空页或达到 TotalCount 即结束聚合；100 页守卫用尽报 IncompletePagination，不返回不完整列表；任一页调用失败、IsSuccess=false 或 items 缺失/不可解析均 fail-closed。"
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+      controls:
+        - with_results
+    workflow:
+      - probe: detail
+        ids:
+          - $input.id
+        not_found: error
+      - hook: attach_task_results
+        when: input.with_results
+        api_calls:
+          - hook: attach_task_results
+            api: GetArtifactSubscriptionTaskResult
+            phase: readback
+            purpose:
+              en: Aggregate every per-tag subscription result of the task across result pages.
+              zh-CN: 跨结果分页聚合该任务的全部逐版本订阅结果。
+      - emit:
+          fields:
+            results: $context.results
+        when: input.with_results
+  list:
+    examples:
+      - ecctl acr artifact-subscription-task list --instance <cri-id>
+      - ecctl acr artifact-subscription-task list --instance <cri-id> --page 2 --limit 1
+    description:
+      en: List subscription tasks of an instance
+      zh-CN: 列出实例的订阅任务
+    input:
+      fields:
+        - instance:
+            required: true
+      controls:
+        - limit
+        - page
+    workflow:
+      - probe: list
+        many: true

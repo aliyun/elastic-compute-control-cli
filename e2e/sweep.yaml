@@ -377,3 +377,9 @@ non_sweepable:
   - resource: acr/build-record
     reason: provider-no-delete
     review_after: "2027-01-15"
+  # Artifact subscription tasks are immutable execution history: cr exposes no
+  # delete/cancel API and tasks cannot be tagged. They expire when the run-owned
+  # instance fixture is refunded; never enumerate or delete unrelated instances.
+  - resource: acr/artifact-subscription-task
+    reason: provider-no-delete
+    review_after: "2027-01-16"

@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 78
-  operations: 362
+  resources: 79
+  operations: 365
   missing_cases: 5
-  passed: 338
+  passed: 341
   not_passed: 19
 exclusions:
   - resource: acr/artifact-build-task
@@ -512,6 +512,26 @@ resources:
           case: cases/acr/artifact-build-rule-lifecycle.yaml
           fingerprint: sha256:79db54d0285b1456ba0f0bbe7f1ca974f9734c60114a24f7769ee4206bffd5b2
           time: "2026-12-19T09:46:45+08:00"
+          reason: live-verified
+    artifact-subscription-task:
+      operations:
+        create:
+          status: live-pass
+          case: cases/acr/artifact-subscription-task-lifecycle.yaml
+          fingerprint: sha256:13468ac1dc3908bf59876085b78c750b179f8b84ef610bea77fd9b6db71fa86c
+          time: "2026-12-21T12:47:22+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/artifact-subscription-task-lifecycle.yaml
+          fingerprint: sha256:13468ac1dc3908bf59876085b78c750b179f8b84ef610bea77fd9b6db71fa86c
+          time: "2026-12-21T12:47:22+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/artifact-subscription-task-lifecycle.yaml
+          fingerprint: sha256:13468ac1dc3908bf59876085b78c750b179f8b84ef610bea77fd9b6db71fa86c
+          time: "2026-12-21T12:47:22+08:00"
           reason: live-verified
     build-record:
       operations:

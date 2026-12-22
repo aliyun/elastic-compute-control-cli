@@ -347,7 +347,7 @@ func (e *Executor) wait(ctx context.Context, req Request, name string, execCtx E
 	if err != nil {
 		if waitSpec.Failure.DetailField != "" && len(last.Items) > 0 {
 			var app *ecerrors.AppError
-			if stderrors.As(err, &app) && app.Payload().Code == "WaitFailed" {
+			if stderrors.As(err, &app) && (app.Payload().Code == "WaitFailed" || app.Payload().Code == "WaitTimeout") {
 				options := []ecerrors.Option{ecerrors.WithDetail(stringFromMap(last.Items[0], waitSpec.Failure.DetailField))}
 				if last.RequestID != "" {
 					options = append(options, ecerrors.WithRequestID(last.RequestID))

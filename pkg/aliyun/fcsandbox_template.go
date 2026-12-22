@@ -29,6 +29,9 @@ func (c *OpenAPICaller) ValidateOperation(_ context.Context, resource, action st
 	if c.isACRRule() {
 		return validateACRRuleInput(action, input)
 	}
+	if c.isACRArtifactSubscriptionTask() {
+		return validateACRArtifactSubscriptionTaskInput(action, input)
+	}
 	if !c.isFCTemplate() || resource != "template" {
 		return nil
 	}
