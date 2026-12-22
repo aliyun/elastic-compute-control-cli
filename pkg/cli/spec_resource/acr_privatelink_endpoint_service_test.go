@@ -5,6 +5,7 @@ import (
 
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
+	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
 )
 
@@ -215,60 +216,71 @@ func TestACRPrivateLinkEndpointServiceDeletePrechecksEmpty(t *testing.T) {
 	}
 }
 
-func TestACRPrivateLinkEndpointServiceDeleteRejectsNonEmpty(t *testing.T) {
+func TestACRPrivateLinkEndpointServiceDeleteRejectsProvenDependencies(t *testing.T) {
 	t.Parallel()
-	fake := &fakeSpecCaller{responses: []map[string]any{
-		{"RequestId": "req-list", "TotalCount": "2", "Endpoints": []any{map[string]any{"EndpointId": "crep-123"}}},
-	}}
-	runCLI := acrPrivateLinkEndpointServiceCaller(t, fake)
+	for _, lang := range []string{"en", "zh-CN"} {
+		wantMessage := i18n.NewLocalizer(lang).Message("DependencyViolation")
+		for _, preflight := range []map[string]any{
+			{"RequestId": "req-list", "TotalCount": "2", "Endpoints": []any{map[string]any{"EndpointId": "crep-123"}}},
+			{"RequestId": "req-list", "TotalCount": 2, "Endpoints": []any{map[string]any{"EndpointId": "crep-123"}}, "NextToken": "token-2"},
+			{"RequestId": "req-list", "TotalCount": "many", "Endpoints": []any{map[string]any{"EndpointId": "crep-123"}}},
+			{"RequestId": "req-list", "TotalCount": -1, "Endpoints": []any{map[string]any{"EndpointId": "crep-123"}}},
+			{"RequestId": "req-list", "TotalCount": 2},
+		} {
+			fake := &fakeSpecCaller{responses: []map[string]any{preflight}}
+			runCLI := acrPrivateLinkEndpointServiceCaller(t, fake)
 
-	stdout, _, code := runCLI("acr", "instance", "privatelink-endpoint-service", "delete", "creps-123", "--instance", "cri-123", "--no-wait", "--region", "cn-beijing")
-	if code != 2 {
-		t.Fatalf("delete non-empty exit %d, want 2; stdout=%s", code, stdout)
-	}
-	if got := errorCode(t, stdout); got != "DependencyViolation" {
-		t.Fatalf("error.code = %q, want DependencyViolation; stdout=%s", got, stdout)
-	}
-	if len(fake.calls) != 1 || fake.calls[0].operation != "ListPrivateLinkEndpoints" {
-		t.Fatalf("non-empty delete must stop at preflight: %#v", fake.calls)
-	}
-	if !hasAction(stdout, "ListPrivateLinkEndpoints") || hasAction(stdout, "DeletePrivateLinkEndpointService") {
-		t.Fatalf("rejected delete actions must record only the preflight: %s", stdout)
-	}
-	if got := actionCount(stdout, "ListPrivateLinkEndpoints"); got != 1 {
-		t.Fatalf("rejected delete actions must record the preflight exactly once, got %d: %s", got, stdout)
+			stdout, _, code := runCLI("--lang", lang, "acr", "instance", "privatelink-endpoint-service", "delete", "creps-123", "--instance", "cri-123", "--no-wait", "--region", "cn-beijing")
+			assertACRPrivateLinkEndpointDeleteRejected(t, stdout, code, lang, wantMessage, preflight, fake, "proven-dependency")
+		}
 	}
 }
 
 func TestACRPrivateLinkEndpointServiceDeleteRejectsUnprovableEmpty(t *testing.T) {
 	t.Parallel()
-	for _, preflight := range []map[string]any{
-		{"RequestId": "req-list", "Endpoints": []any{}},
-		{"RequestId": "req-list", "TotalCount": "many"},
-		{"RequestId": "req-list", "TotalCount": -1},
-		{"RequestId": "req-list", "TotalCount": float64(0.5)},
-		{"RequestId": "req-list", "TotalCount": "0", "Endpoints": []any{map[string]any{"EndpointId": "crep-123"}}},
-		{"RequestId": "req-list", "TotalCount": float64(0), "NextToken": "token-2"},
-	} {
-		fake := &fakeSpecCaller{responses: []map[string]any{preflight}}
-		runCLI := acrPrivateLinkEndpointServiceCaller(t, fake)
+	for _, lang := range []string{"en", "zh-CN"} {
+		wantMessage := i18n.NewLocalizer(lang).Message("ACRPrivateLinkEndpointEmptyUnverified")
+		for _, preflight := range []map[string]any{
+			{"RequestId": "req-list", "Endpoints": []any{}},
+			{"RequestId": "req-list", "TotalCount": "many"},
+			{"RequestId": "req-list", "TotalCount": -1},
+			{"RequestId": "req-list", "TotalCount": float64(0.5)},
+			{"RequestId": "req-list", "TotalCount": "0", "Endpoints": []any{}, "NextToken": "token-2"},
+			{"RequestId": "req-list", "NextToken": "token-2"},
+		} {
+			fake := &fakeSpecCaller{responses: []map[string]any{preflight}}
+			runCLI := acrPrivateLinkEndpointServiceCaller(t, fake)
 
-		stdout, _, code := runCLI("acr", "instance", "privatelink-endpoint-service", "delete", "creps-123", "--instance", "cri-123", "--no-wait", "--region", "cn-beijing")
-		if code != 2 {
-			t.Fatalf("delete unprovable-empty exit %d, want 2; preflight=%#v stdout=%s", code, preflight, stdout)
+			stdout, _, code := runCLI("--lang", lang, "acr", "instance", "privatelink-endpoint-service", "delete", "creps-123", "--instance", "cri-123", "--no-wait", "--region", "cn-beijing")
+			assertACRPrivateLinkEndpointDeleteRejected(t, stdout, code, lang, wantMessage, preflight, fake, "unprovable-empty")
 		}
-		if got := errorCode(t, stdout); got != "DependencyViolation" {
-			t.Fatalf("error.code = %q, want DependencyViolation; preflight=%#v stdout=%s", got, preflight, stdout)
-		}
-		if len(fake.calls) != 1 || fake.calls[0].operation != "ListPrivateLinkEndpoints" {
-			t.Fatalf("unprovable-empty delete must stop at preflight: %#v; preflight=%#v", fake.calls, preflight)
-		}
-		if !hasAction(stdout, "ListPrivateLinkEndpoints") || hasAction(stdout, "DeletePrivateLinkEndpointService") {
-			t.Fatalf("rejected delete actions must record only the preflight: %s", stdout)
-		}
-		if got := actionCount(stdout, "ListPrivateLinkEndpoints"); got != 1 {
-			t.Fatalf("rejected delete actions must record the preflight exactly once, got %d: %s", got, stdout)
-		}
+	}
+}
+
+func assertACRPrivateLinkEndpointDeleteRejected(t *testing.T, stdout string, code int, lang, wantMessage string, preflight map[string]any, fake *fakeSpecCaller, label string) {
+	t.Helper()
+	if code != 2 {
+		t.Fatalf("delete %s (%s) exit %d, want 2; preflight=%#v stdout=%s", label, lang, code, preflight, stdout)
+	}
+	if got := errorCode(t, stdout); got != "DependencyViolation" {
+		t.Fatalf("error.code = %q, want DependencyViolation; preflight=%#v stdout=%s", got, preflight, stdout)
+	}
+	if got := errorMessage(t, stdout); got != wantMessage {
+		t.Fatalf("error.message = %q, want %q; preflight=%#v stdout=%s", got, wantMessage, preflight, stdout)
+	}
+	if len(fake.calls) != 1 || fake.calls[0].operation != "ListPrivateLinkEndpoints" {
+		t.Fatalf("%s delete must stop at preflight: %#v; preflight=%#v", label, fake.calls, preflight)
+	}
+	actions, _ := decodeObject(t, stdout)["actions"].([]any)
+	if len(actions) != 1 {
+		t.Fatalf("rejected delete actions = %#v, want only the preflight; stdout=%s", actions, stdout)
+	}
+	action, _ := actions[0].(map[string]any)
+	if action["action_name"] != "ListPrivateLinkEndpoints" || action["request_id"] != "req-list" {
+		t.Fatalf("rejected delete action = %#v, want ListPrivateLinkEndpoints with request_id req-list; stdout=%s", action, stdout)
+	}
+	if hasAction(stdout, "DeletePrivateLinkEndpointService") {
+		t.Fatalf("rejected delete must not record a deletion: %s", stdout)
 	}
 }
 

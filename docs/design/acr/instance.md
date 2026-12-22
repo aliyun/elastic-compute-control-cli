@@ -312,7 +312,7 @@ ecctl acr instance delete <cri-id> [--site cn|intl]
 
 调用 API：
 
-- [ListPrivateLinkEndpoints](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listprivatelinkendpoints)：`--force=false` 时预检无关联终端节点，`TotalCount>0` 以客户端 `DependencyViolation`（exit 2）拒绝。
+- [ListPrivateLinkEndpoints](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listprivatelinkendpoints)：`--force=false` 时预检无关联终端节点，仅当响应明确证明为空（`TotalCount` 为有效非负整数 0、`Endpoints` 缺失或空数组、`NextToken` 缺失或空串）才放行；其余响应以客户端 `DependencyViolation`（exit 2）拒绝。拒绝文案按互斥条件分流、确有依赖优先：`TotalCount` 为有效正整数或 `Endpoints` 为可解析的非空数组时沿用原文案，无确定依赖证据且无法证空时使用 `ACRPrivateLinkEndpointEmptyUnverified`；两类拒绝均保留 `ListPrivateLinkEndpoints` action 与 `RequestId`。
 - [DeletePrivateLinkEndpointService](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deleteprivatelinkendpointservice)：删除终端节点服务。
 - [GetPrivateLinkEndpointService](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getprivatelinkendpointservice)：默认等待 absent。
 

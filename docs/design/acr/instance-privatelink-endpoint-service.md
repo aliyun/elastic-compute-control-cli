@@ -27,11 +27,19 @@
 
 - API：`DeletePrivateLinkEndpointService`（RPC POST）。query：`InstanceId`（必填）、`ServiceId`（必填）。响应仅 `Code/RequestId/Success`，无状态字段，删除结果以回读为准。
 - CLI 输入：位置参数 `<service-id>`（必填）+ `--instance`（必填）；controls `force`（默认 false）、`no_wait`、`timeout`。
-- `--force=false` 安全默认：delete binding 的 before hook `ensure_privatelink_endpoint_service_empty` 调 `ListPrivateLinkEndpoints`（InstanceId + ServiceId，MaxResults=1）预检，仅在响应明确证明为空（TotalCount 为有效非负整数 0，Endpoints 缺失或空数组，NextToken 缺失或空串）时放行删除；计数缺失/无效/负数/非整数，或计数 0 但存在终端节点条目或续页令牌，均无法证明为空，一律以客户端 `DependencyViolation`（exit 2，保留 ListPrivateLinkEndpoints action 与 RequestId）拒绝（Issue #295 fail-closed 收紧），不调用 DeletePrivateLinkEndpointService，不隐式删除任何终端节点；预检调用失败同样拦截。`--force` 跳过预检，显式接受服务端行为。预检与删除是两次独立 API 调用，存在竞态窗口（与 acr.namespace 先例一致，spec 描述中明示）。hook 以 `api_calls` 登记 ListPrivateLinkEndpoints preflight 供 drift 覆盖。
+- `--force=false` 安全默认：delete binding 的 before hook `ensure_privatelink_endpoint_service_empty` 调 `ListPrivateLinkEndpoints`（InstanceId + ServiceId，MaxResults=1）预检，仅在响应明确证明为空（TotalCount 为有效非负整数 0，Endpoints 缺失或空数组，NextToken 缺失或空串）时放行删除；其余响应一律以客户端 `DependencyViolation`（exit 2，保留 ListPrivateLinkEndpoints action 与 RequestId）拒绝（Issue #295 fail-closed 收紧），不调用 DeletePrivateLinkEndpointService，不隐式删除任何终端节点；预检调用失败同样拦截。`--force` 跳过预检，显式接受服务端行为。预检与删除是两次独立 API 调用，存在竞态窗口（与 acr.namespace 先例一致，spec 描述中明示）。hook 以 `api_calls` 登记 ListPrivateLinkEndpoints preflight 供 drift 覆盖。
+- 拒绝文案按互斥条件分流（#295 R295-01，维护者 2026-12-22 评审要求：确有依赖优先）：先判「确有依赖」——`TotalCount` 解析为有效正整数（int/int64/float64 整数值/json.Number/十进制字符串），或 `Endpoints` 为可解析的非空数组（`[]any` 或 `[]map[string]any` 且 len>0）——任一命中即证明存在依赖，沿用 `DependencyViolation` 原文案（en `resource has dependencies`、zh-CN `资源存在依赖`）；仅当响应既无上述确定依赖证据、又不满足放行条件时才属「不可证空」，包括计数缺失/无效/负数/非整数或仅为 0、`Endpoints` 缺失或空数组但 `NextToken` 非空或类型不符、`Endpoints` 类型不可解析等，改用独立文案 ID `ACRPrivateLinkEndpointEmptyUnverified`（en `the ListPrivateLinkEndpoints response does not prove the endpoint service is empty; refusing to delete (use --force to skip the check)`、zh-CN `ListPrivateLinkEndpoints 响应无法证明终端节点服务为空，已拒绝删除（可用 --force 跳过预检）`）。两条件互斥、顺序固定：确有依赖优先于不可证空，即使同一响应同时含 `NextToken` 或无效计数也只报确有依赖，仅 `NextToken` 非空等无确定依赖证据的响应才用新文案。放行判定（TotalCount 有效非负整数 0 + Endpoints 缺失或空数组 + NextToken 缺失或空串）、请求形状、预检 API 调用错误的原样传递与 `--force` 语义均不变；两类拒绝的 `error.code` 均为 `DependencyViolation`、exit 2，`actions[]` 均保留 `ListPrivateLinkEndpoints` 与其 `RequestId`。文案 ID 登记于 `pkg/i18n`（en/zh-CN 双语），并按既有「通用错误码保留专属文案」路径在 `Localizer.ErrorPayload` 中按 `--lang` 输出对应语言。
+- 本轮离线测试矩阵（spec 级 `specs/acr/instance_privatelink_endpoint_service_test.go` 与 CLI 级 `pkg/cli/spec_resource/acr_privatelink_endpoint_service_test.go`，精确文案断言显式选择 `--lang en`/`--lang zh-CN`）：每条拒绝用例均核对 `error.code=DependencyViolation`、exit 2、`actions[]` 仅含 `ListPrivateLinkEndpoints` 及其 `RequestId`、零 `DeletePrivateLinkEndpointService` 调用，并按上述互斥条件断言 message 与上下文。
+  - 确有依赖（原文案）：`TotalCount>0`（含 `2`/`"3"`/`json.Number("2")` 等有效正整数形态）；`TotalCount=0` 或缺失/无效/负数/非整数 + `Endpoints` 非空；正常分页 `TotalCount=2` + `Endpoints` 1 条 + `NextToken` 非空（同时命中两类条件，按优先级报确有依赖）。
+  - 不可证空（新文案）：仅 `NextToken` 非空或类型不符（`TotalCount` 为 `0`/`"0"` 或缺失/无效，`Endpoints` 缺失或空数组）；计数缺失/无效/负数/非整数且无有效非空列表；`Endpoints` 类型不可解析（如字符串/`nil`）且无有效正整数计数。
+  - 放行：`TotalCount` 有效非负整数 0 + `Endpoints` 缺失或空数组 + `NextToken` 缺失或空串（沿用 5 种计数形态 × 5 种空形态矩阵）。
+  - 预检调用失败原样传递、`--force` 跳过预检行为不变。
 - 双 binding 形态沿 namespace 先例：`delete_privatelink_endpoint_service`（before hook，`unless: input.force`）与 `delete_privatelink_endpoint_service_force`（`when: input.force`），同一 API。
 - workflow：binding → wait `absent_after_delete`（probe `detail`，target `absent`，pending `DELETING`，interval 2s，timeout 300s）；Get 返回 404 `EndpointService.NotFound` 视为 absent。`--no-wait` 跳过等待。
 - 原始错误透传：`EndpointService.NotFound`（404，单资源 delete 明确 ID，归一 NotFound exit 4）、`OperationDenied.InstanceAccess`（400）、`Instance.NotFound`（404）、`InvalidParameter.*`（400）。官方 Delete 错误码未列依赖冲突码，服务端对仍有终端节点时的行为未证实，故预检是 CLI 侧保守防线。
-- 本条「delete 预检转译」需登记到 `docs/design/cli-design-rules.md` 第 7 节 API 转译，随本设计一并人工 review。
+- 本条「delete 预检转译」登记于 `docs/design/cli-design-rules.md` 第 7 节 API 转译，随本设计一并人工 review。#295 续办轮（R295-01/R295-03）同步后的条目全文如下，实施时整条替换既有条目：
+
+> acr instance privatelink-endpoint-service delete --force=false: DeletePrivateLinkEndpointService 对仍有终端节点时的服务端行为未证实（官方 Delete 错误码未列依赖冲突码）。CLI 默认 `--force=false` 时在 delete binding 的 before hook 调 ListPrivateLinkEndpoints（InstanceId + ServiceId，MaxResults=1）预检，仅当响应明确证明为空（TotalCount 为有效非负整数 0、Endpoints 缺失或空数组、NextToken 缺失或空串）才放行；其余响应以客户端 `DependencyViolation`（exit 2）拒绝，不调用 DeletePrivateLinkEndpointService、不隐式删除任何终端节点。拒绝文案按互斥条件分流、确有依赖优先：TotalCount 解析为有效正整数，或 Endpoints 为可解析的非空数组，任一命中即证明确有依赖，沿用 DependencyViolation 原文案；仅当响应无上述确定依赖证据且无法证明为空（计数缺失/无效/负数/非整数或仅为 0、Endpoints 缺失或空数组但 NextToken 非空或类型不符、Endpoints 类型不可解析等）时，用独立文案 ACRPrivateLinkEndpointEmptyUnverified。确有依赖优先于不可证空：正常分页（TotalCount=2、Endpoints 1 条、NextToken 非空）与无效计数并存非空列表均报确有依赖，仅 NextToken 非空等无确定依赖证据的响应才报不可证空。两类拒绝均保留 ListPrivateLinkEndpoints action 与 RequestId，预检 API 调用错误原样传递。`--force` 跳过预检，显式接受服务端行为。预检与删除是两次独立 API 调用，存在竞态窗口（与 acr.namespace 先例一致）。预检以 api_calls 登记 ListPrivateLinkEndpoints preflight 供 drift 覆盖。该转译经 acr.instance.privatelink-endpoint-service 设计审批（docs/design/acr/instance-privatelink-endpoint-service.md）人工 review；#295 续办轮同步 fail-closed 判空与互斥文案分流后重新人工评审。
 
 ## `ecctl acr instance privatelink-endpoint-service get`
 
@@ -63,6 +71,7 @@
 - drift baseline 按增量先例：`bin/specdrift detect -spec-dir specs` 取 missing 叶子逐个登记，不全量重建；`detect -check` 须全 0。新绑定（4 个 Service API + ListPrivateLinkEndpoints preflight）随 spec 登记。
 - 共享文件与合并顺序：本项与 #240 共享元数据锁、`pkg/spec/catalog_generated.go`、drift baseline 与 `e2e/coverage.yaml`；先合入者落地共享文件，后者从最新 `origin/main` rebase，仅增量修改本资源文件，避免重复修改已交付共享文件。#240 依赖本资源（终端节点连接需要服务已开通），本项不依赖 #240。
 - `make generate` 再生成 catalog 并提交；参考文档由 `make build && npm --prefix website run gen:reference` 生成（`website/docs/reference/resources/acr/instance-privatelink-endpoint-service.md`）。
+- #295 续办修订（R295-01/R295-03，仅离线）：不改命令、flag、请求参数、binding/probe、放行/拒绝判定与 `--force` 语义；仅按「确有依赖优先」的互斥条件把无确定依赖证据的「不可证空」拒绝分支改为独立 i18n 文案 `ACRPrivateLinkEndpointEmptyUnverified`（确有依赖仍沿用 `DependencyViolation` 原文案；两类 `error.code` 均 `DependencyViolation`、exit 2、`actions[]` 均保留 `ListPrivateLinkEndpoints` 与 `RequestId`），并同步 spec `api_calls[].purpose`、`docs/design/acr/instance.md` 与 `docs/design/cli-design-rules.md` 第 7 节登记（重新人工评审）；`make generate` 再生成 catalog，en/zh-Hans 参考页重生成。兼容性结论：非破坏——CLI 契约（code/exit/actions/请求/输出/退出行为）不变，仅人读 `error.message` 文案按原因区分；按 `error.code` 判定的调用方不受影响。文案精确断言测试显式选择 `--lang en`/`--lang zh-CN`。
 
 ## 验证与清理（E2E）
 
@@ -81,6 +90,7 @@
 - 门禁：`make -C e2e lint`；公共面 runner `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线覆盖整个匹配能力面；live 只跑本资源四个操作及必要依赖，逐项 `live-pass`、无新增 offline/invalid；基线 offline 例外按原记录。
 - R239-04 验证轮：修订后以新候选执行一轮公开 E2E（create 默认参数），记录 VERIFYING→RUNNING 实际耗时与清理结果；若 1200s 仍 WaitTimeout，完成清理、记录结果并暂停在 E2E 阶段回报维护者。用例指纹变更后 registry 四操作经 `registry init` 重置为 `offline`（reason `case-changed`，新指纹），live 通过后记录 `live-pass`（新指纹）；最终态相对 base 无新增 offline/invalid。
 - 离线验证：`make metadata-prepare`、`make test`、`make lint`（含 specgen -check 与 specdrift）、schema 自省断言嵌套 ID 与 parent、参考文档生成与 website 测试。
+- #295 续办轮（R295-01/R295-03）仅离线：不新增云操作、实测、资源变更或购买，本设计批准不授权新 live、额外预算或资源操作；既有 e2e 用例与 registry `live-pass` 指纹不变（用例文件未改），本轮不重跑 live。验证以 `go test ./specs/acr/ ./pkg/cli/spec_resource/ -run PrivateLinkEndpointService -count=1`、`go test ./pkg/i18n/`、`make generate` 后 catalog 增量核对、en/zh-Hans 参考页重生成核对及 `make review-final` 离线门禁为准；拒绝分支覆盖上述离线测试矩阵（正常分页、无效计数与非空列表并存、仅 NextToken 等组合），逐项核对 code、exit、actions 与 RequestId。
 
 ## 暂不进入主命令面的 API
 
