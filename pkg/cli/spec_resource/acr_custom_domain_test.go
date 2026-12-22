@@ -250,6 +250,24 @@ func TestACRCustomDomainDeleteEmitsDeleted(t *testing.T) {
 	}
 }
 
+func TestACRCustomDomainDeleteAbsentNotFound(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		errors: []error{ecerrors.NotFound("NotFound", "resource not found", ecerrors.WithRequestID("req-delete"),
+			ecerrors.WithRawCause("DOMAIN_NOT_EXIST", "Domain not exist."))},
+	}
+	runCLI := acrCustomDomainCaller(t, fake)
+
+	stdout, _, code := runCLI("acr", "instance", "custom-domain", "delete", "absent.example.com",
+		"--instance", "cri-123", "--module", "Registry", "--region", "ap-southeast-1")
+	if code != 4 {
+		t.Fatalf("delete absent exit %d, want 4; stdout=%s", code, stdout)
+	}
+	if got := errorCode(t, stdout); got != "NotFound" {
+		t.Fatalf("error.code = %q, want NotFound; stdout=%s", got, stdout)
+	}
+}
+
 func TestACRCustomDomainDeleteUnboundIdempotentSuccess(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{responses: []map[string]any{

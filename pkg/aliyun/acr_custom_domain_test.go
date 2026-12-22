@@ -15,7 +15,7 @@ func TestACRCustomDomainBusinessAbsenceNormalization(t *testing.T) {
 	}{
 		{"get absent", "GetInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "DOMAIN_NOT_EXIST", 4},
 		{"update absent", "UpdateInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "DOMAIN_NOT_EXIST", 4},
-		{"delete unexpected absence code passthrough", "DeleteInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
+		{"delete absent", "DeleteInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "DOMAIN_NOT_EXIST", 4},
 		{"get other business error", "GetInstanceCustomizedDomain", `{"Code":"InternalError","Message":"internal","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
 		{"create absence passthrough", "CreateInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
 		{"get image-family code passthrough", "GetInstanceCustomizedDomain", `{"Code":"REPO_NOT_EXIST","Message":"Repo is not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},

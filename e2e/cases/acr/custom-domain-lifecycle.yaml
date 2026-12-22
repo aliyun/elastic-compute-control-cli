@@ -8,8 +8,9 @@
 # create binds cert A, update rebinds to cert B (distinct fingerprint), delete
 # unbinds, and get confirms NotFound. Unbound update returns NotFound
 # (DOMAIN_NOT_EXIST); unbound delete is an idempotent success with no side
-# effects. No DNS is configured and no website is served; this is API-level
-# bind/read/unbind only.
+# effects (a DOMAIN_NOT_EXIST business error from delete still maps to
+# NotFound as a compatibility fallback, covered by offline unit tests). No DNS
+# is configured and no website is served; this is API-level bind/read/unbind only.
 resource: acr/custom-domain
 execution: dag
 needs: [acr_custom_domain_instance]

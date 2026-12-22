@@ -602,26 +602,26 @@ resources:
         create:
           status: offline
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:dcf28fb1af48d4066ddd01cc733ffa45e62d88f5f062acba44246a40b5473825
-          time: "2026-12-22T19:00:33.17854085+08:00"
+          fingerprint: sha256:4df6e55f5d805558485a9cf2c24741e58a189f34e0f7221d0118c2fb53dd350d
+          time: "2026-12-22T19:18:53.515955137+08:00"
           reason: case-changed
         delete:
           status: offline
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:dcf28fb1af48d4066ddd01cc733ffa45e62d88f5f062acba44246a40b5473825
-          time: "2026-12-22T19:00:33.17854085+08:00"
+          fingerprint: sha256:4df6e55f5d805558485a9cf2c24741e58a189f34e0f7221d0118c2fb53dd350d
+          time: "2026-12-22T19:18:53.515955137+08:00"
           reason: case-changed
         get:
           status: offline
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:dcf28fb1af48d4066ddd01cc733ffa45e62d88f5f062acba44246a40b5473825
-          time: "2026-12-22T19:00:33.17854085+08:00"
+          fingerprint: sha256:4df6e55f5d805558485a9cf2c24741e58a189f34e0f7221d0118c2fb53dd350d
+          time: "2026-12-22T19:18:53.515955137+08:00"
           reason: case-changed
         update:
           status: offline
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:dcf28fb1af48d4066ddd01cc733ffa45e62d88f5f062acba44246a40b5473825
-          time: "2026-12-22T19:00:33.17854085+08:00"
+          fingerprint: sha256:4df6e55f5d805558485a9cf2c24741e58a189f34e0f7221d0118c2fb53dd350d
+          time: "2026-12-22T19:18:53.515955137+08:00"
           reason: case-changed
     endpoint:
       operations:
