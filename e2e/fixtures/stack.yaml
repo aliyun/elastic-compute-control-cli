@@ -481,7 +481,7 @@ provision:
     at: $.instance
     capture:
       acr_instance_privatelink: id
-    teardown: ecctl acr instance delete {{.acr_instance_privatelink}} --site cn
+    teardown: ecctl acr instance delete {{.acr_instance_privatelink}} --site cn --timeout 30m
 
   # Artifact subscription tasks run only on Enterprise Edition instances and
   # need a subscription rule plus an isolated target repository. Per the
