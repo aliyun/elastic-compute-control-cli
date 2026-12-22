@@ -65,7 +65,7 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实
 
 位置参数 `<build-record-id>` + 必填 `--instance`。
 
-- 默认 → [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)（InstanceId+BuildRecordId，无 RepoId）。响应字段：Status（string，已实测与 BuildStatus 一致、取同套大写枚举 `SUCCESS`/`FAILED`/`CANCELED`；官方文档示例 `true` 已过时）、StartTime/EndTime（UNIX 毫秒 integer）、BuildRecordId、Image{RepoNamespaceName, ImageTag, RepoName}。归一为 snake_case：`status`、`start_time`、`end_time`、`image{repo_namespace_name,image_tag,repo_name}`。
+- 默认 → [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)（InstanceId+BuildRecordId，无 RepoId）。响应字段：Status（string，已实测与 BuildStatus 一致、取同套大写枚举 `SUCCESS`/`FAILED`/`CANCELED`，证据见「来源」既有实证复核；官方文档示例 `true` 已过时）、StartTime/EndTime（UNIX 毫秒 integer）、BuildRecordId、Image{RepoNamespaceName, ImageTag, RepoName}。归一为 snake_case：`status`、`start_time`、`end_time`、`image{repo_namespace_name,image_tag,repo_name}`。
 - `status` 只来自本 API 的 Status：纯 get 不经过等待器，详情缺失或 Status 为空时该字段缺省（当前行为）。create/cancel 的等待回读对齐同一口径（不用等待器合成值 `terminal` 兜底）为待交付目标契约，随 R251A-01 暂缓（见 create 章节的当前行为/目标契约区分）。
 - `--with-status`（条件必填 `--repository`）→ 附加 [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)（InstanceId+RepoId+BuildRecordId），响应 BuildStatus（实测大写枚举，如 `SUCCESS`/`BUILDING`/`CANCELED`）归一为 `build_status` 并入视图。
 - 不存在记录返回 `BUILD_NOT_EXIST`，归一 NotFound（exit 4），见「错误归一」。输出根 `build_record`，读路径不产生 mutation `actions[]`（沿用 cr 读路径口径）。
@@ -128,7 +128,7 @@ RAM 授权项以官方授权表为准（操作名 ≠ RAM 授权项，逐项核�
 
 ## 验证与清理（E2E·历史验收记录，今后 live 须另行授权）
 
-本轮（#251 续办 R2）批准范围：只覆盖不改变生产行为、不依赖待验行为的离线回归单测（R251A-03 中不依赖 authoritative 回读的部分：FAILED 终态 exit 0、空/未知 BuildStatus 超时失败、create 互斥/缺参与 get --with-status 缺 repository 的零云调用守卫；R251B-01 本轮只做非零 offset 单测，整项仍开放）与设计文字修订（R251A-05、R251D-01，及本稿对当前行为/目标契约的区分表述）。状态兜底修复（R251A-01）与缺/空 Status 回归单测**暂缓**：实现保留于提交 `e879a74`（未合入），待维护者另行授权 live 验证后交付；本轮候选相对主线零生产代码/spec/生成物改动。本轮批准**不授权**任何新的 live 调用、云资源创建/变更或构建执行；验证只走离线构建与单测，沿用已有 live 证据。
+本轮（#251 续办 R5）批准范围：只做设计文字修订（IR251-R5-DOC-STATUS-EVIDENCE-01：补引既有 GetRepoBuildRecord 返回 `Status=CANCELED` 的脱敏证据，或明确区分详情实测值与预期枚举；沿用既有脱敏记录，零新增云调用），不改变生产行为；沿用 R2 轮已交付的离线回归单测与设计修订（R251A-05、R251D-01 及当前行为/目标契约区分），本轮不新增代码或测试改动。状态兜底修复（R251A-01）与缺/空 Status 回归单测**暂缓**：实现保留于提交 `e879a74`（未合入），待维护者另行授权 live 验证后交付；本轮候选相对主线零生产代码/spec/生成物改动。本轮批准**不授权**任何新的 live 调用、云资源创建/变更或构建执行；验证只走离线构建与单测，沿用已有 live 证据。
 
 本节以下内容为原 PR #289 交付轮已执行的历史验收记录（run `251live1-e63685` / `251live2-diag` / `251live3-b0b580`），并作为今后另行获得维护者明确授权时的执行方案保留；未经新的授权不得据此发起 live、创建云资源或触发构建。
 
@@ -187,4 +187,5 @@ run-scoped 依赖（执行 Agent 自建自清）：隔离命名空间 `<run-ns>`
 - 2026-12-18 只读复核：受保护实例 GetInstance RUNNING/Enterprise_Basic、测试身份 RAMUser STS pin 匹配、既有 3 仓库均无 per-repo 源码绑定（SOURCE_REPO_NOT_EXIST，绑定随仓库创建/删除）。
 - 2026-12-18 live E2E 实证（run `251live1-e63685` / `251live2-diag` + diag2 定向探针，受保护实例 cn-beijing）：BuildStatus 枚举 PENDING→BUILDING→SUCCESS/FAILED/CANCELED；Get/Status/Logs absence 码 `BUILD_NOT_EXIST`、List/Logs/Cancel 仓库缺失码 `REPO_NOT_EXIST`；`CreateBuildRecordByRecord` 响应不返回 BuildRecordId，新记录 ID 等于该次 RequestId；终态记录取消被云侧幂等受理；失败构建 logs 实测 page_size=60；构建环境不可达 docker.io，master fixture 改用 `FROM scratch`+`COPY`。
 - 2026-12-21 既有实证复核（run `251live1-e63685` / `251live3-b0b580`，零新增云调用）：GetRepoBuildRecord 的 `Status` 与 BuildStatus 镜像为大写枚举（失败记录 `status="FAILED"`，Get RequestId `01A2892E-619C-5EF0-8580-5BAC755B6069`；成功记录 `status="SUCCESS"`）；ListRepoBuildRecordLog 的 `PageSize` 等于本批返回行数并随剩余日志长度变化（offset 0 为 63 行/63，offset 1 为 62 行/62，各轮 PageNo 均为 1；Offset 超末行返回空集 PageSize=0/TotalCount=0）。
+- 2026-12-22 既有实证复核（涉及 run `251live1-e63685` / `251live2-diag` / `251live3-b0b580` 的 `e2e-report.json`，零新增云调用；候选基线 `0db25122be3217ef779bf7f9fa0739a825ef4efa`）：GetRepoBuildRecord 的 `Status` 实测包含 `CANCELED`。`cancel slow build` 步骤输出 `build_record.status="CANCELED"` 且 `build_record.build_status="CANCELED"`，`actions[]` 含 `GetRepoBuildRecord`（run `251live3-b0b580` RequestId `01A28B12-5957-514C-B1A2-60897742A4C1`；run `251live2-diag` RequestId `01A2893D-1729-583D-AFAB-AF0326E61559`；run `251live1-e63685` RequestId `01A2892C-ECCF-5D96-BF3A-752EC8DB17F5`）。该输出来自 `cancel` 等待后经 `detail`（`GetRepoBuildRecord`）的 `merge: true` 回读：wait hook `normalize_build_record_wait_status` 只把终态 BuildStatus 归一为等待器视图 `status="terminal"`，不会产生 `CANCELED`；能回读到 `CANCELED` 说明 `GetRepoBuildRecord` 返回了非空 `Status="CANCELED"`。e2e 用例 `cancel slow build` 自身仅断言 `build_status`，故以既有运行报告的原始 CLI 输出作为详情 `Status` 证据；本轮不修改用例、不新增 live。
 - 先例：`specs/acr/repository-release.yaml` 与 `docs/design/acr/repository-release.md`（嵌套资源建模、absence 归一、force 预检）；`specs/ack/task.yaml`（cancel binding+回读）；`docs/design/cli-design-rules.md`（Action 词表、分页、--with-*、章节顺序）。
