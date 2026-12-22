@@ -49,7 +49,7 @@ Delete the endpoint service. The empty-endpoint check and the deletion are separ
 
 | API | When called | Purpose |
 |---|---|---|
-| `ListPrivateLinkEndpoints` | When `--force` is not specified. | reject deletion when the endpoint service still has associated endpoints |
+| `ListPrivateLinkEndpoints` | When `--force` is not specified. | Confirm the endpoint service is empty before deleting it without --force; reject responses that prove endpoints exist or do not prove it empty |
 | `DeletePrivateLinkEndpointService` | When `--force` is not specified. | Perform the resource operation. |
 | `DeletePrivateLinkEndpointService` | When `--force` is specified. | Perform the resource operation. |
 | `GetPrivateLinkEndpointService` | When `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |

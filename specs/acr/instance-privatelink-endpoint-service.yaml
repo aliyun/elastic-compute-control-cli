@@ -173,8 +173,8 @@ bindings:
           api: ListPrivateLinkEndpoints
           phase: preflight
           purpose:
-            en: reject deletion when the endpoint service still has associated endpoints
-            zh-CN: 终端节点服务下仍有关联终端节点时拒绝删除
+            en: Confirm the endpoint service is empty before deleting it without --force; reject responses that prove endpoints exist or do not prove it empty
+            zh-CN: 未加 --force 删除前确认终端节点服务为空；确有终端节点或无法证空时拒绝删除
     request:
       InstanceId: $.instance
       ServiceId: $.id
