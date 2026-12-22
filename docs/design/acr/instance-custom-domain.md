@@ -10,6 +10,8 @@
 
 本文件第 5 版按维护者 2026-12-21 对第 4 版的打回意见修订，仍仅限验收项 `acr-custom-domain-ram-policy-doc`：原工单仅派发 Update/Delete 最小权限文案，故将 spec 文案改动范围由四操作收窄为 update、delete 两操作 description 的 en/zh-CN 及对应必要生成物；create、get 两操作的独立描述与示例保持不变，其命令权限依赖（create 固定回读需 Create 与 Get）仅在本设计卡说明。第 4 版关于 update 固定回读、delete 单独执行与另行 get 的权限结论经核实正确，保留。已按最新 origin/main 基线复核 spec workflow、单测调用断言与参考页生成链路。本轮仍仅做离线文档补核，不新增资源行为、云操作、付费、实测或权限授权。
 
+本文件第 6 版按维护者 2026-12-22 对 Issue #237 续办派发（R237-03、R237-04）修订，仍仅做纯文档措辞修正：澄清 delete 章节「调用 API」列表的 `GetInstanceCustomizedDomain` 仅在用户另行执行 get 验证时调用、delete 命令本身不回读，与「权限与计费前提」一致；将权限章节 spec description 文案块标题由「拟追加…批准后实施」改为已实施表述，块内 yaml 文案与 `specs/acr/instance-custom-domain.yaml` update、delete description 保持逐字节一致；并按维护者 2026-12-22 对第 6 版评审意见，将紧邻的「参考文档落点」段落明确标注为第 4/5 版历史实施说明并修正时态，保留 yaml 精确内容与既有权限边界。命令面、API 契约、错误归一框架与兼容性结论不变；本轮不改 spec、代码或生成物，不新增云调用、实测、付费或权限授权。
+
 优先级：P2
 
 别名：`cd`（资源名首字母缩写；自定义域名无稳定云生成 ID 前缀）
@@ -82,7 +84,7 @@ Get 响应中的 `DomainType`（示例 `USER`）与 `EndpointType`（示例 `int
 调用 API：
 
 - [DeleteInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/DeleteInstanceCustomizedDomain)：删除实例自定义域名（解除绑定）。官方帮助中心未发布独立文档页（slug 404，2026-12-14 实测，2026-12-21 复核仍未发布）；契约以固定元数据锁为准（[官方元数据仓库固定版本](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/DeleteInstanceCustomizedDomain.json)，经 `make metadata-check` 对固定锁 manifest 哈希离线校验），OpenAPI Explorer 可调试。
-- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：删除后确认消失（NotFound，exit 4）。
+- [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：不在 delete 命令内调用；delete 命令不回读，仅用户另行执行 get 验证绑定已消失时才调用（NotFound，exit 4）。
 
 必填：`--instance`、`--module`、位置参数 `<domain>`。无 `--force`（无级联，见范围节）。同步 API；emit 契约 `deleted: true`（specs delete lint）。不隐式删除证书、DNS 记录或实例。
 
@@ -120,9 +122,9 @@ cr 产品大量错误以 HTTP 200 + 响应体业务码返回（#147 已实证 `R
   - `delete`：仅 `cr:DeleteInstanceCustomizedDomain`。delete workflow 只调用 delete_domain 并 emit `deleted: true`，不回读；用户另行执行 get 确认绑定已不存在时才另需 `cr:GetInstanceCustomizedDomain`。
   - `get`：`cr:GetInstanceCustomizedDomain`。
   - 不给单一操作捆绑两个写权限：每个 mutation 命令恰含一个写授权项。依据：spec workflow（create/update 以 `probe: detail` 收尾，delete 以 emit 收尾）与 `pkg/cli/spec_resource/acr_custom_domain_test.go` 调用断言（TestACRCustomDomainCreateMapsTripleKeyAndCertificate 断言 2 次调用 Create→Get；TestACRCustomDomainUpdateRebindsCertificate 断言 2 次调用 Update→Get；TestACRCustomDomainDeleteEmitsDeleted 断言仅 1 次调用 Delete；TestACRCustomDomainGetMapsTripleKey 断言 1 次调用 Get）。E2E 身份 2026-12-15 已实证持有 AdministratorAccess，覆盖上述权限（历史观察）。
-- 参考文档落点（验收「修订设计卡与参考文档中的最小权限策略文案」）：en/zh 参考页（`website/docs/reference/resources/acr/instance-custom-domain.md` 与 zh-Hans 对应页）由 `website/scripts/gen-reference.mjs` 从 spec 操作 description 生成（操作段落渲染 action.description，zh 经 `ecctl schema --lang zh-CN`），现无最小权限文案。原验收仅派发 Update/Delete 最小权限文案，本轮仅在 `specs/acr/instance-custom-domain.yaml` update、delete 两操作 description 的 en/zh-CN 各追加一句最小权限语句（精确文案见下），create、get 两操作的独立描述与示例保持不变；随后 `make generate` 再生成 `pkg/spec/catalog_generated.go`、`make build && npm --prefix website run gen:reference` 再生成 en/zh 参考页；不手改生成页，不改 bindings/probes/workflow、输入字段与参数契约。已有 API 调用表与实际行为一致（create/update 表列写 API + GetInstanceCustomizedDomain「Every time the command runs」，delete 表仅列 DeleteInstanceCustomizedDomain，与 spec workflow 及上述单测断言一致），无需改表；官方授权项与操作名一致，「如有出入同步更新示例」不触发，示例命令不变。
+- 参考文档落点（第 4/5 版历史实施说明；验收「修订设计卡与参考文档中的最小权限策略文案」，相关实施已随第 5 版设计合入 main）：en/zh 参考页（`website/docs/reference/resources/acr/instance-custom-domain.md` 与 zh-Hans 对应页）由 `website/scripts/gen-reference.mjs` 从 spec 操作 description 生成（操作段落渲染 action.description，zh 经 `ecctl schema --lang zh-CN`），第 5 版实施前无最小权限文案。原验收仅派发 Update/Delete 最小权限文案，第 5 版因此在 `specs/acr/instance-custom-domain.yaml` update、delete 两操作 description 的 en/zh-CN 各追加一句最小权限语句（精确文案见下），create、get 两操作的独立描述与示例保持不变；并已随第 5 版以 `make generate` 再生成 `pkg/spec/catalog_generated.go`、以 `make build && npm --prefix website run gen:reference` 再生成 en/zh 参考页；不手改生成页，不改 bindings/probes/workflow、输入字段与参数契约。已有 API 调用表与实际行为一致（create/update 表列写 API + GetInstanceCustomizedDomain「Every time the command runs」，delete 表仅列 DeleteInstanceCustomizedDomain，与 spec workflow 及上述单测断言一致），无需改表；官方授权项与操作名一致，「如有出入同步更新示例」未触发，示例命令不变。
 
-拟追加的 spec description 精确文案（仅 update、delete 两操作；保留原首句，仅追加权限句；批准后实施）：
+已实施的 spec description 精确文案（仅 update、delete 两操作；保留原首句，仅追加权限句；已写入 `specs/acr/instance-custom-domain.yaml` 并再生成中英文参考页）：
 
 ```yaml
 # specs/acr/instance-custom-domain.yaml operations.update/delete.description
