@@ -1,0 +1,191 @@
+# ACR PrivateLink endpoint connection lifecycle (#240) on fresh run-scoped
+# prerequisites. Per the maintainer instruction of 2026-12-15 every resource is
+# created fresh per run: the Enterprise Edition instance (acr_privatelink_instance)
+# and the PrivateLink endpoint service (acr_privatelink_service) are create-mode
+# fixtures, and the client network reuses the stack's create-mode vpc/security_group
+# nodes. No requires_prerequisites is used. Every endpoint zone must be one of the
+# endpoint service's deployment zones (official PrivateLink user guide; live R3 left
+# the connection FAILED when cn-beijing-f was outside that set). Per the maintainer
+# supplement of 2026-12-18 (approval a9c15a73) the zones are never hard-coded: the
+# first step re-reads this run's READY service via GetPrivateLinkEndpointService and
+# captures two distinct actual zones from $.response.Zones; two dedicated run-scoped
+# vswitches are then created inside this case, one per captured zone, and the
+# endpoint create plus every zone assertion references only the captured values.
+# There is no fallback: if the service read fails or exposes fewer than two distinct
+# zones, the capture step fails closed and create never runs. CreatePrivateLinkEndpoint
+# also rejects a single-zone Zones array (InvalidParameter.Zones, live R2): the
+# official user guide requires >=2 zones. The account must be allowlisted for ACR
+# PrivateLink access control (a preflight capability, not a resource prerequisite).
+# Capture the accepted connection before polling get for RUNNING. Delete waits for
+# absence and a final get confirms
+# NotFound (exit 4) through the ENDPOINT_NOT_EXIST business-code normalization.
+# Cleanup is reverse topology: connection -> case vswitches (LIFO step teardown) ->
+# service -> instance -> network.
+resource: acr/privatelink-endpoint
+execution: dag
+needs: [vpc, security_group, acr_privatelink_instance, acr_privatelink_service]
+serial: true
+timeout: 30m
+
+steps:
+  - name: service zones captured
+    run: >
+      ecctl call cr GetPrivateLinkEndpointService
+      --request '{"InstanceId":"{{.stack.acr_privatelink_instance}}","ServiceId":"{{.stack.acr_privatelink_service}}"}'
+      --region cn-beijing --output=json
+    expect:
+      $.response.Status: { eq: RUNNING }
+      $.response.Zones: { type: array, min_len: 2 }
+      $.response.Zones[0]: { type: string, min_len: 1 }
+      $.response.Zones[1]: { type: string, min_len: 1 }
+    assert:
+      - '$.response.Zones[0] != $.response.Zones[1]'
+    capture:
+      ple_zone1: $.response.Zones[0]
+      ple_zone2: $.response.Zones[1]
+
+  - name: create vswitch zone 1
+    depends_on: [service zones captured]
+    locks: ["vpc:{{.stack.vpc}}"]
+    run: >
+      ecctl vpc vswitch create
+      --vpc {{.stack.vpc}}
+      --zone {{.ple_zone1}}
+      --cidr 10.0.4.0/24
+      --name {{.run_name}}-plvsw1
+      --tag ecctl-e2e=1 --tag run-id={{.run_id}}
+    at: $.vswitch
+    expect:
+      id: { type: string, prefix: vsw- }
+      vpc: { eq: "{{.stack.vpc}}" }
+      zone: { eq: "{{.ple_zone1}}" }
+      cidr: "10.0.4.0/24"
+      status: { eq: Available }
+    capture:
+      ple_vswitch1: id
+    teardown: ecctl vpc vswitch delete {{.ple_vswitch1}}
+
+  - name: create vswitch zone 2
+    depends_on: [service zones captured]
+    locks: ["vpc:{{.stack.vpc}}"]
+    run: >
+      ecctl vpc vswitch create
+      --vpc {{.stack.vpc}}
+      --zone {{.ple_zone2}}
+      --cidr 10.0.3.0/24
+      --name {{.run_name}}-plvsw2
+      --tag ecctl-e2e=1 --tag run-id={{.run_id}}
+    at: $.vswitch
+    expect:
+      id: { type: string, prefix: vsw- }
+      vpc: { eq: "{{.stack.vpc}}" }
+      zone: { eq: "{{.ple_zone2}}" }
+      cidr: "10.0.3.0/24"
+      status: { eq: Available }
+    capture:
+      ple_vswitch2: id
+    teardown: ecctl vpc vswitch delete {{.ple_vswitch2}}
+
+  - name: create
+    depends_on: [create vswitch zone 1, create vswitch zone 2]
+    run: >
+      ecctl acr instance privatelink-endpoint create
+      --instance {{.stack.acr_privatelink_instance}}
+      --service {{.stack.acr_privatelink_service}}
+      --vpc {{.stack.vpc}}
+      --sg {{.stack.security_group}}
+      --zone zone-id={{.ple_zone1}},vswitch={{.ple_vswitch1}}
+      --zone zone-id={{.ple_zone2}},vswitch={{.ple_vswitch2}}
+      --region cn-beijing --no-wait
+    at: $.privatelink_endpoint
+    expect:
+      id: { type: string, prefix: crep- }
+    assert:
+      - 'len($.actions[?(@.action_name == "CreatePrivateLinkEndpoint")]) == 1'
+    capture:
+      ple_id: id
+    teardown: >
+      ecctl acr instance privatelink-endpoint delete {{.ple_id}}
+      --instance {{.stack.acr_privatelink_instance}}
+      --service {{.stack.acr_privatelink_service}}
+      --region cn-beijing
+
+  - name: get
+    depends_on: [create]
+    poll:
+      interval: 5s
+      timeout: 5m
+    run: >
+      ecctl acr instance privatelink-endpoint get {{.ple_id}}
+      --instance {{.stack.acr_privatelink_instance}}
+      --service {{.stack.acr_privatelink_service}}
+      --region cn-beijing
+    at: $.privatelink_endpoint
+    expect:
+      id: { eq: "{{.ple_id}}" }
+      status: { eq: RUNNING }
+      instance: { eq: "{{.stack.acr_privatelink_instance}}" }
+      service: { eq: "{{.stack.acr_privatelink_service}}" }
+      vpc: { eq: "{{.stack.vpc}}" }
+      security_group: { eq: "{{.stack.security_group}}" }
+      zones: { type: array, min_len: 2 }
+      zones[0].ip: { type: string, min_len: 1 }
+      zones[1].ip: { type: string, min_len: 1 }
+    assert:
+      - 'len($.privatelink_endpoint.zones) == 2'
+      - 'len($.privatelink_endpoint.zones[?(@.zone_id == "{{.ple_zone1}}")]) == 1'
+      - 'len($.privatelink_endpoint.zones[?(@.zone_id == "{{.ple_zone2}}")]) == 1'
+      - 'len($.privatelink_endpoint.zones[?(@.vswitch == "{{.ple_vswitch1}}")]) == 1'
+      - 'len($.privatelink_endpoint.zones[?(@.vswitch == "{{.ple_vswitch2}}")]) == 1'
+
+  - name: list contains connection
+    depends_on: [get]
+    run: >
+      ecctl acr instance privatelink-endpoint list
+      --instance {{.stack.acr_privatelink_instance}}
+      --filter service={{.stack.acr_privatelink_service}}
+      --region cn-beijing
+    assert:
+      - 'len($.privatelink_endpoints[?(@.id == "{{.ple_id}}")]) == 1'
+
+  - name: list first page
+    depends_on: [get]
+    run: >
+      ecctl acr instance privatelink-endpoint list
+      --instance {{.stack.acr_privatelink_instance}}
+      --filter service={{.stack.acr_privatelink_service}}
+      --limit 1
+      --region cn-beijing
+    expect:
+      $.pagination.limit: { eq: 1 }
+      $.pagination.returned: { eq: 1 }
+      $.privatelink_endpoints: { type: array, len: 1 }
+    assert:
+      - '$.pagination.has_more == ($.total > 1)'
+
+  - name: delete
+    depends_on: [get, list contains connection, list first page]
+    run: >
+      ecctl acr instance privatelink-endpoint delete {{.ple_id}}
+      --instance {{.stack.acr_privatelink_instance}}
+      --service {{.stack.acr_privatelink_service}}
+      --region cn-beijing
+    expect:
+      $.deleted: { eq: true }
+      $.privatelink_endpoint.id: { eq: "{{.ple_id}}" }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeletePrivateLinkEndpoint")]) == 1'
+
+  - name: connection absent after delete
+    depends_on: [delete]
+    run: >
+      ecctl acr instance privatelink-endpoint get {{.ple_id}}
+      --instance {{.stack.acr_privatelink_instance}}
+      --service {{.stack.acr_privatelink_service}}
+      --region cn-beijing
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: GetPrivateLinkEndpoint }
+      $.actions[0].request_id: { type: string, min_len: 1 }

@@ -482,3 +482,74 @@ provision:
     capture:
       acr_instance_privatelink: id
     teardown: ecctl acr instance delete {{.acr_instance_privatelink}} --site cn
+
+  # ACR PrivateLink endpoint connections (#240) need a fresh Enterprise Edition
+  # instance and a PrivateLink endpoint service, both run-scoped per the
+  # maintainer instruction of 2026-12-15 (every resource created fresh per run,
+  # no reuse, no requires_prerequisites). The instance is a paid basic/1-month/
+  # cn-site purchase in cn-beijing (the allowlisted PrivateLink region), refunded
+  # in the same run; it is provisioning/cleanup only and registers no acr/instance
+  # coverage. Persist the accepted IDs before polling. The service can stay
+  # VERIFYING for about ten minutes. Its typed delete refuses active connections
+  # and waits for absence before the refund and empty default-bucket cleanup.
+  - id: acr_privatelink_instance
+    resource: acr/instance
+    mode: create
+    lifetime: execution
+    needs: [security_group]
+    run: >
+      ecctl acr instance create
+      --name {{.resource_prefix}}-pl
+      --spec basic --period 1 --site cn
+      --region cn-beijing
+      --no-wait
+    at: $.instance
+    capture:
+      acr_privatelink_instance: id
+    wait:
+      run: ecctl acr instance get {{.acr_privatelink_instance}} --region cn-beijing
+      at: $.instance
+      field: status
+      equals: RUNNING
+      interval: 15s
+      timeout: 15m
+    teardown: >
+      ecctl acr instance delete {{.acr_privatelink_instance}}
+      --site cn --region cn-beijing --timeout 10m --delete-option default-oss-bucket
+
+  - id: acr_privatelink_service
+    resource: acr/privatelink-endpoint-service
+    mode: create
+    lifetime: execution
+    needs: [acr_privatelink_instance]
+    run: >
+      ecctl call cr CreatePrivateLinkEndpointService
+      --request '{"InstanceId":"{{.acr_privatelink_instance}}","ModuleName":"Registry"}'
+      --region cn-beijing --output=json
+    at: $.response
+    capture:
+      acr_privatelink_service: ServiceId
+    wait:
+      run: >
+        ecctl call cr GetPrivateLinkEndpointService
+        --request '{"InstanceId":"{{.acr_privatelink_instance}}","ServiceId":"{{.acr_privatelink_service}}"}'
+        --region cn-beijing --output=json
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: 15s
+      timeout: 12m
+    teardown: >
+      ecctl acr instance privatelink-endpoint-service delete {{.acr_privatelink_service}}
+      --instance {{.acr_privatelink_instance}} --region cn-beijing --timeout 5m
+
+  # The endpoint connection's two availability zones are selected at runtime by the
+  # privatelink-endpoint case itself: per the maintainer supplement of 2026-12-18
+  # (approval a9c15a73) the case reads this run's ready endpoint service via
+  # GetPrivateLinkEndpointService, captures two distinct zones from $.response.Zones,
+  # and creates one dedicated run-scoped vswitch per captured zone as case steps
+  # (LIFO step teardown removes them before the network fixtures). No fixed-zone
+  # vswitch fixtures live here anymore: every endpoint zone must be one of the
+  # service's deployment zones (official PrivateLink user guide; live #240 R3 left
+  # the connection FAILED for a zone outside that set), and hard-coded zones or a
+  # fallback on read failure are explicitly forbidden.

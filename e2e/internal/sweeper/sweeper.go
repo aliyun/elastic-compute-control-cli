@@ -357,6 +357,18 @@ func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, j
 			result.Details = append(result.Details, fmt.Sprintf("journal %s: invalid Quota teardown", entry.Scope))
 			break
 		}
+		// An interrupted refund may already have succeeded. Preserve its
+		// target for reconciliation instead of repeating a billing action.
+		if journalfile.IsACRRefund(entry.Teardown) {
+			result.Errors++
+			result.Details = append(result.Details, "ACR refund and default bucket require reconciliation")
+			break
+		}
+		if err := journalfile.ValidateACRCleanup(entry.Teardown, journal.Region); err != nil {
+			result.Errors++
+			result.Details = append(result.Details, err.Error())
+			break
+		}
 		validateTeardown := validateJournalTeardown(entry.Teardown)
 		if entry.VolumeFixtureKind != "" {
 			validateTeardown = journalfile.ValidateVolumeFixtureTeardown(entry, journal)
@@ -749,6 +761,13 @@ func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, j
 				}
 			}
 			res = execpkg.Run(ctx, bound, deleteCommand)
+			if journalfile.IsACRServiceCleanup(deleteCommand) {
+				if err := journalfile.ConfirmACRServiceAbsent(ctx, bound, deleteCommand, res, execpkg.Run); err != nil {
+					result.Errors++
+					result.Details = append(result.Details, err.Error())
+					break
+				}
+			}
 			if teamChildCleanupActive && journalfile.IsVolumeTeamChildConflict(res) {
 				if err := journalfile.RecordVolumeTeamConflict(ctx, path, journal, entry, bound, res); err != nil {
 					return result, fmt.Errorf("record Volume Team conflict: %w", err)

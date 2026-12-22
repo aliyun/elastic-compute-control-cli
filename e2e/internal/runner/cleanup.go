@@ -1101,13 +1101,15 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 	// retained delete must run before either Team's finalizer.
 	ordered := volumeFirstCleanupOrder(scope)
 	for i, it := range ordered {
+		acrRefund := journalfile.IsACRRefund(it.cmd)
+		acrService := journalfile.IsACRServiceCleanup(it.cmd)
 		cacheDelete := journalfile.IsTemplateCacheDelete(it.cmd)
 		volumeDelete, volumeErr := classifyVolumeFinalizer(it.cmd)
 		quotaDelete := quotaDeleteCandidate(it.cmd)
 		teamDelete := ownedTeamDeleteCandidate(it.cmd)
 		boundVolume := it.templateBinding != nil && it.templateBinding.Resource == "volume"
 		volumeChildDelete := volumeDelete || boundVolume
-		orderedChildDelete := cacheDelete || quotaDelete || volumeDelete || volumeErr != nil || boundVolume || it.volumeFixtureKind != ""
+		orderedChildDelete := acrService || cacheDelete || quotaDelete || volumeDelete || volumeErr != nil || boundVolume || it.volumeFixtureKind != ""
 		if volumeChildFailed && (teamDelete || it.volumeFixtureKind != "") {
 			continue
 		}
@@ -1262,6 +1264,9 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 						}
 					}
 					command, journalItem := it.cmd, it
+					if err := journalfile.ValidateACRCleanup(command, bound.Region); err != nil {
+						return err
+					}
 					target, native, err := parseNativeTemplateDelete(command)
 					if err != nil {
 						return err
@@ -1565,7 +1570,7 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 					it.done = res.Err == nil && res.Exit >= 0 && !quotaDelete && !it.teamCreateConfirmed && !volumeDelete && !fencedFixture
 					c.mu.Unlock()
 					for attempt, delay := range cleanupRetryDelays {
-						if fencedFixture || volumeNative || volumeTeamPath != "" && teamDelete || res.Exit == 0 || res.Exit == exitNotFound || !cleanupRetryable(res) {
+						if acrRefund || acrService || fencedFixture || volumeNative || volumeTeamPath != "" && teamDelete || res.Exit == 0 || res.Exit == exitNotFound || !cleanupRetryable(res) {
 							break
 						}
 						c.logf("cleanup retry %d/%d after transient resource status: %s", attempt+1, len(cleanupRetryDelays), it.cmd)
@@ -1639,6 +1644,19 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 						}
 					}
 					timedOut = commandCtx.Err() == context.DeadlineExceeded
+					if acrRefund {
+						if err := journalfile.ConfirmACRRefund(command, res); err != nil {
+							cancel()
+							return err
+						}
+						c.logf("ACR refund and default bucket cleanup confirmed: %s", report.Scrub(res.Stdout))
+					}
+					if acrService {
+						if err := journalfile.ConfirmACRServiceAbsent(commandCtx, bound, command, res, c.runCommand); err != nil {
+							cancel()
+							return err
+						}
+					}
 					if volumeDelete && it.templateBinding != nil && it.templateBinding.Resource == "volume" {
 						request, parseErr := journalfile.ParseVolumeDeleteRequest(it.cmd)
 						teams, scopeErr := c.ownedVolumeDeleteScopes(it)

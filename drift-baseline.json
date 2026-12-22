@@ -2554,6 +2554,44 @@
     },
     {
       "product": "acr",
+      "resource": "privatelink-endpoint",
+      "binding": "create_endpoint",
+      "api": "CreatePrivateLinkEndpoint",
+      "parameters": [
+        "InstanceId",
+        "SecurityGroupId",
+        "ServiceId",
+        "VpcId",
+        "Zones.VswitchId",
+        "Zones.ZoneId"
+      ],
+      "covered": [
+        "InstanceId",
+        "SecurityGroupId",
+        "ServiceId",
+        "VpcId",
+        "Zones.VswitchId",
+        "Zones.ZoneId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "privatelink-endpoint",
+      "binding": "delete_endpoint",
+      "api": "DeletePrivateLinkEndpoint",
+      "parameters": [
+        "EndpointId",
+        "InstanceId",
+        "ServiceId"
+      ],
+      "covered": [
+        "EndpointId",
+        "InstanceId",
+        "ServiceId"
+      ]
+    },
+    {
+      "product": "acr",
       "resource": "privatelink-endpoint-service",
       "binding": "create_privatelink_endpoint_service",
       "api": "CreatePrivateLinkEndpointService",

@@ -270,6 +270,16 @@ func Run(ctx context.Context, opt Options) (*report.Run, error) {
 		if err != nil {
 			return setupErr(fmt.Errorf("plan shared stack: %w", err))
 		}
+		for _, ps := range planned {
+			if ps.ID == "acr_privatelink_instance" {
+				if opt.Region != "cn-beijing" {
+					return setupErr(fmt.Errorf("ACR PrivateLink requires cn-beijing"))
+				}
+				if !opt.DryRun && (opt.Keep || opt.CleanupJournal == "") {
+					return setupErr(fmt.Errorf("paid ACR PrivateLink requires automatic cleanup and a journal"))
+				}
+			}
+		}
 		selected := *fix
 		selected.Provision = planned
 		fix = &selected
@@ -1292,7 +1302,17 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 				continue
 			}
 		}
-		sctx, cancel := context.WithTimeout(ctx, opt.StepTimeout)
+		dispatch := ctx
+		if ps.ID == "acr_privatelink_instance" || ps.ID == "acr_privatelink_service" {
+			if err := ctx.Err(); err != nil {
+				failures[ps.ID] = err.Error()
+				sc.Steps = append(sc.Steps, report.Step{Name: ps.ID, Status: report.StatusError, Error: err.Error()})
+				continue
+			}
+			// Let an in-flight acceptance return its ID even on a graceful stop.
+			dispatch = context.WithoutCancel(ctx)
+		}
+		sctx, cancel := context.WithTimeout(dispatch, opt.StepTimeout)
 		res := execpkg.Run(sctx, stepCfg, cmd)
 		cancel()
 
@@ -1376,6 +1396,14 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 		if captureFailed {
 			continue
 		}
+		if ps.Wait != nil {
+			if err := waitFixtureReady(ctx, opt, execCfg, ps, data); err != nil {
+				sc.Steps[len(sc.Steps)-1].Status = report.StatusFail
+				sc.Steps[len(sc.Steps)-1].Error = err.Error()
+				failures[ps.ID] = err.Error()
+				continue
+			}
+		}
 		if ps.ID == "volume_oss_bucket_info" {
 			if err := validVolumeFixtureBucketInfo(cl, stackVars, res); err != nil {
 				sc.Steps[len(sc.Steps)-1].Status = report.StatusFail
@@ -1433,6 +1461,69 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 		}
 	}
 	return failures
+}
+
+// waitFixtureReady polls the provision step's read-only readiness probe until
+// the observed field equals the target value or the budget is exhausted. The
+// create command itself is never re-run; teardown is already registered, so a
+// timeout still cleans the accepted resource up.
+func waitFixtureReady(ctx context.Context, opt Options, execCfg execpkg.Config, ps ProvisionStep, data map[string]any) error {
+	interval, budget, err := ps.Wait.Durations()
+	if err != nil {
+		return err
+	}
+	cmd, err := vars.Render(ps.Wait.Run, data)
+	if err != nil {
+		return fmt.Errorf("wait render: %w", err)
+	}
+	if err := scenario.ValidateFixtureProbe(cmd); err != nil {
+		return err
+	}
+	waitCtx, stop := context.WithTimeout(ctx, budget)
+	defer stop()
+	deadline, _ := waitCtx.Deadline()
+	last := "no probe result"
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if waitCtx.Err() != nil {
+			return fmt.Errorf("wait timeout after %s: %s", budget, last)
+		}
+		sctx, cancel := context.WithTimeout(waitCtx, opt.StepTimeout)
+		res := execpkg.Run(sctx, execCfg, cmd)
+		cancel()
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("wait timeout after %s: %s", budget, last)
+		}
+		if res.Err == nil && res.Exit == 0 {
+			if val, ok := captureValue(res.JSON, ps.Wait.At, ps.Wait.Field); ok {
+				if fmt.Sprintf("%v", val) == ps.Wait.Equals {
+					return nil
+				}
+				last = fmt.Sprintf("%s=%v", ps.Wait.Field, val)
+				if (ps.ID == "acr_privatelink_instance" && (val == "INIT_ERROR" || val == "FAILED")) ||
+					(ps.ID == "acr_privatelink_service" && val == "FAILED") {
+					return fmt.Errorf("fixture failed: %s", last)
+				}
+			} else {
+				last = fmt.Sprintf("path %q not found", ps.Wait.Field)
+			}
+		} else {
+			last = failureDetail(res)
+		}
+		if !time.Now().Add(interval).Before(deadline) {
+			return fmt.Errorf("wait timeout after %s: %s", budget, last)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(interval):
+		}
+	}
 }
 
 func directFailedDependency(step ProvisionStep, failures map[string]string) string {
@@ -2258,9 +2349,17 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 		}
 		renderedCommand = cmd
 		invoked := false
+		endpointCreate := strings.HasPrefix(strings.Join(strings.Fields(cmd), " "), "ecctl acr instance privatelink-endpoint create ")
 		invokeAttempts := func() error {
+			dispatch := ctx
+			if endpointCreate {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				dispatch = context.WithoutCancel(ctx)
+			}
 			for attempt := 0; ; attempt++ {
-				sctx, cancel := context.WithTimeout(ctx, timeout)
+				sctx, cancel := context.WithTimeout(dispatch, timeout)
 				invokeCommand := func(bound execpkg.Config) error {
 					freshVolumeAttempt := false
 					if teamIntent != nil {
@@ -2510,7 +2609,7 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 					}
 				}
 				cancel()
-				if teamIntent != nil || templateIntent != nil || volumeIntent != nil || cacheReservation != nil || quotaReservation != nil || res.Exit == 0 || !isTransientNetworkError(res) || attempt >= len(stepRetryDelays) {
+				if endpointCreate || teamIntent != nil || templateIntent != nil || volumeIntent != nil || cacheReservation != nil || quotaReservation != nil || res.Exit == 0 || !isTransientNetworkError(res) || attempt >= len(stepRetryDelays) {
 					break
 				}
 				shown := report.Scrub(renderedCommand)

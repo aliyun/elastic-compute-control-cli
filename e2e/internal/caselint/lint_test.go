@@ -925,6 +925,138 @@ provision:
 	}
 }
 
+func TestCheckRejectsInvalidStackWait(t *testing.T) {
+	tests := []struct {
+		name string
+		wait string
+	}{
+		{
+			name: "missing target value",
+			wait: `run: ecctl call cr GetPrivateLinkEndpointService
+      at: $.response
+      field: Status
+      interval: 15s
+      timeout: 12m`,
+		},
+		{
+			name: "bad interval",
+			wait: `run: ecctl call cr GetPrivateLinkEndpointService
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: soon
+      timeout: 12m`,
+		},
+		{
+			name: "timeout above cap",
+			wait: `run: ecctl call cr GetPrivateLinkEndpointService
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: 15s
+      timeout: 20m`,
+		},
+		{
+			name: "interval above timeout",
+			wait: `run: ecctl call cr GetPrivateLinkEndpointService
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: 2m
+      timeout: 1m`,
+		},
+		{
+			name: "raw mutation",
+			wait: `run: ecctl call cr CreatePrivateLinkEndpointService --request '{"InstanceId":"cri-a"}'
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: 15s
+      timeout: 12m`,
+		},
+		{
+			name: "resource delete",
+			wait: `run: ecctl ecs instance delete {{.stack.instance_id}}
+      at: $.instance
+      field: status
+      equals: Deleted
+      interval: 15s
+      timeout: 12m`,
+		},
+		{
+			name: "non-ecctl command",
+			wait: `run: aliyun cr GetPrivateLinkEndpointService
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: 15s
+      timeout: 12m`,
+		},
+		{
+			name: "raw call without api",
+			wait: `run: ecctl call cr
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: 15s
+      timeout: 12m`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root, cases, inputs, coveragePath := writeLintFixture(t, validCaseYAML(), validCoverageYAML("cases/ecs/instance.yaml"))
+			stack := filepath.Join(root, "stack.yaml")
+			mustWrite(t, stack, `
+provision:
+  - id: service
+    resource: cr/privatelink-endpoint-service
+    run: ecctl call cr CreatePrivateLinkEndpointService
+    wait:
+      `+tt.wait+`
+`)
+			rep, err := Check(Options{CasesDir: cases, InputsDir: inputs, CoveragePath: coveragePath, StackFile: stack})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !hasLintCode(rep, "invalid_stack_wait") {
+				t.Fatalf("expected invalid_stack_wait, got %+v", rep.Errors)
+			}
+		})
+	}
+}
+
+func TestCheckAcceptsReadOnlyStackWait(t *testing.T) {
+	for _, probe := range []string{
+		`ecctl call cr GetPrivateLinkEndpointService --request '{"InstanceId":"{{.stack.instance_id}}"}' --region cn-beijing --output=json`,
+		`ecctl ecs instance get {{.stack.instance_id}} --output=json`,
+		`ecctl ecs instance list --output=json`,
+	} {
+		root, cases, inputs, coveragePath := writeLintFixture(t, validCaseYAML(), validCoverageYAML("cases/ecs/instance.yaml"))
+		stack := filepath.Join(root, "stack.yaml")
+		mustWrite(t, stack, `
+provision:
+  - id: service
+    resource: cr/privatelink-endpoint-service
+    run: ecctl call cr CreatePrivateLinkEndpointService
+    capture: { instance_id: InstanceId }
+    wait:
+      run: `+probe+`
+      at: $.response
+      field: Status
+      equals: RUNNING
+      interval: 15s
+      timeout: 12m
+`)
+		rep, err := Check(Options{CasesDir: cases, InputsDir: inputs, CoveragePath: coveragePath, StackFile: stack})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hasLintCode(rep, "invalid_stack_wait") {
+			t.Fatalf("read-only probe %q rejected: %+v", probe, rep.Errors)
+		}
+	}
+}
+
 func TestCheckRejectsStaticCaseProblems(t *testing.T) {
 	tests := []struct {
 		name     string
