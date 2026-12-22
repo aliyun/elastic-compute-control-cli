@@ -49,7 +49,7 @@ ecctl acr instance privatelink-endpoint-service delete <id> [flags]
 
 | API | 调用时机 | 用途 |
 |---|---|---|
-| `ListPrivateLinkEndpoints` | 未指定 `--force` 时 | 终端节点服务下仍有关联终端节点时拒绝删除 |
+| `ListPrivateLinkEndpoints` | 未指定 `--force` 时 | 未加 --force 删除前确认终端节点服务为空；确有终端节点或无法证空时拒绝删除 |
 | `DeletePrivateLinkEndpointService` | 未指定 `--force` 时 | 执行资源操作。 |
 | `DeletePrivateLinkEndpointService` | 指定 `--force` 时 | 执行资源操作。 |
 | `GetPrivateLinkEndpointService` | 未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |

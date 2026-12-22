@@ -431,6 +431,27 @@ func ecerrorsPayload(code string, message string) ecerrors.ErrorPayload {
 	return ecerrors.ErrorPayload{Code: code, Message: message}
 }
 
+func TestACRPrivateLinkEndpointEmptyUnverifiedIsLocalized(t *testing.T) {
+	en := NewLocalizer("en")
+	zh := NewLocalizer("zh-CN")
+	const wantEn = "the ListPrivateLinkEndpoints response does not prove the endpoint service is empty; refusing to delete (use --force to skip the check)"
+	const wantZh = "ListPrivateLinkEndpoints 响应无法证明终端节点服务为空，已拒绝删除（可用 --force 跳过预检）"
+	if got := en.Message("ACRPrivateLinkEndpointEmptyUnverified"); got != wantEn {
+		t.Fatalf("English unverified-empty message = %q", got)
+	}
+	if got := zh.Message("ACRPrivateLinkEndpointEmptyUnverified"); got != wantZh {
+		t.Fatalf("Chinese unverified-empty message = %q", got)
+	}
+	unverified := ecerrorsPayload("DependencyViolation", wantEn)
+	if got := zh.ErrorPayload(unverified, true).Message; got != wantZh {
+		t.Fatalf("Chinese unverified-empty payload message = %q", got)
+	}
+	dependency := ecerrorsPayload("DependencyViolation", en.Message("DependencyViolation"))
+	if got := zh.ErrorPayload(dependency, true).Message; got != "资源存在依赖" {
+		t.Fatalf("Chinese dependency payload message = %q", got)
+	}
+}
+
 func TestACRRuleErrorPayloadsAreLocalized(t *testing.T) {
 	zh := NewLocalizer("zh-CN")
 	unknownType := ecerrorsPayload("InvalidRuleType", "fallback")

@@ -119,6 +119,7 @@ func buildLocalizer(tag string, specs map[string]map[string]string) *Localizer {
 		&i18n.Message{ID: "ACRDeleteOptionDeleteMarkersPresent", Other: "bucket still contains delete markers"},
 		&i18n.Message{ID: "ACRDeleteOptionMultipartUploadsPresent", Other: "bucket still has pending multipart uploads"},
 		&i18n.Message{ID: "ACRDeleteOptionBucketNotEmpty", Other: "OSS server reported the bucket is not empty"},
+		&i18n.Message{ID: "ACRPrivateLinkEndpointEmptyUnverified", Other: "the ListPrivateLinkEndpoints response does not prove the endpoint service is empty; refusing to delete (use --force to skip the check)"},
 		&i18n.Message{ID: "InvalidRuleResponse", Other: "the ACR rule API returned an invalid response"},
 		&i18n.Message{ID: "InvalidRuleType", Other: "unknown rule type {{.RuleType}}"},
 		&i18n.Message{ID: "InvalidRuleID", Other: "the rule ID prefix does not match --rule-type: build crbr-, trigger crw-, scan crscnr-, chain chi-, subscription crasr-, lifecycle cralr-, sync crsr-"},
@@ -473,6 +474,7 @@ func buildLocalizer(tag string, specs map[string]map[string]string) *Localizer {
 		&i18n.Message{ID: "ACRDeleteOptionDeleteMarkersPresent", Other: "桶内仍有删除标记"},
 		&i18n.Message{ID: "ACRDeleteOptionMultipartUploadsPresent", Other: "桶内仍有未完成的分片上传"},
 		&i18n.Message{ID: "ACRDeleteOptionBucketNotEmpty", Other: "OSS 服务端判定桶非空"},
+		&i18n.Message{ID: "ACRPrivateLinkEndpointEmptyUnverified", Other: "ListPrivateLinkEndpoints 响应无法证明终端节点服务为空，已拒绝删除（可用 --force 跳过预检）"},
 		&i18n.Message{ID: "InvalidRuleResponse", Other: "ACR 规则 API 返回了无效响应"},
 		&i18n.Message{ID: "InvalidRuleType", Other: "未知规则类型 {{.RuleType}}"},
 		&i18n.Message{ID: "InvalidRuleID", Other: "规则 ID 前缀与 --rule-type 不匹配：build crbr-、trigger crw-、scan crscnr-、chain chi-、subscription crasr-、lifecycle cralr-、sync crsr-"},
@@ -968,7 +970,7 @@ func (l *Localizer) ErrorPayload(payload ecerrors.ErrorPayload, hasActions bool)
 		return payload
 	}
 	// Preserve provider-specific messages that share a stable generic error code.
-	for _, id := range []string{"UnsupportedACSOperation", "InvalidSandboxResponse", "TeamNotFound", "QuotaNotFound", "TemplateCacheNotFound", "FCTemplateNotFound", "VolumeNotFound", "ApiKeyNotFound", "InvalidNativeFCTemplateResponse"} {
+	for _, id := range []string{"UnsupportedACSOperation", "InvalidSandboxResponse", "TeamNotFound", "QuotaNotFound", "TemplateCacheNotFound", "FCTemplateNotFound", "VolumeNotFound", "ApiKeyNotFound", "InvalidNativeFCTemplateResponse", "ACRPrivateLinkEndpointEmptyUnverified"} {
 		if payload.Message == NewLocalizer("en").Message(id) {
 			payload.Message = l.Message(id)
 			return payload

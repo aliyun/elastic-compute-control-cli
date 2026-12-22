@@ -1007,9 +1007,11 @@ func recordAction(actions *[]ecerrors.Action, action ecerrors.Action) {
 
 // dedupeActions deduplicates the whole input slice by action value. It has no
 // production caller and exists only as the test-side semantic probe for
-// actionFingerprint. Production rejection paths deduplicate through
-// appendDistinctActions, which keeps its input actions verbatim and only
-// deduplicates the candidates appended to them.
+// actionFingerprint. The only production deduplication is in runSingleBinding's
+// before-hook rejection path, which calls appendDistinctActions. That helper
+// keeps its input actions verbatim (including duplicates) and only deduplicates
+// the candidates appended to them. Workflow-hook rejection, transition call
+// errors, and response-check errors append actions without deduplication.
 func dedupeActions(actions []ecerrors.Action) []ecerrors.Action {
 	seen := make(map[string]struct{}, len(actions))
 	deduped := make([]ecerrors.Action, 0, len(actions))
@@ -1039,11 +1041,13 @@ func actionFingerprint(action ecerrors.Action) (string, bool) {
 	return string(encoded), true
 }
 
-// appendDistinctActions is the production deduplication entry point for
-// rejection paths. Unlike the test-only dedupeActions probe, it keeps the input
-// actions intact (including duplicates already recorded there) and appends only
-// candidates whose fingerprint is not already present in actions or a previous
-// candidate.
+// appendDistinctActions is the production deduplication entry point, called
+// only from runSingleBinding's before-hook rejection path. Unlike the test-only
+// dedupeActions probe, it keeps the input actions intact (including duplicates
+// already recorded there) and appends only candidates whose fingerprint is not
+// already present in actions or a previous candidate. Workflow-hook rejection,
+// transition call errors, and response-check errors append actions without
+// deduplication.
 func appendDistinctActions(actions []ecerrors.Action, candidates ...ecerrors.Action) []ecerrors.Action {
 	seen := make(map[string]struct{}, len(actions)+len(candidates))
 	for _, action := range actions {

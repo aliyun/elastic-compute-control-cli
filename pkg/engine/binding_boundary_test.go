@@ -181,6 +181,9 @@ func TestDedupeActionsKeepsFieldValueDifferences(t *testing.T) {
 		if got := appendDistinctActions([]ecerrors.Action{pair[0]}, pair[0]); len(got) != 1 {
 			t.Fatalf("appendDistinctActions kept a candidate identical to an existing action: %#v -> %#v", pair[0], got)
 		}
+		if got := appendDistinctActions([]ecerrors.Action{pair[0], pair[0]}); len(got) != 2 {
+			t.Fatalf("appendDistinctActions collapsed duplicates already present in its input: %#v -> %#v", pair[0], got)
+		}
 	}
 }
 

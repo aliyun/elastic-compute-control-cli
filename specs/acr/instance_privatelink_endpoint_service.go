@@ -25,10 +25,32 @@ func ensureACRPrivateLinkEndpointServiceEmpty(ctx context.Context, caller specho
 	}
 	requestID, _ := response["RequestId"].(string)
 	if !acrPrivateLinkEndpointListProvesEmpty(response) {
-		err := ecerrors.Service("DependencyViolation", i18n.NewLocalizer("en").Message("DependencyViolation"), false, ecerrors.WithRequestID(requestID))
+		messageID := "ACRPrivateLinkEndpointEmptyUnverified"
+		if acrPrivateLinkEndpointListProvesDependency(response) {
+			messageID = "DependencyViolation"
+		}
+		err := ecerrors.Service("DependencyViolation", i18n.NewLocalizer("en").Message(messageID), false, ecerrors.WithRequestID(requestID))
 		return nil, ecerrors.WithActions(err, []ecerrors.Action{{ActionName: "ListPrivateLinkEndpoints", RequestID: requestID}})
 	}
 	return request, nil
+}
+
+func acrPrivateLinkEndpointListProvesDependency(response map[string]any) bool {
+	if total, ok := acrPrivateLinkEndpointCount(response["TotalCount"]); ok && total > 0 {
+		return true
+	}
+	value, present := response["Endpoints"]
+	if !present {
+		return false
+	}
+	switch typed := value.(type) {
+	case []any:
+		return len(typed) > 0
+	case []map[string]any:
+		return len(typed) > 0
+	default:
+		return false
+	}
 }
 
 func acrPrivateLinkEndpointListProvesEmpty(response map[string]any) bool {
