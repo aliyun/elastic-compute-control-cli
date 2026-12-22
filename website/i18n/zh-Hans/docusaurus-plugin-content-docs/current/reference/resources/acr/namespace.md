@@ -71,7 +71,7 @@ ecctl acr namespace delete <name> [flags]
 
 | API | 调用时机 | 用途 |
 |---|---|---|
-| `ListRepository` | 未指定 `--force` 时 | 命名空间下仍有仓库时拒绝删除 |
+| `ListRepository` | 未指定 `--force` 时 | 未加 --force 删除前确认命名空间为空；确有仓库或无法证空时拒绝删除 |
 | `DeleteNamespace` | 未指定 `--force` 时 | 执行资源操作。 |
 | `DeleteNamespace` | 指定 `--force` 时 | 执行资源操作。 |
 | `GetNamespace` | 未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |

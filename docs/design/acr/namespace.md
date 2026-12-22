@@ -6,7 +6,7 @@
 
 别名：`ns`
 
-canonical ID：`acr.namespace`；`kind=regional`；API 产品 `cr`，版本 `2018-12-01`，RPC 风格。依据固定元数据锁 aliyun-openapi-meta@77bb12a9a78a6620000924a9af5c5a5235f28c19（`internal/openapimeta/manifest.json`，cr/2018-12-01 共 119 操作）与官方文档逐项核对。
+canonical ID：`acr.namespace`；`kind=regional`；API 产品 `cr`，版本 `2018-12-01`，RPC 风格。依据固定元数据锁 aliyun-openapi-meta@0ad5159c3f0438bd776df27582e6c70335f1cf9c（`internal/openapimeta/manifest.json`，cr/2018-12-01 共 127 操作）与官方文档逐项核对。
 
 本文件描述 `ecctl acr namespace` 的 interface 级命令设计：每个操作命令对应哪些 ACR API，不展开完整 flag、参数结构和输出结构；多 API 命令写明触发 flag。
 
@@ -51,9 +51,14 @@ canonical ID：`acr.namespace`；`kind=regional`；API 产品 `cr`，版本 `201
 
 删除语义（官方文档原文警告）：删除命名空间会将该命名空间下所有仓库及所有仓库下的镜像一并删除，属破坏性级联，且云 API 无关闭级联的参数。
 
-- `--force=false` 安全默认：delete binding 的 before hook 调 ListRepository（`InstanceId` + `RepoNamespaceName`，`PageSize=1`）预检；`TotalCount>0` 时以客户端 `DependencyViolation` 拒绝（exit 2），不调用 DeleteNamespace，不隐式删除依赖资源。
-- `--force`：跳过预检，显式允许级联删除仓库与镜像。
-- 预检是跨 API 派生，spec 无法表达，用 Go before hook（`specs/hooks.go` 注册机制）；错误归类沿用 `ecerrors.Service("DependencyViolation", …)` 先例。该客户端转译在实施时登记到 [cli-design-rules.md](../cli-design-rules.md) 转译登记节，本设计审批即其人工 review。
+- `--force=false` 安全默认：delete binding 的 before hook `ensure_namespace_empty` 调 ListRepository（`InstanceId` + `RepoNamespaceName`，`PageSize=1`）预检。响应必须**明确证明命名空间为空**才放行删除：`TotalCount` 解析为有效非负整数 `0`（int/int64/整值 float64/`json.Number`/十进制字符串）、`Repositories` 缺失或为空数组（`[]any`/`[]map[string]any` 且 len=0）、`NextToken` 缺失或为空串，三者同时满足；其余响应一律 **fail-closed**，以客户端 `DependencyViolation` 拒绝（exit 2，保留 `ListRepository` action 与 `RequestId`），不调用 DeleteNamespace，不隐式删除依赖资源（#295 R295-02，与 #295 PrivateLink 预检同一判空口径）。拒绝分支包括：`TotalCount` 缺失/无效（nil、bool、无法解析的字符串、map/array 等）/负数/非整数（如 `0.5`、`"1.5"`、`json.Number("1.5")`）；`TotalCount=0` 但 `Repositories` 非空（计数 0 但有条目）；`Repositories` 类型不可解析（字符串、`nil` 等）；`NextToken` 非空或类型不符。正常空响应（`TotalCount` 有效 0 + `Repositories` 缺失或空数组 + `NextToken` 缺失或空串）继续放行。预检 API 调用错误原样传递（保留 `ListRepository` action 与 `RequestId`）。
+- 拒绝文案统一沿用 `DependencyViolation`（en `resource has dependencies`、zh-CN `资源存在依赖`），不新增 i18n 文案；#295 R295-01 引入的 `ACRPrivateLinkEndpointEmptyUnverified` 仅适用于 PrivateLink 终端节点服务删除预检，本资源本轮验收未要求文案分流，不扩大范围。
+- `--force`：跳过预检，显式允许级联删除仓库与镜像（行为不变）。
+- 预检是跨 API 派生，spec 无法表达，用 Go before hook（`specs/hooks.go` 注册机制）；错误归类沿用 `ecerrors.Service("DependencyViolation", …)` 先例。该客户端转译登记于 [cli-design-rules.md](../cli-design-rules.md) 第 7 节 API 转译，本设计审批即其人工 review；#295 续办轮 R295-02 同步后的 §7 `acr namespace delete --force=false` 条目全文如下，实施时整条替换既有条目：
+
+> acr namespace delete --force=false: DeleteNamespace 会级联删除命名空间下所有仓库及镜像，且云 API 无关闭级联的参数。CLI 默认 `--force=false` 时在 delete binding 的 before hook 调 ListRepository（InstanceId + RepoNamespaceName，PageSize=1）预检，仅当响应明确证明为空（TotalCount 为有效非负整数 0、Repositories 缺失或空数组、NextToken 缺失或空串）才放行；其余响应以客户端 `DependencyViolation`（exit 2，保留 ListRepository action 与 RequestId）拒绝，不调用 DeleteNamespace、不隐式删除依赖资源。计数缺失/无效/负数/非整数、`TotalCount=0` 但 `Repositories` 非空、`Repositories` 类型不可解析、`NextToken` 非空或类型不符等一律 fail-closed；预检 API 调用错误原样传递。拒绝文案统一沿用 `DependencyViolation`，不新增 i18n 文案；`--force` 跳过预检，显式允许级联。预检只覆盖镜像仓库，Chart 命名空间/仓库属另一 API 族不在范围内；预检与删除之间存在竞态窗口。该转译经 acr.namespace 设计审批（docs/design/acr/namespace.md）人工 review；#295 续办轮 R295-02 收紧为 fail-closed 判空后重新人工评审。
+
+- spec `delete_namespace` binding 的 `api_calls[].purpose` 同步为「未加 --force 删除前确认命名空间为空；确有仓库或无法证空时拒绝删除」（en：Confirm the namespace is empty before deleting it without --force; reject responses that prove repositories exist or do not prove it empty）；改 YAML 后须 `make generate` 提交 `pkg/spec/catalog_generated.go`，并重生成 en/zh-Hans 参考页（`website/docs/reference/resources/acr/namespace.md`、`website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/resources/acr/namespace.md`）。
 - 默认等待 absent（GetNamespace 返回不存在 / ListNamespace 中消失），`--no-wait`/`--timeout` 可控。
 
 残余风险：预检只覆盖镜像仓库（ListRepository）；Chart 命名空间/仓库是另一 API 族，不在 #147 范围；预检与删除之间存在竞态窗口，`--force` 语义文档如实说明。权限 `cr:DeleteNamespace`，ARN `repository/{InstanceId}/{NamespaceName}`。
@@ -86,6 +91,7 @@ canonical ID：`acr.namespace`；`kind=regional`；API 产品 `cr`，版本 `201
 
 - 纯新增：acr 产品新资源，不改任何既有资源行为；公开面，无隐藏资源。
 - `DefaultRepoType` 弃用处理：不暴露输入，输出保留原字段；验收中原 `default-repo-type` 更新断言改由 `--default-repo-configuration` 承载（依赖参数与预期结果见 E2E）。
+- #295 R295-02 预检收紧（非破坏既有 CLI 契约，属缺陷修复意图）：命令面、flags、请求形状（ListRepository `InstanceId`/`RepoNamespaceName`/`PageSize=1`）、`error.code`/exit/actions、`--force` 语义、预检调用错误传递与正常空响应路径均不变；仅把原先会被放行的不可证空/畸形响应由放行改为 `DependencyViolation` exit 2 拒绝（原行为会级联删除命名空间下仓库与镜像）。拒绝文案沿用 `DependencyViolation`，不新增 i18n 文案；cli-design-rules 第 7 节条目同步随本设计审批人工 review。
 - 共享文件纪律见「资源身份与 CLI 作用域」；specs 操作与本文档章节顺序固定 create、update、delete、get、list（`go test ./specs` lint）。
 
 ## 验证与清理（E2E）
@@ -99,6 +105,7 @@ canonical ID：`acr.namespace`；`kind=regional`；API 产品 `cr`，版本 `201
   3. `update --auto-create-repo=true --default-repo-configuration '{"repo_type":"PRIVATE","tag_immutability":true}'` → get 断言两字段生效（验收可选行为：依赖参数 `--auto-create-repo`、`--default-repo-configuration`，预期回读值与传入一致）。
   4. `delete`（空命名空间，不带 `--force`）→ 断言 deleted；`get` → `NotFound` exit 4。
 - 非空拒绝与 `--force` 级联路径：离线 hook 单测覆盖（fake caller）；live 验证交 repository 子项用例——其 CLI fixtures（namespace+repository）就绪后断言非空 `namespace delete` 拒绝 `DependencyViolation`、再 `--force` 级联清理。该交接写入 repository 子项 scope。
+- #295 R295-02（本轮）仅离线：改动为 `specs/acr/namespace.go` 预检判空收紧 + spec `api_calls.purpose` + 两级测试 + 设计/§7 文档同步；不新增云操作、实测、资源变更或购买，本设计批准不授权新 live、额外预算或资源操作。离线验证以 `make metadata-prepare`、`go test ./specs/acr/ ./pkg/cli/spec_resource/ -run Namespace -count=1`、`make generate` 后 catalog 增量核对、en/zh-Hans 参考页重生成核对及 `make review-final` 为准；拒绝分支矩阵覆盖缺失/无效/负/非整数计数与 `TotalCount=0` 但有条目、非空 `Repositories`/`NextToken`、类型不可解析等（断言零 DeleteNamespace 调用、`DependencyViolation` exit 2、actions 仅 `ListRepository` 与 RequestId），正常空响应与 `--force` 行为不变。既有 `e2e/cases/acr/namespace-lifecycle.yaml` 不改（仍删除空命名空间，正常路径不变），registry `acr.namespace delete` 的 `live-pass` 指纹沿用；live_e2e 按 delta 门槛评估是否重跑 live 或记离线证据。
 - 清理：只删除本 run 创建的命名空间（失败残留非空时用 `--force`，仍限 run-scoped）；不触碰共享实例；零预算。
 - 门禁：先 `make -C e2e lint`；public 用例 `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线校验整个匹配能力面；live delta 要求 namespace CRUD 各操作 `live-pass`、无新增 `offline`/invalid 条目。
 
@@ -117,6 +124,8 @@ canonical ID：`acr.namespace`；`kind=regional`；API 产品 `cr`，版本 `201
   - <https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listnamespace>
   - <https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-updatenamespace>
   - <https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-deletenamespace>
+  - <https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepository>
   - <https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstanceusage>
-- 固定元数据：aliyun/aliyun-openapi-meta@77bb12a9a78a6620000924a9af5c5a5235f28c19，cr/2018-12-01（119 操作），`internal/openapimeta/manifest.json` 已核验；`make metadata-prepare` 后逐操作核对。
+- 固定元数据：aliyun/aliyun-openapi-meta@0ad5159c3f0438bd776df27582e6c70335f1cf9c，cr/2018-12-01（127 操作），`internal/openapimeta/manifest.json` 已核验；`make metadata-prepare` 后逐操作核对。
+- #295 R295-02 续办修订：本轮按 cr/2018-12-01 官方文档与上述固定元数据复核 ListRepository（请求必填 InstanceId；响应 TotalCount string、Repositories array、NextToken string、RequestId string）与 DeleteNamespace（官方错误码仅 NoPrivilege/SystemError，未列依赖冲突码；无关闭级联参数），确认预检判空字段与 fail-closed 依据。
 - 父工作项 issue_plan 只读 ListInstance 实证（实例前置、地域与身份）。

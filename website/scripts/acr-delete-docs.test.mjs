@@ -19,7 +19,7 @@ const pages = [
     apiHeader: '| API | When called | Purpose |',
     preflightApi: 'ListRepository',
     preflightRow:
-      '| `ListRepository` | When `--force` is not specified. | reject deletion when the namespace still contains repositories |',
+      '| `ListRepository` | When `--force` is not specified. | Confirm the namespace is empty before deleting it without --force; reject responses that prove repositories exist or do not prove it empty |',
     parameterHeader: '| Parameter | Type | Required | Description |',
     forceRow:
       '| `--force` | boolean |  | allow cascading deletion of repositories and images in the namespace (default: `false`) |',
@@ -39,7 +39,7 @@ const pages = [
     apiHeader: '| API | 调用时机 | 用途 |',
     preflightApi: 'ListRepository',
     preflightRow:
-      '| `ListRepository` | 未指定 `--force` 时 | 命名空间下仍有仓库时拒绝删除 |',
+      '| `ListRepository` | 未指定 `--force` 时 | 未加 --force 删除前确认命名空间为空；确有仓库或无法证空时拒绝删除 |',
     parameterHeader: '| 参数 | 类型 | 必填 | 说明 |',
     forceRow:
       '| `--force` | boolean |  | 允许级联删除命名空间下的仓库与镜像（默认：`false`） |',
