@@ -250,21 +250,28 @@ func TestACRCustomDomainDeleteEmitsDeleted(t *testing.T) {
 	}
 }
 
-func TestACRCustomDomainDeleteAbsentNotFound(t *testing.T) {
+func TestACRCustomDomainDeleteUnboundIdempotentSuccess(t *testing.T) {
 	t.Parallel()
-	fake := &fakeSpecCaller{
-		errors: []error{ecerrors.NotFound("NotFound", "resource not found", ecerrors.WithRequestID("req-delete"),
-			ecerrors.WithRawCause("DOMAIN_NOT_EXIST", "Domain not exist."))},
-	}
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		{"RequestId": "req-delete-unbound", "Code": "success", "IsSuccess": true},
+	}}
 	runCLI := acrCustomDomainCaller(t, fake)
 
-	stdout, _, code := runCLI("acr", "instance", "custom-domain", "delete", "absent.example.com",
+	stdout, stderr, code := runCLI("acr", "instance", "custom-domain", "delete", "absent.example.com",
 		"--instance", "cri-123", "--module", "Registry", "--region", "ap-southeast-1")
-	if code != 4 {
-		t.Fatalf("delete absent exit %d, want 4; stdout=%s", code, stdout)
+	if code != 0 {
+		t.Fatalf("delete unbound exit %d stderr=%s stdout=%s", code, stderr, stdout)
 	}
-	if got := errorCode(t, stdout); got != "NotFound" {
-		t.Fatalf("error.code = %q, want NotFound; stdout=%s", got, stdout)
+	if len(fake.calls) != 1 || fake.calls[0].operation != "DeleteInstanceCustomizedDomain" {
+		t.Fatalf("unbound delete must call DeleteInstanceCustomizedDomain once: %#v", fake.calls)
+	}
+	out := decodeObject(t, stdout)
+	if out["deleted"] != true {
+		t.Fatalf("unbound delete output missing deleted=true: %s", stdout)
+	}
+	domain, _ := out["custom_domain"].(map[string]any)
+	if domain == nil || domain["domain"] != "absent.example.com" || domain["instance"] != "cri-123" || domain["module"] != "Registry" {
+		t.Fatalf("unbound delete identity echo = %#v; stdout=%s", domain, stdout)
 	}
 }
 

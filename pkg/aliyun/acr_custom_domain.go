@@ -17,7 +17,7 @@ func acrCustomDomainAbsenceCode(code string) bool {
 func (c *OpenAPICaller) acrCustomDomainResponseError(req *openAPIRequest, response map[string]any) error {
 	code, message, requestID, failed := openAPIBusinessFields(response)
 	switch req.ApiName {
-	case "GetInstanceCustomizedDomain", "UpdateInstanceCustomizedDomain", "DeleteInstanceCustomizedDomain":
+	case "GetInstanceCustomizedDomain", "UpdateInstanceCustomizedDomain":
 		if failed && acrCustomDomainAbsenceCode(code) {
 			return ecerrors.NotFound("NotFound", cloudNotFoundMessage(nil, code),
 				ecerrors.WithRequestID(requestID),

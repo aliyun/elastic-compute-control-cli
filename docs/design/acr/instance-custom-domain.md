@@ -12,6 +12,8 @@
 
 本文件第 6 版按维护者 2026-12-22 对 Issue #237 续办派发（R237-03、R237-04）修订，仍仅做纯文档措辞修正：澄清 delete 章节「调用 API」列表的 `GetInstanceCustomizedDomain` 仅在用户另行执行 get 验证时调用、delete 命令本身不回读，与「权限与计费前提」一致；将权限章节 spec description 文案块标题由「拟追加…批准后实施」改为已实施表述，块内 yaml 文案与 `specs/acr/instance-custom-domain.yaml` update、delete description 保持逐字节一致；并按维护者 2026-12-22 对第 6 版评审意见，将紧邻的「参考文档落点」段落明确标注为第 4/5 版历史实施说明并修正时态，保留 yaml 精确内容与既有权限边界。命令面、API 契约、错误归一框架与兼容性结论不变；本轮不改 spec、代码或生成物，不新增云调用、实测、付费或权限授权。
 
+本文件第 7 版按 Issue #237 续办验收 `R237-02` 的 live 实测修订：在获准测试环境使用运行专属 Basic 实例（ap-southeast-1）对未绑定域名分别执行 update 与 delete 探针，Update 返回 `DOMAIN_NOT_EXIST` 并归一 `NotFound`（exit 4）；Delete 返回 `Code=success`/`IsSuccess=true` 的幂等成功（exit 0、`deleted: true`，无 absence 业务码），随后 get 返回 `DOMAIN_NOT_EXIST`/NotFound（exit 4）。据此将 `DOMAIN_NOT_EXIST→NotFound` 归一收窄为 Get/Update，Delete 不做未观测码的推测性映射；同步更新单测、E2E 未绑定探针步骤与 `docs/design/cli-design-rules.md` 契约结论。命令面、输入/输出契约、spec workflow/emit、权限文案与兼容性结论不变；本轮仅同步上述离线行为、单测、用例与设计结论，不新增云调用、预算或权限授权。
+
 优先级：P2
 
 别名：`cd`（资源名首字母缩写；自定义域名无稳定云生成 ID 前缀）
@@ -86,7 +88,7 @@ Get 响应中的 `DomainType`（示例 `USER`）与 `EndpointType`（示例 `int
 - [DeleteInstanceCustomizedDomain](https://api.aliyun.com/api/cr/2018-12-01/DeleteInstanceCustomizedDomain)：删除实例自定义域名（解除绑定）。官方帮助中心未发布独立文档页（slug 404，2026-12-14 实测，2026-12-21 复核仍未发布）；契约以固定元数据锁为准（[官方元数据仓库固定版本](https://github.com/aliyun/aliyun-openapi-meta/blob/674230d8a80b7797a10cf5cebce4a5f529796577/canonical/cr/2018-12-01/DeleteInstanceCustomizedDomain.json)，经 `make metadata-check` 对固定锁 manifest 哈希离线校验），OpenAPI Explorer 可调试。
 - [GetInstanceCustomizedDomain](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getinstancecustomizeddomain)：不在 delete 命令内调用；delete 命令不回读，仅用户另行执行 get 验证绑定已消失时才调用（NotFound，exit 4）。
 
-必填：`--instance`、`--module`、位置参数 `<domain>`。无 `--force`（无级联，见范围节）。同步 API；emit 契约 `deleted: true`（specs delete lint）。不隐式删除证书、DNS 记录或实例。
+必填：`--instance`、`--module`、位置参数 `<domain>`。无 `--force`（无级联，见范围节）。同步 API；emit 契约 `deleted: true`（specs delete lint）。未绑定的域名同样返回 `Code=success`/`IsSuccess=true` 的幂等成功（exit 0、`deleted: true`，无 absence 业务码，见「错误归一」）。不隐式删除证书、DNS 记录或实例。
 
 ## `ecctl acr instance custom-domain get`
 
@@ -106,9 +108,10 @@ cr 产品大量错误以 HTTP 200 + 响应体业务码返回（#147 已实证 `R
 
 设计：
 
-- Get/Update/Delete 明确请求的域名绑定不存在时，顶层 `error.code` 归一 `NotFound`、exit 4、`$.error.kind=not_found`；原始 code/message/request_id 保留在 `actions[]`（`ecerrors.WithRawCause` + `WithRequestID`）。
-- 实现沿用 `pkg/aliyun/acr_repository.go` 的 per-product 业务码归一模式（按 Resource/ApiProduct 分发，新增 custom-domain 分支或文件），不改动通用 caller 对其他产品/资源的行为。
-- **Get 不存在业务码已实证**：2026-12-15 以 E2E 身份（STS pin 核对）对共享实例 `<cri-shared-id>`（cn-beijing）发起只读 `GetInstanceCustomizedDomain`（不存在域名，无副作用），返回 HTTP 200 + `Code=DOMAIN_NOT_EXIST`（"Domain not exist."，RequestId 01A2799A-D469-5F39-A40D-152898E7EE15；证据 `ecctl-237-plan-r2/cr-get-absent-domain.json`）。Get 按 `DOMAIN_NOT_EXIST` 归一 NotFound。Update/Delete 的 absence 码官方未文档化，推定同族，live 首轮实证后按实测落地（若不同则按 API 族映射）。E2E 消失断言（exit 4）以归一已实现为前提。
+- Get/Update 明确请求的域名绑定不存在时，顶层 `error.code` 归一 `NotFound`、exit 4、`$.error.kind=not_found`；原始 code/message/request_id 保留在 `actions[]`（`ecerrors.WithRawCause` + `WithRequestID`）。
+- Delete 对未绑定域名返回幂等成功，不产生 absence 业务码：CLI 走通用成功路径（exit 0、`deleted: true`），delete 命令不回读，也不做 NotFound 归一；未观测业务码不做推测性映射，若 Delete 返回非 success 业务码，按通用 `CloudAPIError`（exit 2）透传。
+- 实现沿用 `pkg/aliyun/acr_repository.go` 的 per-product 业务码归一模式（按 Resource/ApiProduct 分发，新增 custom-domain 分支或文件），仅在 custom-domain 分支对 Get/Update 的 `DOMAIN_NOT_EXIST` 归一，不改动通用 caller 对其他产品/资源的行为。
+- **不存在与幂等语义已实证**：2026-12-15 以 E2E 身份（STS pin 核对）对共享实例 `<cri-shared-id>`（cn-beijing）发起只读 `GetInstanceCustomizedDomain`（不存在域名，无副作用），返回 HTTP 200 + `Code=DOMAIN_NOT_EXIST`（"Domain not exist."，RequestId 01A2799A-D469-5F39-A40D-152898E7EE15；证据 `<probe-evidence-dir>`）。2026-12-22 R237-02 在运行专属 Basic 实例 `<cri-run-id>`（ap-southeast-1）上对未绑定域名 `<unbound-domain>` 实测：Update 返回 HTTP 200 `Code=DOMAIN_NOT_EXIST` → CLI `NotFound` exit 4；Delete 返回 HTTP 200 `Code=success`/`IsSuccess=true` → CLI exit 0 `deleted: true`（无 absence 业务码）；随后 Get 返回 `DOMAIN_NOT_EXIST` → `NotFound` exit 4（原始 API 与 CLI 双回执见 `<probe-evidence-dir>`）。官方错误码表未文档化 absence 码，后续服务行为变化需重新实测。E2E 消失断言（delete 后另行 get，exit 4）以 Get 归一已实现为前提。
 - Create 的业务码失败透传 `CloudAPIError`（exit 2），不归一。
 
 该归一属于 CLI 设计规则已登记的 NotFound 跨资源语义转译，随本设计卡送人工 review。
@@ -143,7 +146,7 @@ delete:
 
 ## E2E 前置与授权（需维护者确认域名/证书选择）
 
-本节与「验证与清理」为 2026-12-15 live 轮的历史记录（该轮授权仅适用于该轮）；本轮仅做离线文档补核，不沿用这些付费/测试授权，不发起云调用。
+本节与「验证与清理」汇总 2026-12-15 live 轮与 2026-12-22 R237-02 续办轮的记录（各轮授权仅适用于该轮）；本轮按已留存证据做离线修订，不发起新的云调用。
 
 授权执行端：本机 ARUN。身份：现有 E2E profile `<e2e-profile>`（External credential_process）；STS GetCallerIdentity 已 pin 核对 AccountId `<account-id>` / RAMUser `<ram-user>` / UserId `<user-id>`（RequestId 01A27996-526E-55D1-864A-138FF92EBA15，pin 文件 `<identity-pin-file>`）。E2E 地域 **ap-southeast-1**（海外，免工信备案；fixture 与用例步骤显式 `--region`）。真实身份、实例与配置路径值仅存在于 run-local `e2e.local.yaml` 与私有配置，不写入仓库。
 
@@ -171,14 +174,16 @@ delete:
 2. get：三元键回读 → `cert_id == cert_id`，`domain_type`/`endpoint_type` 字段存在。
 3. update：`--cert-id {{cert_id_alt}}` → exit 0；get 回读 `cert_id == cert_id_alt`（单证书 fallback：同证书重绑，断言 exit 0 + `cert_id == cert_id`）。
 4. delete：解除绑定 → exit 0，`deleted: true`。
-5. 消失断言：get → exit 4，`$.error.kind=not_found`（依赖业务码归一已实现）。
-6. 只读负例：get 不存在的域名 → exit 4（兼作 absence 业务码实证探针，无副作用）。
+5. 消失断言：delete 后另行 get → exit 4，`$.error.kind=not_found`，`actions[0].code=DOMAIN_NOT_EXIST`（依赖 Get 业务码归一已实现）。
+6. 只读负例：get 不存在的未绑定域名 → exit 4，`actions[0].code=DOMAIN_NOT_EXIST`（兼作 Get absence 业务码实证探针，无副作用）。
+7. 未绑定 update 探针：对同一未绑定域名执行 update → exit 4、`NotFound`、`actions[0].code=DOMAIN_NOT_EXIST`（不创建绑定）。
+8. 未绑定 delete 探针：对同一未绑定域名执行 delete → exit 0、`deleted: true`、仅一次 DeleteInstanceCustomizedDomain 调用（服务端幂等成功，无 absence 业务码）。
 
 teardown：delete 域名绑定（失败路径兜底），get 确认 exit 4。清理顺序：先 run-scoped 域名绑定 delete → 再实例 fixture teardown（RefundInstance 退订释放）→ list/get 回读确认实例 absent。域名区/证书为账号既有资产，永不清理；不改 DNS。实例退订不可恢复，teardown 精确绑定本轮新建实例的 capture id，只删本轮实例。
 
 门禁：先跑 `make -C e2e lint`；runner 参数 `--ecctl-bin e2e/bin/ecctl-public --surface public`。离线检查整个匹配能力面，拒绝无效条目；live 仅跑变更操作 create/get/update/delete 及必要依赖（instance create fixture + custom_domain lookup），逐项 `live-pass`、无新增 `offline`/invalid、清理已确认（含实例退订 absent 回读）。`e2e/coverage.yaml` 登记 `acr/custom-domain` 四操作。live 轮次按 AGENTS.md 上限三轮（复现、诊断、最终公开验证）。
 
-单测（`--lang en`）：四操作请求映射（三元键 + CertId/CertRegionId 条件传递）、create/update 后 Get 回读、delete emit `deleted: true` 与消失探针、业务码 NotFound 归一（Get/Update/Delete）与 Create 透传、spec lint（操作顺序 create,update,delete,get；delete emit 契约）。
+单测（`--lang en`）：四操作请求映射（三元键 + CertId/CertRegionId 条件传递）、create/update 后 Get 回读、delete emit `deleted: true` 与未绑定幂等成功、Get/Update 的 `DOMAIN_NOT_EXIST` 归一 NotFound、Delete 非 success 业务码与 Create 透传、spec lint（操作顺序 create,update,delete,get；delete emit 契约）。
 
 ## 兼容性
 
@@ -186,13 +191,15 @@ teardown：delete 域名绑定（失败路径兜底），get 确认 exit 4。清
 
 第 4/5 版为纯文档修订：仅在 `specs/acr/instance-custom-domain.yaml` update、delete 两操作 description 的 en/zh-CN 文案追加最小权限语句，并随之再生成 `pkg/spec/catalog_generated.go` 与 website en/zh 参考页；create、get 的描述与示例不变，不改 bindings/probes/workflow、输入字段与参数契约、命令面与引擎行为，不新增云调用。第 3 版未改 specs 与生成物。
 
+第 7 版按 R237-02 live 实测将 `DOMAIN_NOT_EXIST→NotFound` 归一收窄为 Get/Update：Delete 未绑定域名由服务端幂等成功承接（exit 0、`deleted: true`），不再做未观测 absence 码的推测性映射。命令面、输入/输出契约、spec workflow/emit、权限文案与共享注册机制不变，无 spec/生成物/website 变更。
+
 共享面与合并顺序：`specs/acr/product.yaml` resources 列表（追加 `instance-custom-domain`）、`pkg/spec/catalog_generated.go`（改 specs 后 `make generate` 并提交生成物）、`e2e/coverage.yaml` 注册表、`e2e/fixtures/stack.yaml`（新增实例 create fixture 节点）、website en/zh 参考页（`reference/resources/acr/instance-custom-domain.md`）与索引。兄弟任务 #232（acr.repo-tag）、#233（acr.chart-namespace）、#234（acr.chart-repository）、#235（chart-repository.release）与本项相互独立、无依赖；各自从最新 `origin/main` 实施，仅追加自己的条目，rebase 解决共享文件冲突，避免重复修改已交付子项的共享文件。
 
 用户可见文案放 `pkg/i18n` 或 spec localized text（en/zh-CN）；断言精确文案的测试显式 `--lang en`。
 
 ## 待核实契约
 
-1. **不存在业务码**：Get 已实证 `DOMAIN_NOT_EXIST`（见「错误归一」）；Update/Delete absence 码推定同族，live 首轮实证后按实测落地。
+1. **不存在与幂等业务码（已实证 2026-12-22）**：Get/Update 未绑定域名返回 `DOMAIN_NOT_EXIST`，CLI 归一 NotFound（exit 4）；Delete 未绑定域名返回 `Code=success`/`IsSuccess=true` 的幂等成功（exit 0、`deleted: true`），无 absence 业务码，不做推测性映射。详见「错误归一」。
 2. **Update/Delete RAM 授权项（已核实 2026-12-21）**：官方 cr 2018-12-01 api-docs.json 的 ram.ramActions 与两操作 ramActions 已收录 `cr:UpdateInstanceCustomizedDomain` / `cr:DeleteInstanceCustomizedDomain`，与操作名一致，资源级 Instance ARN、无条件关键字；最小权限文案已按此修订（见「权限与计费前提」）。
 3. **ModuleName 有效值集**：官方示例 Registry/Chart，无枚举；本期透传不校验，E2E 用 Registry。
 4. **create/update 后 Get 回读即时一致性**：默认同步回读；若 live 实证存在延迟，再为 spec 增加有界等待探针并另行记录。

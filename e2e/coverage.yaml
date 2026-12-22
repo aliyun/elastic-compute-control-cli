@@ -7,8 +7,8 @@ summary:
   resources: 79
   operations: 365
   missing_cases: 5
-  passed: 341
-  not_passed: 19
+  passed: 337
+  not_passed: 23
 exclusions:
   - resource: acr/artifact-build-task
     reason: 加速镜像构建任务无公开 create/list/trigger API，BuildTaskId 仅能从控制台取得，ecctl 无法自建或枚举任务；测试账号仅有 Enterprise_Basic/Economy 实例，不支持完整加速构建（CreateArtifactBuildRule 实证 INSTANCE_SPECIFICATION_NOT_SUPPORT，需标准版/高级版），且无维护者提供的专用测试任务，终态查询、日志分页、可取消任务取消与回读、终态取消裁定四项实质验收无法 live 实证；契约断言由离线 fake-caller 单测覆盖，任务无关 live 探针（三 API absence 均 HTTP200 Code=InternalError 透传 CloudAPIError、logs --limit 101 本地拒绝 InvalidLimit、受保护实例零变更）已实证
@@ -600,29 +600,29 @@ resources:
     custom-domain:
       operations:
         create:
-          status: live-pass
+          status: offline
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
-          time: "2026-12-15T21:15:46+08:00"
-          reason: live-verified
+          fingerprint: sha256:dcf28fb1af48d4066ddd01cc733ffa45e62d88f5f062acba44246a40b5473825
+          time: "2026-12-22T19:00:33.17854085+08:00"
+          reason: case-changed
         delete:
-          status: live-pass
+          status: offline
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
-          time: "2026-12-15T21:15:46+08:00"
-          reason: live-verified
+          fingerprint: sha256:dcf28fb1af48d4066ddd01cc733ffa45e62d88f5f062acba44246a40b5473825
+          time: "2026-12-22T19:00:33.17854085+08:00"
+          reason: case-changed
         get:
-          status: live-pass
+          status: offline
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
-          time: "2026-12-15T21:15:46+08:00"
-          reason: live-verified
+          fingerprint: sha256:dcf28fb1af48d4066ddd01cc733ffa45e62d88f5f062acba44246a40b5473825
+          time: "2026-12-22T19:00:33.17854085+08:00"
+          reason: case-changed
         update:
-          status: live-pass
+          status: offline
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
-          time: "2026-12-15T21:15:46+08:00"
-          reason: live-verified
+          fingerprint: sha256:dcf28fb1af48d4066ddd01cc733ffa45e62d88f5f062acba44246a40b5473825
+          time: "2026-12-22T19:00:33.17854085+08:00"
+          reason: case-changed
     endpoint:
       operations:
         disable:

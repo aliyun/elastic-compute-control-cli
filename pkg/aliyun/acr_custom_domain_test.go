@@ -15,7 +15,7 @@ func TestACRCustomDomainBusinessAbsenceNormalization(t *testing.T) {
 	}{
 		{"get absent", "GetInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "DOMAIN_NOT_EXIST", 4},
 		{"update absent", "UpdateInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "DOMAIN_NOT_EXIST", 4},
-		{"delete absent", "DeleteInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "NotFound", "not_found", "DOMAIN_NOT_EXIST", 4},
+		{"delete unexpected absence code passthrough", "DeleteInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
 		{"get other business error", "GetInstanceCustomizedDomain", `{"Code":"InternalError","Message":"internal","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
 		{"create absence passthrough", "CreateInstanceCustomizedDomain", `{"Code":"DOMAIN_NOT_EXIST","Message":"Domain not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
 		{"get image-family code passthrough", "GetInstanceCustomizedDomain", `{"Code":"REPO_NOT_EXIST","Message":"Repo is not exist.","RequestId":"req-1"}`, "CloudAPIError", "service", "", 2},
@@ -47,6 +47,17 @@ func TestACRCustomDomainSuccessResponsePasses(t *testing.T) {
 		t.Fatalf("success response rejected: %v", err)
 	}
 	if resp["Domain"] != "registry.example.com" || resp["CertId"] != "26927444" {
+		t.Fatalf("response = %#v", resp)
+	}
+}
+
+func TestACRCustomDomainDeleteUnboundSuccessPasses(t *testing.T) {
+	caller := &OpenAPICaller{Product: "cr", Resource: "custom-domain", Region: "ap-southeast-1", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: `{"Code":"success","IsSuccess":true,"RequestId":"req-1"}`}}
+	resp, err := caller.CallRaw(context.Background(), "DeleteInstanceCustomizedDomain", map[string]any{"InstanceId": "cri-123", "ModuleName": "Registry", "Domain": "absent.example.com"})
+	if err != nil {
+		t.Fatalf("unbound delete success response rejected: %v", err)
+	}
+	if resp["Code"] != "success" || resp["IsSuccess"] != true {
 		t.Fatalf("response = %#v", resp)
 	}
 }
