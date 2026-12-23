@@ -40,10 +40,10 @@ func extractAPIKeyReveal(request map[string]any) (map[string]any, bool) {
 	return clean, reveal
 }
 
-// scrubAPIKeyResponse removes the plaintext apiKeyValue unless the operation
+// redactSandboxKeyResponse removes the plaintext apiKeyValue unless the operation
 // may reveal it and the caller explicitly requested it. The masked display
 // value is always retained.
-func scrubAPIKeyResponse(response map[string]any, api string, reveal bool) map[string]any {
+func redactSandboxKeyResponse(response map[string]any, api string, reveal bool) map[string]any {
 	if response == nil {
 		return nil
 	}
