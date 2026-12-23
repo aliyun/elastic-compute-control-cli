@@ -105,7 +105,7 @@ Create a rule of the selected --rule-type
 ecctl acr rule update <id> [flags]
 ```
 
-Update a rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead; storage-domain-routing reads current routes first and preserves unspecified entries)
+Update a rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead; storage-domain-routing reads current routes first and preserves unspecified entries from that preflight snapshot; the full route table is replaced non-atomically, so concurrent updates may overwrite each other — serialize updates to the same rule across CLI, console, and automation)
 
 - Kind: `mutation` · Risk: medium
 
@@ -160,7 +160,7 @@ Update a rule of the selected --rule-type (sync rules cannot be updated; delete 
 | `--repo-tag-filter-pattern` | string |  | scan rule repository tag filter pattern |
 | `--repository` | string |  | image repository ID (RepoId; required for build and trigger rules only) |
 | `--retention-tag-count` | integer |  | number of latest tags to retain (required when enable_delete_tag is true) |
-| `--route` | string |  | storage domain routing change (repeatable --route); + upserts an entry with endpoint-type, instance-domain and storage-domain, - removes the entry identified by endpoint-type and instance-domain; unspecified entries are preserved |
+| `--route` | string |  | storage domain routing change (repeatable --route); + upserts an entry with endpoint-type, instance-domain and storage-domain, - removes the entry identified by endpoint-type and instance-domain; unspecified entries are preserved from the preflight read snapshot, and the full route table is replaced non-atomically (concurrent updates may overwrite each other; serialize updates to the same rule) |
 | `--rule-name` | string |  | rule name (scan RuleName / chain Name / sync SyncRuleName) |
 | `--scan-scope` | string |  | scan rule scope |
 | `--schedule-time` | string |  | lifecycle automatic execution schedule (required when auto is true) |

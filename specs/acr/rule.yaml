@@ -348,8 +348,8 @@ schema:
       repeatable: true
       input_style: +value|-value
       description:
-        en: storage domain routing change (repeatable --route); + upserts an entry with endpoint-type, instance-domain and storage-domain, - removes the entry identified by endpoint-type and instance-domain; unspecified entries are preserved
-        zh-CN: 存储域名路由变更（可重复 --route）；+ 按 endpoint-type、instance-domain、storage-domain 新增或更新条目，- 按 endpoint-type、instance-domain 删除条目；未指定的条目保持不变
+        en: storage domain routing change (repeatable --route); + upserts an entry with endpoint-type, instance-domain and storage-domain, - removes the entry identified by endpoint-type and instance-domain; unspecified entries are preserved from the preflight read snapshot, and the full route table is replaced non-atomically (concurrent updates may overwrite each other; serialize updates to the same rule)
+        zh-CN: 存储域名路由变更（可重复 --route）；+ 按 endpoint-type、instance-domain、storage-domain 新增或更新条目，- 按 endpoint-type、instance-domain 删除条目；未指定的条目基于预检读取的快照保留，完整路由表为非原子替换（并发更新可能相互覆盖，请串行执行同一规则的更新）
     routes:
       type: array
       description:
@@ -1389,8 +1389,8 @@ operations:
         rule_type: $input.rule_type
   update:
     description:
-      en: Update a rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead; storage-domain-routing reads current routes first and preserves unspecified entries)
-      zh-CN: 更新所选 --rule-type 类型的规则（sync 规则不支持更新，请删除后重建；storage-domain-routing 先读取当前路由表并保留未指定的条目）
+      en: Update a rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead; storage-domain-routing reads current routes first and preserves unspecified entries from that preflight snapshot; the full route table is replaced non-atomically, so concurrent updates may overwrite each other — serialize updates to the same rule across CLI, console, and automation)
+      zh-CN: 更新所选 --rule-type 类型的规则（sync 规则不支持更新，请删除后重建；storage-domain-routing 先读取当前路由表，未指定的条目基于该预检快照保留；完整路由表为非原子替换，并发更新可能相互覆盖，请将同一规则的更新跨 CLI、控制台与自动化串行执行）
     examples:
       - ecctl acr rule update <crscnr-id> --rule-type scan --instance <cri-id> --rule-name <name> --scan-scope INSTANCE --trigger-type MANUAL --repo-tag-filter-pattern '.*'
       - ecctl acr rule update <cralr-id> --rule-type lifecycle --instance <cri-id> --retention-tag-count 5
