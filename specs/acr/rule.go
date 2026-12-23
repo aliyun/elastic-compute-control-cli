@@ -19,6 +19,9 @@ func init() {
 	spechooks.RegisterBeforeOperation("acr", "rule", "preserve_chain_update_fields", preserveACRChainUpdateFields)
 	spechooks.RegisterBeforeOperation("acr", "rule", "reject_sync_update", rejectACRSyncUpdate)
 	spechooks.RegisterBeforeOperation("acr", "rule", "reject_invalid_list_filter", rejectACRInvalidListFilter)
+	spechooks.RegisterBeforeOperation("acr", "rule", "resolve_storage_domain_routes", resolveACRStorageDomainRoutes)
+	spechooks.RegisterBeforeOperation("acr", "rule", "preserve_storage_domain_routes", preserveACRStorageDomainRoutes)
+	spechooks.RegisterBeforeOperation("acr", "rule", "reject_storage_domain_routing_list", rejectACRStorageDomainRoutingList)
 }
 
 const (
@@ -569,4 +572,290 @@ func rejectACRInvalidListFilter(_ context.Context, _ spechooks.OperationCaller, 
 	return nil, ecerrors.Client("RuleTypeFilterMismatch",
 		i18n.NewLocalizer("en").MessageData("RuleTypeFilterMismatch", map[string]any{"Field": "--filter", "RuleType": ruleType}),
 		ecerrors.WithField("--filter"), ecerrors.WithDetail(ruleType))
+}
+
+const acrStorageDomainRoutingType = "storage-domain-routing"
+
+type acrStorageDomainRoute struct {
+	endpointType   string
+	instanceDomain string
+	storageDomain  string
+}
+
+func (route acrStorageDomainRoute) naturalKey() string {
+	return route.endpointType + "\n" + route.instanceDomain
+}
+
+type acrStorageDomainRouteChange struct {
+	add   bool
+	route acrStorageDomainRoute
+}
+
+func resolveACRStorageDomainRoutes(_ context.Context, _ spechooks.OperationCaller, request map[string]any) (map[string]any, error) {
+	if err := requireACRStorageDomainRoutingType(request); err != nil {
+		return nil, err
+	}
+	routes, err := acrStorageDomainRoutesFromInput(request["Routes"])
+	if err != nil {
+		return nil, err
+	}
+	if len(routes) == 0 {
+		return nil, acrRuleClientError("StorageDomainRouteRequired")
+	}
+	if err := rejectDuplicateACRStorageDomainKeys(routes); err != nil {
+		return nil, err
+	}
+	resolved := cloneACRRuleRequest(request)
+	delete(resolved, "RuleType")
+	resolved["Routes"] = acrStorageDomainRoutePayload(routes)
+	return resolved, nil
+}
+
+func preserveACRStorageDomainRoutes(ctx context.Context, caller spechooks.OperationCaller, request map[string]any) (map[string]any, error) {
+	if err := requireACRStorageDomainRoutingType(request); err != nil {
+		return nil, err
+	}
+	changes, err := acrStorageDomainRouteChanges(request["RouteChanges"])
+	if err != nil {
+		return nil, err
+	}
+	if len(changes) == 0 {
+		return nil, acrRuleClientError("StorageDomainRouteChangeRequired")
+	}
+	changed := make([]acrStorageDomainRoute, 0, len(changes))
+	for _, change := range changes {
+		changed = append(changed, change.route)
+	}
+	if err := rejectDuplicateACRStorageDomainKeys(changed); err != nil {
+		return nil, err
+	}
+	response, err := caller.CallRaw(ctx, "GetStorageDomainRoutingRule", map[string]any{
+		"InstanceId": request["InstanceId"],
+		"RuleId":     request["RuleId"],
+	})
+	if err != nil {
+		return nil, ecerrors.WithActions(err, []ecerrors.Action{ecerrors.ActionFromError("GetStorageDomainRoutingRule", err)})
+	}
+	getAction := ecerrors.Action{ActionName: "GetStorageDomainRoutingRule", RequestID: stringValue(response["RequestId"])}
+	if err := acrRuleQueryError(response); err != nil {
+		return nil, ecerrors.WithActions(err, []ecerrors.Action{getAction})
+	}
+	routes, err := acrStorageDomainRoutesFromResponse(response)
+	if err != nil {
+		return nil, ecerrors.WithActions(err, []ecerrors.Action{getAction})
+	}
+	for _, change := range changes {
+		index := indexACRStorageDomainRoute(routes, change.route.naturalKey())
+		if change.add {
+			if index < 0 {
+				routes = append(routes, change.route)
+				continue
+			}
+			routes[index].storageDomain = change.route.storageDomain
+			continue
+		}
+		if index < 0 {
+			return nil, ecerrors.WithActions(acrRuleClientError("StorageDomainRouteKeyMissing"), []ecerrors.Action{getAction})
+		}
+		routes = append(routes[:index], routes[index+1:]...)
+	}
+	resolved := cloneACRRuleRequest(request)
+	delete(resolved, "RuleType")
+	delete(resolved, "RouteChanges")
+	resolved["Routes"] = acrStorageDomainRoutePayload(routes)
+	return resolved, nil
+}
+
+func rejectACRStorageDomainRoutingList(_ context.Context, _ spechooks.OperationCaller, _ map[string]any) (map[string]any, error) {
+	return nil, acrRuleClientError("StorageDomainRoutingListUnsupported")
+}
+
+func requireACRStorageDomainRoutingType(request map[string]any) error {
+	if stringValue(request["RuleType"]) == acrStorageDomainRoutingType {
+		return nil
+	}
+	return ecerrors.Client("InvalidRuleType",
+		i18n.NewLocalizer("en").MessageData("InvalidRuleType", map[string]any{"RuleType": stringValue(request["RuleType"])}),
+		ecerrors.WithField(stringValue(request["RuleType"])))
+}
+
+func cloneACRRuleRequest(request map[string]any) map[string]any {
+	resolved := make(map[string]any, len(request))
+	for key, value := range request {
+		resolved[key] = value
+	}
+	return resolved
+}
+
+func rejectDuplicateACRStorageDomainKeys(routes []acrStorageDomainRoute) error {
+	seen := make(map[string]bool, len(routes))
+	for _, route := range routes {
+		key := route.naturalKey()
+		if seen[key] {
+			return acrRuleClientError("StorageDomainRouteKeyDuplicate")
+		}
+		seen[key] = true
+	}
+	return nil
+}
+
+func indexACRStorageDomainRoute(routes []acrStorageDomainRoute, key string) int {
+	for index, route := range routes {
+		if route.naturalKey() == key {
+			return index
+		}
+	}
+	return -1
+}
+
+func acrStorageDomainRoutePayload(routes []acrStorageDomainRoute) []any {
+	payload := make([]any, 0, len(routes))
+	for _, route := range routes {
+		payload = append(payload, map[string]any{
+			"EndpointType":   route.endpointType,
+			"InstanceDomain": route.instanceDomain,
+			"StorageDomain":  route.storageDomain,
+		})
+	}
+	return payload
+}
+
+func acrStorageDomainRoutesFromInput(value any) ([]acrStorageDomainRoute, error) {
+	routes := make([]acrStorageDomainRoute, 0)
+	for _, item := range acrRuleAnySlice(value) {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			return nil, acrRuleClientError("StorageDomainRouteFieldsRequired")
+		}
+		route := acrStorageDomainRoute{
+			endpointType:   stringValue(entry["endpoint_type"]),
+			instanceDomain: stringValue(entry["instance_domain"]),
+			storageDomain:  stringValue(entry["storage_domain"]),
+		}
+		if err := validateACRStorageDomainRoute(route, true); err != nil {
+			return nil, err
+		}
+		routes = append(routes, route)
+	}
+	return routes, nil
+}
+
+func acrStorageDomainRoutesFromResponse(response map[string]any) ([]acrStorageDomainRoute, error) {
+	raw, present := response["Routes"]
+	if !present || raw == nil {
+		return make([]acrStorageDomainRoute, 0), nil
+	}
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, invalidACRRuleResponse(response)
+	}
+	routes := make([]acrStorageDomainRoute, 0, len(items))
+	for _, item := range items {
+		entry, ok := item.(map[string]any)
+		if !ok {
+			return nil, invalidACRRuleResponse(response)
+		}
+		route := acrStorageDomainRoute{
+			endpointType:   stringValue(entry["EndpointType"]),
+			instanceDomain: stringValue(entry["InstanceDomain"]),
+			storageDomain:  stringValue(entry["StorageDomain"]),
+		}
+		if err := validateACRStorageDomainRoute(route, true); err != nil {
+			return nil, invalidACRRuleResponse(response)
+		}
+		routes = append(routes, route)
+	}
+	return routes, nil
+}
+
+func validateACRStorageDomainRoute(route acrStorageDomainRoute, requireStorageDomain bool) error {
+	if route.endpointType == "" || route.instanceDomain == "" || (requireStorageDomain && route.storageDomain == "") {
+		return acrRuleClientError("StorageDomainRouteFieldsRequired")
+	}
+	if route.endpointType != "Internet" && route.endpointType != "VPC" {
+		return acrRuleClientError("StorageDomainRouteEndpointType")
+	}
+	return nil
+}
+
+func acrStorageDomainRouteChanges(value any) ([]acrStorageDomainRouteChange, error) {
+	changes := make([]acrStorageDomainRouteChange, 0)
+	for _, raw := range acrRuleStringSlice(value) {
+		change, err := parseACRStorageDomainRouteChange(raw)
+		if err != nil {
+			return nil, err
+		}
+		changes = append(changes, change)
+	}
+	return changes, nil
+}
+
+func parseACRStorageDomainRouteChange(raw string) (acrStorageDomainRouteChange, error) {
+	text := strings.TrimSpace(raw)
+	if len(text) < 2 || (text[0] != '+' && text[0] != '-') {
+		return acrStorageDomainRouteChange{}, acrRuleClientError("StorageDomainRouteChangeInvalid")
+	}
+	add := text[0] == '+'
+	fields := map[string]string{}
+	for _, assignment := range strings.Split(strings.TrimSpace(text[1:]), ",") {
+		key, value, ok := strings.Cut(assignment, "=")
+		key = strings.ReplaceAll(strings.TrimSpace(key), "-", "_")
+		if !ok || key == "" {
+			return acrStorageDomainRouteChange{}, acrRuleClientError("StorageDomainRouteChangeInvalid")
+		}
+		if key != "endpoint_type" && key != "instance_domain" && key != "storage_domain" {
+			return acrStorageDomainRouteChange{}, acrRuleClientError("StorageDomainRouteChangeInvalid")
+		}
+		if _, exists := fields[key]; exists {
+			return acrStorageDomainRouteChange{}, acrRuleClientError("StorageDomainRouteChangeInvalid")
+		}
+		fields[key] = strings.TrimSpace(value)
+	}
+	route := acrStorageDomainRoute{
+		endpointType:   fields["endpoint_type"],
+		instanceDomain: fields["instance_domain"],
+		storageDomain:  fields["storage_domain"],
+	}
+	if !add && route.storageDomain != "" {
+		return acrStorageDomainRouteChange{}, acrRuleClientError("StorageDomainRouteDeleteValue")
+	}
+	if err := validateACRStorageDomainRoute(route, add); err != nil {
+		return acrStorageDomainRouteChange{}, err
+	}
+	return acrStorageDomainRouteChange{add: add, route: route}, nil
+}
+
+func acrRuleAnySlice(value any) []any {
+	switch typed := value.(type) {
+	case []any:
+		return typed
+	case []map[string]any:
+		items := make([]any, 0, len(typed))
+		for _, item := range typed {
+			items = append(items, item)
+		}
+		return items
+	default:
+		return nil
+	}
+}
+
+func acrRuleStringSlice(value any) []string {
+	switch typed := value.(type) {
+	case string:
+		if strings.TrimSpace(typed) == "" {
+			return nil
+		}
+		return []string{typed}
+	case []string:
+		return typed
+	case []any:
+		items := make([]string, 0, len(typed))
+		for _, item := range typed {
+			items = append(items, stringValue(item))
+		}
+		return items
+	default:
+		return nil
+	}
 }

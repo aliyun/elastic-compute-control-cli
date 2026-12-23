@@ -7,8 +7,8 @@ display_name:
   en: ACR rule
   zh-CN: ACR 规则
 description:
-  en: Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, and image sync) selected by --rule-type
-  zh-CN: 管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型
+  en: Manage ACR Enterprise Edition rules (repository build and webhook trigger; instance scan, delivery chain, artifact subscription, artifact lifecycle, image sync, and storage domain routing) selected by --rule-type
+  zh-CN: 管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步、存储域名路由），由 --rule-type 选择类型
 examples:
   - ecctl acr rule list --rule-type build --instance <cri-id> --repository <crr-id>
   - ecctl acr rule get <crscnr-id> --rule-type scan --instance <cri-id>
@@ -26,8 +26,8 @@ schema:
     id:
       type: string
       description:
-        en: "rule ID (prefix follows --rule-type: build crbr-, trigger crw-, scan crscnr-, chain chi-, subscription crasr-, lifecycle cralr-, sync crsr-)"
-        zh-CN: 规则 ID（前缀随 --rule-type：build crbr-、trigger crw-、scan crscnr-、chain chi-、subscription crasr-、lifecycle cralr-、sync crsr-）
+        en: "rule ID (prefix follows --rule-type: build crbr-, trigger crw-, scan crscnr-, chain chi-, subscription crasr-, lifecycle cralr-, sync crsr-; storage-domain-routing uses the ID returned by create and may be omitted for get)"
+        zh-CN: 规则 ID（前缀随 --rule-type：build crbr-、trigger crw-、scan crscnr-、chain chi-、subscription crasr-、lifecycle cralr-、sync crsr-；storage-domain-routing 使用 create 返回的 ID，get 可省略）
     instance:
       type: string
       description:
@@ -43,7 +43,7 @@ schema:
       description:
         en: rule type to operate on
         zh-CN: 要操作的规则类型
-      enum: [build, trigger, scan, chain, subscription, lifecycle, sync]
+      enum: [build, trigger, scan, chain, subscription, lifecycle, sync, storage-domain-routing]
     rule_name:
       type: string
       description:
@@ -316,6 +316,63 @@ schema:
       description:
         en: repository event that fires the trigger (read-only)
         zh-CN: 触发器对应的仓库事件（只读）
+    route:
+      type: array
+      description:
+        en: storage domain routing entry to create (repeatable --route; inline key=value, JSON object, or @file); the natural key is (endpoint_type, instance_domain)
+        zh-CN: 要创建的存储域名路由条目（可重复 --route；内联 key=value、JSON 对象或 @file）；自然键为 (endpoint_type, instance_domain)
+      items:
+        type: object
+        fields:
+          endpoint_type:
+            type: string
+            required: true
+            enum: [Internet, VPC]
+            description:
+              en: endpoint type of the instance domain
+              zh-CN: 实例域名的端点类型
+          instance_domain:
+            type: string
+            required: true
+            description:
+              en: ACR instance domain name (InstanceDomain)
+              zh-CN: ACR 实例域名（InstanceDomain）
+          storage_domain:
+            type: string
+            required: true
+            description:
+              en: OSS storage domain the instance domain routes to (StorageDomain)
+              zh-CN: 实例域名路由到的 OSS 存储域名（StorageDomain）
+    route_changes:
+      type: string
+      repeatable: true
+      input_style: +value|-value
+      description:
+        en: storage domain routing change (repeatable --route); + upserts an entry with endpoint-type, instance-domain and storage-domain, - removes the entry identified by endpoint-type and instance-domain; unspecified entries are preserved
+        zh-CN: 存储域名路由变更（可重复 --route）；+ 按 endpoint-type、instance-domain、storage-domain 新增或更新条目，- 按 endpoint-type、instance-domain 删除条目；未指定的条目保持不变
+    routes:
+      type: array
+      description:
+        en: current storage domain routing entries (read-only)
+        zh-CN: 当前存储域名路由条目（只读）
+      items:
+        type: object
+        fields:
+          endpoint_type:
+            type: string
+            description:
+              en: endpoint type of the instance domain
+              zh-CN: 实例域名的端点类型
+          instance_domain:
+            type: string
+            description:
+              en: ACR instance domain name
+              zh-CN: ACR 实例域名
+          storage_domain:
+            type: string
+            description:
+              en: OSS storage domain the instance domain routes to
+              zh-CN: 实例域名路由到的 OSS 存储域名
 
 controls:
   filter:
@@ -622,6 +679,26 @@ probes:
         cross_user: $.CrossUser
         create_time: $.CreateTime
         modified_time: $.ModifiedTime
+  storage_domain_routing_detail:
+    api: GetStorageDomainRoutingRule
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.RuleId
+      fields:
+        id: $.RuleId
+        instance: $.InstanceId
+        routes:
+          from: $.Routes
+          each:
+            endpoint_type: $.EndpointType
+            instance_domain: $.InstanceDomain
+            storage_domain: $.StorageDomain
+        create_time: $.CreateTime
+        modified_time: $.ModifyTime
 
 waiters:
   scan_absent_after_delete:
@@ -641,6 +718,11 @@ waiters:
     timeout: 300s
   lifecycle_absent_after_delete:
     probe: lifecycle_detail
+    target: absent
+    interval: 2s
+    timeout: 300s
+  storage_domain_routing_absent_after_delete:
+    probe: storage_domain_routing_detail
     target: absent
     interval: 2s
     timeout: 300s
@@ -831,6 +913,19 @@ bindings:
       - request: SyncScope
     id_from: $.SyncRuleId
     request_id_from: $.RequestId
+  create_storage_domain_routing:
+    api: CreateStorageDomainRoutingRule
+    hooks:
+      before: [resolve_storage_domain_routes]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      Routes: $.route
+    require_all:
+      - request: InstanceId
+      - request: Routes
+    id_from: $.RuleId
+    request_id_from: $.RequestId
   update_build_rule:
     api: UpdateRepoBuildRule
     request:
@@ -971,6 +1066,27 @@ bindings:
       - request: InstanceId
       - request: SyncRuleId
     request_id_from: $.RequestId
+  update_storage_domain_routing:
+    api: UpdateStorageDomainRoutingRule
+    hooks:
+      before: [preserve_storage_domain_routes]
+      api_calls:
+        - hook: preserve_storage_domain_routes
+          api: GetStorageDomainRoutingRule
+          phase: preflight
+          purpose:
+            en: Read the current routes before applying the requested + and - route changes.
+            zh-CN: 应用请求的 + 与 - 路由变更前读取当前路由表。
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+      RuleId: $.id
+      RouteChanges: $.route_changes
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+      - request: RouteChanges
+    request_id_from: $.RequestId
   delete_build_rule:
     api: DeleteRepoBuildRule
     request:
@@ -1038,6 +1154,26 @@ bindings:
       - request: InstanceId
       - request: SyncRuleId
     request_id_from: $.RequestId
+  delete_storage_domain_routing:
+    api: DeleteStorageDomainRoutingRule
+    request:
+      InstanceId: $.instance
+      RuleId: $.id
+    require_all:
+      - request: InstanceId
+      - request: RuleId
+    request_id_from: $.RequestId
+  reject_storage_domain_routing_list:
+    api: GetStorageDomainRoutingRule
+    client_reject: true
+    hooks:
+      before: [reject_storage_domain_routing_list]
+    request:
+      InstanceId: $.instance
+      RuleType: $.rule_type
+    require_all:
+      - request: InstanceId
+    request_id_from: $.RequestId
   reject_invalid_list_filter:
     api: ListScanRule
     client_reject: true
@@ -1061,6 +1197,7 @@ operations:
     examples:
       - ecctl acr rule create --rule-type build --instance <cri-id> --repository <crr-id> --push-type GIT_BRANCH --push-name master --image-tag v1
       - ecctl acr rule create --rule-type scan --instance <cri-id> --rule-name <name> --scan-scope INSTANCE --trigger-type MANUAL --repo-tag-filter-pattern '.*'
+      - ecctl acr rule create --rule-type storage-domain-routing --instance <cri-id> --route endpoint-type=Internet,instance-domain=<acr-domain>,storage-domain=<oss-domain>
     input:
       fields:
         - instance:
@@ -1118,6 +1255,7 @@ operations:
         - target_user_id
         - link_id
         - priority
+        - route
     require_when:
       - when_any: [rule_type=build, rule_type=trigger]
         require_any: [repository]
@@ -1167,6 +1305,8 @@ operations:
         require_any: [tag_filter]
       - when_any: [rule_type=sync]
         require_any: [sync_scope]
+      - when_any: [rule_type=storage-domain-routing]
+        require_any: [route]
     workflow:
       - binding: create_build_rule
         when: input.rule_type == build
@@ -1182,6 +1322,8 @@ operations:
         when: input.rule_type == lifecycle
       - binding: create_sync_rule
         when: input.rule_type == sync
+      - binding: create_storage_domain_routing
+        when: input.rule_type == storage-domain-routing
       - probe: scan_detail
         when: input.rule_type == scan
         ids:
@@ -1199,6 +1341,11 @@ operations:
         as: final
       - probe: lifecycle_detail
         when: input.rule_type == lifecycle
+        ids:
+          - $context.id
+        as: final
+      - probe: storage_domain_routing_detail
+        when: input.rule_type == storage-domain-routing
         ids:
           - $context.id
         as: final
@@ -1229,6 +1376,10 @@ operations:
             purpose:
               en: Read back the created sync rule by exact SyncRuleId match across pages.
               zh-CN: 跨页按 SyncRuleId 精确匹配回读新建的同步规则。
+      - emit:
+          fields:
+            instance: $input.instance
+        when: input.rule_type == storage-domain-routing
     output:
       fields:
         actions: $result.actions
@@ -1236,11 +1387,12 @@ operations:
         rule_type: $input.rule_type
   update:
     description:
-      en: Update a rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead)
-      zh-CN: 更新所选 --rule-type 类型的规则（sync 规则不支持更新，请删除后重建）
+      en: Update a rule of the selected --rule-type (sync rules cannot be updated; delete and recreate instead; storage-domain-routing reads current routes first and preserves unspecified entries)
+      zh-CN: 更新所选 --rule-type 类型的规则（sync 规则不支持更新，请删除后重建；storage-domain-routing 先读取当前路由表并保留未指定的条目）
     examples:
       - ecctl acr rule update <crscnr-id> --rule-type scan --instance <cri-id> --rule-name <name> --scan-scope INSTANCE --trigger-type MANUAL --repo-tag-filter-pattern '.*'
       - ecctl acr rule update <cralr-id> --rule-type lifecycle --instance <cri-id> --retention-tag-count 5
+      - ecctl acr rule update <crsdr-id> --rule-type storage-domain-routing --instance <cri-id> --route +endpoint-type=VPC,instance-domain=<acr-domain>,storage-domain=<oss-domain>
     input:
       fields:
         - id:
@@ -1300,6 +1452,8 @@ operations:
         - target_user_id
         - link_id
         - priority
+        - route_changes:
+            flag_name: route
     require_when:
       - when_any: [rule_type=build, rule_type=trigger]
         require_any: [repository]
@@ -1317,6 +1471,8 @@ operations:
         require_any: [trigger_type]
       - when_any: [rule_type=scan]
         require_any: [repo_tag_filter_pattern]
+      - when_any: [rule_type=storage-domain-routing]
+        require_any: [route_changes]
     workflow:
       - binding: update_build_rule
         when: input.rule_type == build
@@ -1332,6 +1488,8 @@ operations:
         when: input.rule_type == lifecycle
       - binding: reject_sync_update
         when: input.rule_type == sync
+      - binding: update_storage_domain_routing
+        when: input.rule_type == storage-domain-routing
       - probe: scan_detail
         when: input.rule_type == scan
         ids:
@@ -1349,6 +1507,11 @@ operations:
         as: final
       - probe: lifecycle_detail
         when: input.rule_type == lifecycle
+        ids:
+          - $input.id
+        as: final
+      - probe: storage_domain_routing_detail
+        when: input.rule_type == storage-domain-routing
         ids:
           - $input.id
         as: final
@@ -1379,6 +1542,10 @@ operations:
             purpose:
               en: Read back the updated sync rule by exact SyncRuleId match across pages.
               zh-CN: 跨页按 SyncRuleId 精确匹配回读更新后的同步规则。
+      - emit:
+          fields:
+            instance: $input.instance
+        when: input.rule_type == storage-domain-routing
     output:
       fields:
         actions: $result.actions
@@ -1422,6 +1589,8 @@ operations:
         when: input.rule_type == lifecycle
       - binding: delete_sync_rule
         when: input.rule_type == sync
+      - binding: delete_storage_domain_routing
+        when: input.rule_type == storage-domain-routing
       - wait: scan_absent_after_delete
         when: input.rule_type == scan
         ids:
@@ -1439,6 +1608,11 @@ operations:
         unless: input.no_wait
       - wait: lifecycle_absent_after_delete
         when: input.rule_type == lifecycle
+        ids:
+          - $input.id
+        unless: input.no_wait
+      - wait: storage_domain_routing_absent_after_delete
+        when: input.rule_type == storage-domain-routing
         ids:
           - $input.id
         unless: input.no_wait
@@ -1460,15 +1634,15 @@ operations:
   get:
     aliases: [show, describe]
     description:
-      en: Get a rule of the selected --rule-type
-      zh-CN: 获取所选 --rule-type 类型的规则
+      en: Get a rule of the selected --rule-type (storage-domain-routing accepts an omitted rule ID to read the instance-level routes)
+      zh-CN: 获取所选 --rule-type 类型的规则（storage-domain-routing 可省略规则 ID 读取实例级路由）
     examples:
       - ecctl acr rule get <crbr-id> --rule-type build --instance <cri-id> --repository <crr-id>
       - ecctl acr rule get <crscnr-id> --rule-type scan --instance <cri-id>
+      - ecctl acr rule get --rule-type storage-domain-routing --instance <cri-id>
     input:
       fields:
         - id:
-            required: true
             positional: true
         - instance:
             required: true
@@ -1478,6 +1652,8 @@ operations:
     require_when:
       - when_any: [rule_type=build, rule_type=trigger]
         require_any: [repository]
+      - when_any: [rule_type=build, rule_type=trigger, rule_type=scan, rule_type=chain, rule_type=subscription, rule_type=lifecycle, rule_type=sync]
+        require_any: [id]
     workflow:
       - probe: scan_detail
         when: input.rule_type == scan
@@ -1496,6 +1672,11 @@ operations:
         not_found: error
       - probe: lifecycle_detail
         when: input.rule_type == lifecycle
+        ids:
+          - $input.id
+        not_found: error
+      - probe: storage_domain_routing_detail
+        when: input.rule_type == storage-domain-routing
         ids:
           - $input.id
         not_found: error
@@ -1526,6 +1707,10 @@ operations:
             purpose:
               en: Find the sync rule by exact SyncRuleId match across pages within the source instance.
               zh-CN: 在源实例内跨页按 SyncRuleId 精确匹配查找同步规则。
+      - emit:
+          fields:
+            instance: $input.instance
+        when: input.rule_type == storage-domain-routing
     output:
       fields:
         actions: $result.actions
@@ -1533,8 +1718,8 @@ operations:
         rule_type: $input.rule_type
   list:
     description:
-      en: List rules of the selected --rule-type
-      zh-CN: 列出所选 --rule-type 类型的规则
+      en: List rules of the selected --rule-type (storage-domain-routing has no list API; use get instead)
+      zh-CN: 列出所选 --rule-type 类型的规则（storage-domain-routing 无列表接口，请使用 get）
     examples:
       - ecctl acr rule list --rule-type build --instance <cri-id> --repository <crr-id>
       - ecctl acr rule list --rule-type sync --instance <cri-id> --filter target-instance=<cri-id>
@@ -1566,6 +1751,8 @@ operations:
       - when_any: [rule_type=build, rule_type=trigger]
         require_any: [repository]
     workflow:
+      - binding: reject_storage_domain_routing_list
+        when: input.rule_type == storage-domain-routing
       - binding: reject_invalid_list_filter
         when: input.rule_type != scan && has(input.scan_type) || input.rule_type != lifecycle && has(input.enable_delete_tag) || input.rule_type != sync && has(input.target_instance) || input.rule_type != sync && has(input.target_region) || input.rule_type != chain && input.rule_type != sync && has(input.namespace) || input.rule_type != chain && input.rule_type != sync && has(input.repo)
       - probe: build_list

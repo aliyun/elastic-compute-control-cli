@@ -4,12 +4,12 @@ generated_by: "website/scripts/gen-reference.mjs"
 generated_command: "make build && npm --prefix website run gen:reference"
 title: acr rule
 sidebar_label: rule
-description: "管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型"
+description: "管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步、存储域名路由），由 --rule-type 选择类型"
 ---
 
 # acr rule
 
-管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型
+管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步、存储域名路由），由 --rule-type 选择类型
 
 运行 `ecctl acr rule <action> -h` 查看用法，或 `ecctl schema acr.rule.<action> --full` 获取该命令完整的结构化规格——每个参数与行为，便于 Agent 读取和填参。
 
@@ -32,10 +32,12 @@ ecctl acr rule create [flags]
 | `CreateArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 时 | 执行资源操作。 |
 | `CreateArtifactLifecycleRule` | `--rule-type` 等于 `lifecycle` 时 | 执行资源操作。 |
 | `CreateRepoSyncRule` | `--rule-type` 等于 `sync` 时 | 执行资源操作。 |
+| `CreateStorageDomainRoutingRule` | `--rule-type` 等于 `storage-domain-routing` 时 | 执行资源操作。 |
 | `GetScanRule` | `--rule-type` 等于 `scan` 时 | 读取资源视图。 |
 | `GetChain` | `--rule-type` 等于 `chain` 时 | 读取资源视图。 |
 | `GetArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 时 | 读取资源视图。 |
 | `GetArtifactLifecycleRule` | `--rule-type` 等于 `lifecycle` 时 | 读取资源视图。 |
+| `GetStorageDomainRoutingRule` | `--rule-type` 等于 `storage-domain-routing` 时 | 读取资源视图。 |
 | `ListRepoBuildRule` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `build` 时 | 跨页按 BuildRuleId 精确匹配回读新建的构建规则。（重复调用） |
 | `ListRepoTrigger` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `trigger` 时 | 按 TriggerId 精确匹配回读新建的触发器。（重复调用） |
 | `ListRepoSyncRule` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `sync` 时 | 跨页按 SyncRuleId 精确匹配回读新建的同步规则。（重复调用） |
@@ -71,6 +73,7 @@ ecctl acr rule create [flags]
 | `--repo-tag-filter-pattern` | string |  | 扫描规则仓库版本过滤表达式 |
 | `--repository` | string |  | 镜像仓库 ID（RepoId；仅 build 与 trigger 规则必填） |
 | `--retention-tag-count` | integer |  | 保留的最新版本数量（enable_delete_tag 为 true 时必填） |
+| `--route` | object |  | 要创建的存储域名路由条目（可重复 --route；内联 key=value、JSON 对象或 @file）；自然键为 (endpoint_type, instance_domain) |
 | `--rule-name` | string |  | 规则名称（scan RuleName / chain Name / sync SyncRuleName） |
 | `--scan-scope` | string |  | 扫描规则作用范围 |
 | `--scan-type` | string |  | 扫描规则类型（云侧默认 VUL；不可经 update 修改） |
@@ -102,7 +105,7 @@ ecctl acr rule create [flags]
 ecctl acr rule update <id> [flags]
 ```
 
-更新所选 --rule-type 类型的规则（sync 规则不支持更新，请删除后重建）
+更新所选 --rule-type 类型的规则（sync 规则不支持更新，请删除后重建；storage-domain-routing 先读取当前路由表并保留未指定的条目）
 
 - 类型：`mutation` · 风险：medium
 
@@ -115,10 +118,13 @@ ecctl acr rule update <id> [flags]
 | `UpdateChain` | `--rule-type` 等于 `chain` 时 | 执行资源操作。 |
 | `UpdateArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 时 | 执行资源操作。 |
 | `UpdateArtifactLifecycleRule` | `--rule-type` 等于 `lifecycle` 时 | 执行资源操作。 |
+| `GetStorageDomainRoutingRule` | `--rule-type` 等于 `storage-domain-routing` 时 | 应用请求的 + 与 - 路由变更前读取当前路由表。 |
+| `UpdateStorageDomainRoutingRule` | `--rule-type` 等于 `storage-domain-routing` 时 | 执行资源操作。 |
 | `GetScanRule` | `--rule-type` 等于 `scan` 时 | 读取资源视图。 |
 | `GetChain` | `--rule-type` 等于 `chain` 时 | 读取资源视图。 |
 | `GetArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 时 | 读取资源视图。 |
 | `GetArtifactLifecycleRule` | `--rule-type` 等于 `lifecycle` 时 | 读取资源视图。 |
+| `GetStorageDomainRoutingRule` | `--rule-type` 等于 `storage-domain-routing` 时 | 读取资源视图。 |
 | `ListRepoBuildRule` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `build` 时 | 跨页按 BuildRuleId 精确匹配回读更新后的构建规则。（重复调用） |
 | `ListRepoTrigger` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `trigger` 时 | 按 TriggerId 精确匹配回读更新后的触发器。（重复调用） |
 | `ListRepoSyncRule` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `sync` 时 | 跨页按 SyncRuleId 精确匹配回读更新后的同步规则。（重复调用） |
@@ -154,6 +160,7 @@ ecctl acr rule update <id> [flags]
 | `--repo-tag-filter-pattern` | string |  | 扫描规则仓库版本过滤表达式 |
 | `--repository` | string |  | 镜像仓库 ID（RepoId；仅 build 与 trigger 规则必填） |
 | `--retention-tag-count` | integer |  | 保留的最新版本数量（enable_delete_tag 为 true 时必填） |
+| `--route` | string |  | 存储域名路由变更（可重复 --route）；+ 按 endpoint-type、instance-domain、storage-domain 新增或更新条目，- 按 endpoint-type、instance-domain 删除条目；未指定的条目保持不变 |
 | `--rule-name` | string |  | 规则名称（scan RuleName / chain Name / sync SyncRuleName） |
 | `--scan-scope` | string |  | 扫描规则作用范围 |
 | `--schedule-time` | string |  | 生命周期自动执行周期（auto 为 true 时必填） |
@@ -198,10 +205,12 @@ ecctl acr rule delete <id> [flags]
 | `DeleteArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 时 | 执行资源操作。 |
 | `DeleteArtifactLifecycleRule` | `--rule-type` 等于 `lifecycle` 时 | 执行资源操作。 |
 | `DeleteRepoSyncRule` | `--rule-type` 等于 `sync` 时 | 执行资源操作。 |
+| `DeleteStorageDomainRoutingRule` | `--rule-type` 等于 `storage-domain-routing` 时 | 执行资源操作。 |
 | `GetScanRule` | `--rule-type` 等于 `scan` 且未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
 | `GetChain` | `--rule-type` 等于 `chain` 且未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
 | `GetArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 且未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
 | `GetArtifactLifecycleRule` | `--rule-type` 等于 `lifecycle` 且未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
+| `GetStorageDomainRoutingRule` | `--rule-type` 等于 `storage-domain-routing` 且未指定 `--no-wait` 时 | 轮询等待资源达到目标状态。（重复调用） |
 | `ListRepoBuildRule` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且未指定 `--no-wait` 且 `--rule-type` 等于 `build` 时 | 跨页按 BuildRuleId 精确匹配，等待构建规则不存在。（重复调用） |
 | `ListRepoTrigger` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且未指定 `--no-wait` 且 `--rule-type` 等于 `trigger` 时 | 按 TriggerId 精确匹配，等待触发器不存在。（重复调用） |
 | `ListRepoSyncRule` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且未指定 `--no-wait` 且 `--rule-type` 等于 `sync` 时 | 跨页按 SyncRuleId 精确匹配，等待同步规则不存在。（重复调用） |
@@ -219,7 +228,7 @@ ecctl acr rule delete <id> [flags]
 ecctl acr rule get <id> [flags]
 ```
 
-获取所选 --rule-type 类型的规则
+获取所选 --rule-type 类型的规则（storage-domain-routing 可省略规则 ID 读取实例级路由）
 
 - 类型：`read` · 风险：low
 
@@ -229,6 +238,7 @@ ecctl acr rule get <id> [flags]
 | `GetChain` | `--rule-type` 等于 `chain` 时 | 读取资源视图。 |
 | `GetArtifactSubscriptionRule` | `--rule-type` 等于 `subscription` 时 | 读取资源视图。 |
 | `GetArtifactLifecycleRule` | `--rule-type` 等于 `lifecycle` 时 | 读取资源视图。 |
+| `GetStorageDomainRoutingRule` | `--rule-type` 等于 `storage-domain-routing` 时 | 读取资源视图。 |
 | `ListRepoBuildRule` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `build` 时 | 在仓库内跨页按 BuildRuleId 精确匹配查找构建规则。（重复调用） |
 | `ListRepoTrigger` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `trigger` 时 | 在仓库内按 TriggerId 精确匹配查找触发器。（重复调用） |
 | `ListRepoSyncRule` | （`--rule-type` 等于 `build` 或 `--rule-type` 等于 `trigger` 或 `--rule-type` 等于 `sync`）且 `--rule-type` 等于 `sync` 时 | 在源实例内跨页按 SyncRuleId 精确匹配查找同步规则。（重复调用） |
@@ -247,7 +257,7 @@ ecctl acr rule get <id> [flags]
 ecctl acr rule list [flags]
 ```
 
-列出所选 --rule-type 类型的规则
+列出所选 --rule-type 类型的规则（storage-domain-routing 无列表接口，请使用 get）
 
 - 类型：`read` · 风险：low
 

@@ -61,7 +61,7 @@ description: "浏览 ecctl 支持的全部公开产品和资源。"
 | [instance privatelink-endpoint-service](./resources/acr/instance-privatelink-endpoint-service.md) | 管理容器镜像服务企业版实例的 PrivateLink 终端节点服务 |
 | [repository release](./resources/acr/repository-release.md) | 管理 ACR 企业版实例内 Chart 仓库下的 Helm Chart 版本 |
 | [repository](./resources/acr/repository.md) | 管理 ACR 企业版实例内的镜像仓库 |
-| [rule](./resources/acr/rule.md) | 管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步），由 --rule-type 选择类型 |
+| [rule](./resources/acr/rule.md) | 管理 ACR 企业版规则（仓库源码构建与 Webhook 触发器；实例扫描、云原生交付链、制品订阅、制品生命周期、镜像同步、存储域名路由），由 --rule-type 选择类型 |
 
 ## [AGENTRUN](../category/agentrun)
 

@@ -776,32 +776,32 @@ resources:
         create:
           status: live-pass
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-22T18:23:48+08:00"
           reason: live-verified
         delete:
           status: live-pass
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-22T18:23:48+08:00"
           reason: live-verified
         get:
           status: live-pass
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-22T18:23:48+08:00"
           reason: live-verified
         list:
           status: live-pass
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-22T18:23:48+08:00"
           reason: live-verified
         update:
           status: live-pass
           case: cases/acr/rule-lifecycle.yaml
-          fingerprint: sha256:b50eb5e81c9c76a6bd230ac901767af13bddba01a12b7080b4ad1b13dc0cd718
-          time: "2026-12-17T16:58:04+08:00"
+          fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
+          time: "2026-12-22T18:23:48+08:00"
           reason: live-verified
   agentrun:
     sandbox:

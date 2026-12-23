@@ -8,6 +8,7 @@ import (
 
 	"github.com/aliyun/elastic-compute-control-cli/pkg/aliyun"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
+	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
 )
 
@@ -288,6 +289,370 @@ func TestACRRuleCreateScanRejectsDryRun(t *testing.T) {
 				t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
 			}
 		})
+	}
+}
+func storageDomainRoutingGetResponse(routes ...map[string]any) map[string]any {
+	items := make([]any, 0, len(routes))
+	for _, route := range routes {
+		items = append(items, route)
+	}
+	return map[string]any{
+		"RequestId": "req-get", "Code": "success", "RuleId": "crsdr-1",
+		"CreateTime": 1700000000000, "ModifyTime": 1700000000001, "Routes": items,
+	}
+}
+
+func TestACRRuleCreateStorageDomainRoutingReadsBack(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		{"RequestId": "req-create", "RuleId": "crsdr-1"},
+		storageDomainRoutingGetResponse(map[string]any{
+			"EndpointType": "Internet", "InstanceDomain": "acr.example.com", "StorageDomain": "https://oss.example.com",
+		}),
+	}}
+	runCLI := acrRuleCaller(t, fake)
+	stdout, stderr, code := runCLI("acr", "rule", "create",
+		"--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing",
+		"--route", "endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss.example.com")
+	if code != 0 {
+		t.Fatalf("create exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 2 || fake.calls[0].operation != "CreateStorageDomainRoutingRule" || fake.calls[1].operation != "GetStorageDomainRoutingRule" {
+		t.Fatalf("calls = %#v", fake.calls)
+	}
+	if _, sent := fake.calls[0].request["RuleType"]; sent {
+		t.Fatalf("RuleType carrier must be stripped: %#v", fake.calls[0].request)
+	}
+	routes, ok := fake.calls[0].request["Routes"].([]any)
+	if !ok || len(routes) != 1 {
+		t.Fatalf("Routes request = %#v", fake.calls[0].request["Routes"])
+	}
+	route, _ := routes[0].(map[string]any)
+	if route["EndpointType"] != "Internet" || route["InstanceDomain"] != "acr.example.com" || route["StorageDomain"] != "https://oss.example.com" {
+		t.Fatalf("route request = %#v", route)
+	}
+	if fake.calls[1].request["RuleId"] != "crsdr-1" {
+		t.Fatalf("readback request = %#v", fake.calls[1].request)
+	}
+	rule, _ := decodeObject(t, stdout)["rule"].(map[string]any)
+	if rule == nil || rule["id"] != "crsdr-1" || rule["instance"] != "cri-1" {
+		t.Fatalf("rule output = %#v; stdout=%s", rule, stdout)
+	}
+	viewRoutes, _ := rule["routes"].([]any)
+	if len(viewRoutes) != 1 {
+		t.Fatalf("rule routes = %#v; stdout=%s", rule["routes"], stdout)
+	}
+	viewRoute, _ := viewRoutes[0].(map[string]any)
+	if viewRoute["endpoint_type"] != "Internet" || viewRoute["storage_domain"] != "https://oss.example.com" {
+		t.Fatalf("route view = %#v", viewRoute)
+	}
+	if rule["create_time"] != float64(1700000000000) || rule["modified_time"] != float64(1700000000001) {
+		t.Fatalf("timestamps = %#v", rule)
+	}
+}
+
+func TestACRRuleCreateStorageDomainRoutingJSONRoute(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		{"RequestId": "req-create", "RuleId": "crsdr-1"},
+		storageDomainRoutingGetResponse(map[string]any{
+			"EndpointType": "VPC", "InstanceDomain": "acr-vpc.example.com", "StorageDomain": "https://oss-vpc.example.com",
+		}),
+	}}
+	runCLI := acrRuleCaller(t, fake)
+	_, stderr, code := runCLI("acr", "rule", "create",
+		"--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing",
+		"--route", `{"endpoint-type":"VPC","instance-domain":"acr-vpc.example.com","storage-domain":"https://oss-vpc.example.com"}`)
+	if code != 0 {
+		t.Fatalf("create exit %d stderr=%s", code, stderr)
+	}
+	routes, _ := fake.calls[0].request["Routes"].([]any)
+	route, _ := routes[0].(map[string]any)
+	if route["EndpointType"] != "VPC" {
+		t.Fatalf("route request = %#v", route)
+	}
+}
+
+func TestACRRuleCreateStorageDomainRoutingPureInputErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		check string
+	}{
+		{"no route", nil, "MissingParameter"},
+		{"duplicate key", []string{
+			"--route", "endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss-a.example.com",
+			"--route", "endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss-b.example.com",
+		}, "StorageDomainRouteKeyDuplicate"},
+		{"missing field", []string{"--route", "endpoint-type=Internet,instance-domain=acr.example.com"}, "MissingParameter"},
+		{"bad enum", []string{"--route", "endpoint-type=Classic,instance-domain=acr.example.com,storage-domain=https://oss.example.com"}, "InvalidParameter"},
+		{"foreign field", []string{"--route", "endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss.example.com", "--sync-scope", "REPO"}, "RuleTypeFieldMismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeSpecCaller{}
+			runCLI := withCaller(func(_ string, _ string, _ spec.ResourceSpec, _ string, _ func(string) string) (engine.Caller, error) {
+				return acrRuleInputValidatingCaller{fakeSpecCaller: fake}, nil
+			})
+			args := append([]string{"acr", "rule", "create", "--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing"}, tc.args...)
+			stdout, stderr, code := runCLI(args...)
+			if code != 1 {
+				t.Fatalf("create error exit %d stderr=%s stdout=%s", code, stderr, stdout)
+			}
+			if len(fake.calls) != 0 {
+				t.Fatalf("pure input rejection must not call the cloud: %#v", fake.calls)
+			}
+			if errorCode(t, stdout) != tc.check {
+				t.Fatalf("error code = %s, want %s; stdout=%s", errorCode(t, stdout), tc.check, stdout)
+			}
+			if _, reported := decodeObject(t, stdout)["actions"]; reported {
+				t.Fatalf("pure input rejection must not report cloud actions: %s", stdout)
+			}
+		})
+	}
+}
+
+func TestACRRuleGetStorageDomainRoutingWithAndWithoutID(t *testing.T) {
+	t.Parallel()
+	t.Run("explicit id", func(t *testing.T) {
+		fake := &fakeSpecCaller{responses: []map[string]any{
+			storageDomainRoutingGetResponse(map[string]any{"EndpointType": "Internet", "InstanceDomain": "acr.example.com", "StorageDomain": "https://oss.example.com"}),
+		}}
+		runCLI := acrRuleCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "rule", "get", "crsdr-1", "--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing")
+		if code != 0 {
+			t.Fatalf("get exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "GetStorageDomainRoutingRule" || fake.calls[0].request["RuleId"] != "crsdr-1" {
+			t.Fatalf("calls = %#v", fake.calls)
+		}
+		rule, _ := decodeObject(t, stdout)["rule"].(map[string]any)
+		if rule == nil || rule["id"] != "crsdr-1" || rule["instance"] != "cri-1" {
+			t.Fatalf("rule output = %#v; stdout=%s", rule, stdout)
+		}
+	})
+	t.Run("omitted id reads instance level", func(t *testing.T) {
+		fake := &fakeSpecCaller{responses: []map[string]any{
+			storageDomainRoutingGetResponse(map[string]any{"EndpointType": "Internet", "InstanceDomain": "acr.example.com", "StorageDomain": "https://oss.example.com"}),
+		}}
+		runCLI := acrRuleCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "rule", "get", "--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing")
+		if code != 0 {
+			t.Fatalf("get exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "GetStorageDomainRoutingRule" {
+			t.Fatalf("calls = %#v", fake.calls)
+		}
+		if _, sent := fake.calls[0].request["RuleId"]; sent {
+			t.Fatalf("omitted id must not send RuleId: %#v", fake.calls[0].request)
+		}
+		rule, _ := decodeObject(t, stdout)["rule"].(map[string]any)
+		if rule == nil || rule["id"] != "crsdr-1" {
+			t.Fatalf("rule output = %#v; stdout=%s", rule, stdout)
+		}
+	})
+	t.Run("other types still require id", func(t *testing.T) {
+		fake := &fakeSpecCaller{}
+		runCLI := acrRuleCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "rule", "get", "--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "scan")
+		if code != 1 {
+			t.Fatalf("get without id exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if len(fake.calls) != 0 {
+			t.Fatalf("missing id must not call the cloud: %#v", fake.calls)
+		}
+		if errorCode(t, stdout) != "MissingParameter" {
+			t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
+		}
+	})
+	t.Run("absent rule is not found", func(t *testing.T) {
+		fake := &fakeSpecCaller{errors: []error{ecerrors.NotFound("NotFound", "rule not found")}}
+		runCLI := acrRuleCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "rule", "get", "crsdr-missing", "--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing")
+		if code != 4 {
+			t.Fatalf("get absent exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if errorCode(t, stdout) != "NotFound" {
+			t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
+		}
+	})
+}
+
+func TestACRRuleUpdateStorageDomainRoutingReadModifyWrite(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		storageDomainRoutingGetResponse(
+			map[string]any{"EndpointType": "Internet", "InstanceDomain": "acr.example.com", "StorageDomain": "https://oss.example.com"},
+			map[string]any{"EndpointType": "VPC", "InstanceDomain": "acr-old-vpc.example.com", "StorageDomain": "https://oss-old.example.com"},
+		),
+		{"RequestId": "req-update"},
+		storageDomainRoutingGetResponse(
+			map[string]any{"EndpointType": "Internet", "InstanceDomain": "acr.example.com", "StorageDomain": "https://oss.example.com"},
+			map[string]any{"EndpointType": "VPC", "InstanceDomain": "acr-vpc.example.com", "StorageDomain": "https://oss-vpc.example.com"},
+		),
+	}}
+	runCLI := acrRuleCaller(t, fake)
+	stdout, stderr, code := runCLI("acr", "rule", "update", "crsdr-1",
+		"--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing",
+		"--route", "+endpoint-type=VPC,instance-domain=acr-vpc.example.com,storage-domain=https://oss-vpc.example.com",
+		"--route", "-endpoint-type=VPC,instance-domain=acr-old-vpc.example.com")
+	if code != 0 {
+		t.Fatalf("update exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 3 || fake.calls[0].operation != "GetStorageDomainRoutingRule" || fake.calls[1].operation != "UpdateStorageDomainRoutingRule" || fake.calls[2].operation != "GetStorageDomainRoutingRule" {
+		t.Fatalf("calls = %#v", fake.calls)
+	}
+	update := fake.calls[1].request
+	if update["RuleId"] != "crsdr-1" {
+		t.Fatalf("update request = %#v", update)
+	}
+	for _, carrier := range []string{"RuleType", "RouteChanges"} {
+		if _, sent := update[carrier]; sent {
+			t.Fatalf("%s carrier must be stripped: %#v", carrier, update)
+		}
+	}
+	routes, _ := update["Routes"].([]any)
+	if len(routes) != 2 {
+		t.Fatalf("merged routes = %#v", update["Routes"])
+	}
+	first, _ := routes[0].(map[string]any)
+	second, _ := routes[1].(map[string]any)
+	if first["InstanceDomain"] != "acr.example.com" || second["InstanceDomain"] != "acr-vpc.example.com" || second["StorageDomain"] != "https://oss-vpc.example.com" {
+		t.Fatalf("merged routes = %#v", routes)
+	}
+	rule, _ := decodeObject(t, stdout)["rule"].(map[string]any)
+	if rule == nil || rule["id"] != "crsdr-1" {
+		t.Fatalf("rule output = %#v; stdout=%s", rule, stdout)
+	}
+}
+
+func TestACRRuleUpdateStorageDomainRoutingStateDependentErrors(t *testing.T) {
+	t.Parallel()
+	t.Run("missing removal key reads once and never writes", func(t *testing.T) {
+		fake := &fakeSpecCaller{responses: []map[string]any{
+			storageDomainRoutingGetResponse(map[string]any{"EndpointType": "Internet", "InstanceDomain": "acr.example.com", "StorageDomain": "https://oss.example.com"}),
+		}}
+		runCLI := acrRuleCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "rule", "update", "crsdr-1",
+			"--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing",
+			"--route", "-endpoint-type=VPC,instance-domain=acr-vpc.example.com")
+		if code != 1 {
+			t.Fatalf("update missing key exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "GetStorageDomainRoutingRule" {
+			t.Fatalf("must read exactly once and never write: %#v", fake.calls)
+		}
+		if errorCode(t, stdout) != "StorageDomainRouteKeyMissing" {
+			t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
+		}
+		assertStorageDomainRoutingPreflightOnly(t, stdout)
+	})
+	t.Run("absent rule reads once and never writes", func(t *testing.T) {
+		fake := &fakeSpecCaller{errors: []error{ecerrors.NotFound("NotFound", "rule not found")}}
+		runCLI := acrRuleCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "rule", "update", "crsdr-missing",
+			"--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing",
+			"--route", "+endpoint-type=VPC,instance-domain=acr-vpc.example.com,storage-domain=https://oss-vpc.example.com")
+		if code != 4 {
+			t.Fatalf("update absent rule exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "GetStorageDomainRoutingRule" {
+			t.Fatalf("must read exactly once and never write: %#v", fake.calls)
+		}
+		if errorCode(t, stdout) != "NotFound" {
+			t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
+		}
+		assertStorageDomainRoutingPreflightOnly(t, stdout)
+	})
+}
+
+func assertStorageDomainRoutingPreflightOnly(t *testing.T, stdout string) {
+	t.Helper()
+	actions, _ := decodeObject(t, stdout)["actions"].([]any)
+	if len(actions) != 1 {
+		t.Fatalf("actions = %#v, want exactly one preflight Get; stdout=%s", actions, stdout)
+	}
+	action, _ := actions[0].(map[string]any)
+	if action["action_name"] != "GetStorageDomainRoutingRule" {
+		t.Fatalf("action = %#v, want GetStorageDomainRoutingRule without any Update; stdout=%s", action, stdout)
+	}
+}
+
+func TestACRRuleUpdateStorageDomainRoutingPureInputErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		args  []string
+		check string
+	}{
+		{"no route change", nil, "MissingParameter"},
+		{"removal carries storage domain", []string{"--route", "-endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss.example.com"}, "StorageDomainRouteDeleteValue"},
+		{"missing sign", []string{"--route", "endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss.example.com"}, "InvalidParameter"},
+		{"duplicate key", []string{
+			"--route", "+endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss-a.example.com",
+			"--route", "+endpoint-type=Internet,instance-domain=acr.example.com,storage-domain=https://oss-b.example.com",
+		}, "StorageDomainRouteKeyDuplicate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeSpecCaller{}
+			runCLI := acrRuleCaller(t, fake)
+			args := append([]string{"acr", "rule", "update", "crsdr-1", "--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing"}, tc.args...)
+			stdout, stderr, code := runCLI(args...)
+			if code != 1 {
+				t.Fatalf("update error exit %d stderr=%s stdout=%s", code, stderr, stdout)
+			}
+			if len(fake.calls) != 0 {
+				t.Fatalf("pure input rejection must not call the cloud: %#v", fake.calls)
+			}
+			if errorCode(t, stdout) != tc.check {
+				t.Fatalf("error code = %s, want %s; stdout=%s", errorCode(t, stdout), tc.check, stdout)
+			}
+			if _, reported := decodeObject(t, stdout)["actions"]; reported {
+				t.Fatalf("pure input rejection must not report cloud actions: %s", stdout)
+			}
+		})
+	}
+}
+
+func TestACRRuleListStorageDomainRoutingUnsupported(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{}
+	runCLI := acrRuleCaller(t, fake)
+	stdout, stderr, code := runCLI("acr", "rule", "list", "--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing")
+	if code != 1 {
+		t.Fatalf("list exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 0 {
+		t.Fatalf("list rejection must not call the cloud: %#v", fake.calls)
+	}
+	if errorCode(t, stdout) != "StorageDomainRoutingListUnsupported" {
+		t.Fatalf("error code = %s; stdout=%s", errorCode(t, stdout), stdout)
+	}
+	if _, reported := decodeObject(t, stdout)["actions"]; reported {
+		t.Fatalf("list rejection must not report cloud actions: %s", stdout)
+	}
+}
+
+func TestACRRuleDeleteStorageDomainRoutingWaitsAbsent(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{
+		responses: []map[string]any{{"RequestId": "req-delete"}},
+		errors:    []error{nil, ecerrors.NotFound("NotFound", "rule not found")},
+	}
+	runCLI := acrRuleCaller(t, fake)
+	stdout, stderr, code := runCLI("acr", "rule", "delete", "crsdr-1",
+		"--region", "cn-beijing", "--instance", "cri-1", "--rule-type", "storage-domain-routing")
+	if code != 0 {
+		t.Fatalf("delete exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 2 || fake.calls[0].operation != "DeleteStorageDomainRoutingRule" || fake.calls[1].operation != "GetStorageDomainRoutingRule" {
+		t.Fatalf("calls = %#v", fake.calls)
+	}
+	if fake.calls[1].request["RuleId"] != "crsdr-1" {
+		t.Fatalf("waiter request = %#v", fake.calls[1].request)
+	}
+	if deleted, _ := decodeObject(t, stdout)["deleted"].(bool); !deleted {
+		t.Fatalf("deleted flag missing: stdout=%s", stdout)
 	}
 }
 

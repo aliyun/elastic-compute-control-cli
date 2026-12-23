@@ -2829,6 +2829,22 @@
     {
       "product": "acr",
       "resource": "rule",
+      "binding": "create_storage_domain_routing",
+      "api": "CreateStorageDomainRoutingRule",
+      "parameters": [
+        "InstanceId",
+        "Routes.EndpointType",
+        "Routes.InstanceDomain",
+        "Routes.StorageDomain"
+      ],
+      "covered": [
+        "InstanceId",
+        "Routes"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
       "binding": "create_subscription",
       "api": "CreateArtifactSubscriptionRule",
       "parameters": [
@@ -2978,6 +2994,20 @@
     {
       "product": "acr",
       "resource": "rule",
+      "binding": "delete_storage_domain_routing",
+      "api": "DeleteStorageDomainRoutingRule",
+      "parameters": [
+        "InstanceId",
+        "RuleId"
+      ],
+      "covered": [
+        "InstanceId",
+        "RuleId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
       "binding": "delete_subscription",
       "api": "DeleteArtifactSubscriptionRule",
       "parameters": [
@@ -3016,6 +3046,19 @@
       ],
       "covered": [
         "ScanType"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "reject_storage_domain_routing_list",
+      "api": "GetStorageDomainRoutingRule",
+      "parameters": [
+        "InstanceId",
+        "RuleId"
+      ],
+      "covered": [
+        "InstanceId"
       ]
     },
     {
@@ -3169,6 +3212,23 @@
         "ScanRuleId",
         "ScanScope",
         "TriggerType"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "rule",
+      "binding": "update_storage_domain_routing",
+      "api": "UpdateStorageDomainRoutingRule",
+      "parameters": [
+        "InstanceId",
+        "Routes.EndpointType",
+        "Routes.InstanceDomain",
+        "Routes.StorageDomain",
+        "RuleId"
+      ],
+      "covered": [
+        "InstanceId",
+        "RuleId"
       ]
     },
     {

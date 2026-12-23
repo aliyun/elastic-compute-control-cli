@@ -26,14 +26,17 @@ var acrRuleIDPrefixes = map[string]string{
 // fields (id/instance/rule_type) and CLI controls are always allowed; repository
 // is listed only for the repository-scoped types so other types reject it.
 var acrRuleFieldSets = map[string]map[string]bool{
-	"build":        acrRuleFieldSet("repository", "push_type", "push_name", "image_tag", "dockerfile_location", "dockerfile_name", "build_args", "platforms"),
-	"trigger":      acrRuleFieldSet("repository", "trigger_name", "trigger_url", "trigger_type", "trigger_tag"),
-	"scan":         acrRuleFieldSet("rule_name", "scan_type", "scan_scope", "trigger_type", "repo_tag_filter_pattern", "namespaces", "repo_names"),
-	"chain":        acrRuleFieldSet("rule_name", "namespace", "repo", "description", "chain_config", "scope_exclude"),
-	"subscription": acrRuleFieldSet("source_provider", "source_namespace", "source_repo", "namespace", "repo", "tag_regexp", "tag_count", "tag_list", "override", "accelerate", "platform"),
-	"lifecycle":    acrRuleFieldSet("namespace", "repo", "tag_regexp", "scope", "auto", "schedule_time", "retention_tag_count", "enable_delete_tag", "enable_delete_untagged_manifest", "dry_run"),
-	"sync":         acrRuleFieldSet("rule_name", "namespace", "repo", "target_region", "target_instance", "target_namespace", "target_repo", "namespace_filter", "repo_filter", "tag_filter", "sync_scope", "sync_trigger", "target_user_id", "link_id", "priority"),
+	"build":                         acrRuleFieldSet("repository", "push_type", "push_name", "image_tag", "dockerfile_location", "dockerfile_name", "build_args", "platforms"),
+	"trigger":                       acrRuleFieldSet("repository", "trigger_name", "trigger_url", "trigger_type", "trigger_tag"),
+	"scan":                          acrRuleFieldSet("rule_name", "scan_type", "scan_scope", "trigger_type", "repo_tag_filter_pattern", "namespaces", "repo_names"),
+	"chain":                         acrRuleFieldSet("rule_name", "namespace", "repo", "description", "chain_config", "scope_exclude"),
+	"subscription":                  acrRuleFieldSet("source_provider", "source_namespace", "source_repo", "namespace", "repo", "tag_regexp", "tag_count", "tag_list", "override", "accelerate", "platform"),
+	"lifecycle":                     acrRuleFieldSet("namespace", "repo", "tag_regexp", "scope", "auto", "schedule_time", "retention_tag_count", "enable_delete_tag", "enable_delete_untagged_manifest", "dry_run"),
+	"sync":                          acrRuleFieldSet("rule_name", "namespace", "repo", "target_region", "target_instance", "target_namespace", "target_repo", "namespace_filter", "repo_filter", "tag_filter", "sync_scope", "sync_trigger", "target_user_id", "link_id", "priority"),
+	acrStorageDomainRoutingRuleType: acrRuleFieldSet("route", "route_changes"),
 }
+
+const acrStorageDomainRoutingRuleType = "storage-domain-routing"
 
 var acrRuleStructuralFields = map[string]bool{
 	"id": true, "instance": true, "rule_type": true,
@@ -185,9 +188,13 @@ func acrRuleAbsenceCode(apiName, code string) bool {
 		return code == "ARTIFACT_SUBSCRIPTION_RULE_NOT_EXIST"
 	case strings.Contains(apiName, "ArtifactLifecycleRule"):
 		return code == "ARTIFACT_LIFECYCLE_RULE_NOT_EXIST"
+	case strings.Contains(apiName, "StorageDomainRoutingRule"):
+		return code == acrStorageDomainRoutingRuleAbsenceCode
 	}
 	return false
 }
+
+const acrStorageDomainRoutingRuleAbsenceCode = "InvalidInstanceStorageDomainRoutingRule.NotFound"
 
 // acrRuleResponseError normalizes cr HTTP200 business codes for the unified rule
 // resource. Precondition/capability codes (SOURCE_REPO_NOT_EXIST, InvalidRepoId,
@@ -212,7 +219,8 @@ func acrRuleAbsenceAPI(apiName string) bool {
 	case "GetScanRule", "UpdateScanRule", "DeleteScanRule",
 		"GetChain", "UpdateChain", "DeleteChain",
 		"GetArtifactSubscriptionRule", "UpdateArtifactSubscriptionRule", "DeleteArtifactSubscriptionRule",
-		"GetArtifactLifecycleRule", "UpdateArtifactLifecycleRule", "DeleteArtifactLifecycleRule":
+		"GetArtifactLifecycleRule", "UpdateArtifactLifecycleRule", "DeleteArtifactLifecycleRule",
+		"GetStorageDomainRoutingRule", "UpdateStorageDomainRoutingRule", "DeleteStorageDomainRoutingRule":
 		return true
 	}
 	return false
