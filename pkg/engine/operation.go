@@ -518,7 +518,7 @@ func (e *Executor) runSingleBinding(ctx context.Context, req Request, step spec.
 			hookCalls = append(hookCalls, failingHookCalls...)
 			actions := append(append([]ecerrors.Action(nil), result.Actions...), hookCalls...)
 			if len(actions) == 0 {
-				actions = actionsFromError(err, transition.Call)
+				return nil, err
 			}
 			return nil, ecerrors.WithActions(err, actions)
 		}

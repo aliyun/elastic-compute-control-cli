@@ -684,10 +684,11 @@ probes:
     request:
       InstanceId: $.instance
       RuleId: $.id
+    hooks:
+      after: [normalize_storage_domain_routing_detail]
     response:
       item: $
       request_id: $.RequestId
-      id: $.RuleId
       fields:
         id: $.RuleId
         instance: $.InstanceId
@@ -1070,6 +1071,7 @@ bindings:
     api: UpdateStorageDomainRoutingRule
     hooks:
       before: [preserve_storage_domain_routes]
+      record_api_calls: true
       api_calls:
         - hook: preserve_storage_domain_routes
           api: GetStorageDomainRoutingRule
