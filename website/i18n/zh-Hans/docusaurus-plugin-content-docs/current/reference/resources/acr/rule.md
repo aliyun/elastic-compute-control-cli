@@ -105,7 +105,7 @@ ecctl acr rule create [flags]
 ecctl acr rule update <id> [flags]
 ```
 
-更新所选 --rule-type 类型的规则（sync 规则不支持更新，请删除后重建；storage-domain-routing 先读取当前路由表并保留未指定的条目）
+更新所选 --rule-type 类型的规则（sync 规则不支持更新，请删除后重建；storage-domain-routing 先读取当前路由表，未指定的条目基于该预检快照保留；完整路由表为非原子替换，并发更新可能相互覆盖，请将同一规则的更新跨 CLI、控制台与自动化串行执行）
 
 - 类型：`mutation` · 风险：medium
 
@@ -160,7 +160,7 @@ ecctl acr rule update <id> [flags]
 | `--repo-tag-filter-pattern` | string |  | 扫描规则仓库版本过滤表达式 |
 | `--repository` | string |  | 镜像仓库 ID（RepoId；仅 build 与 trigger 规则必填） |
 | `--retention-tag-count` | integer |  | 保留的最新版本数量（enable_delete_tag 为 true 时必填） |
-| `--route` | string |  | 存储域名路由变更（可重复 --route）；+ 按 endpoint-type、instance-domain、storage-domain 新增或更新条目，- 按 endpoint-type、instance-domain 删除条目；未指定的条目保持不变 |
+| `--route` | string |  | 存储域名路由变更（可重复 --route）；+ 按 endpoint-type、instance-domain、storage-domain 新增或更新条目，- 按 endpoint-type、instance-domain 删除条目；未指定的条目基于预检读取的快照保留，完整路由表为非原子替换（并发更新可能相互覆盖，请串行执行同一规则的更新） |
 | `--rule-name` | string |  | 规则名称（scan RuleName / chain Name / sync SyncRuleName） |
 | `--scan-scope` | string |  | 扫描规则作用范围 |
 | `--schedule-time` | string |  | 生命周期自动执行周期（auto 为 true 时必填） |
