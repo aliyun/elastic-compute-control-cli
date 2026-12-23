@@ -278,6 +278,8 @@ steps:
       id: { type: string, prefix: "rst-" }
       status: { eq: SUCCESS }
       progress: { eq: 1 }
+    capture:
+      conflict_first_task_id: id
 
   - name: conflict second sync fails
     depends_on: [conflict first sync succeeds]
@@ -316,8 +318,32 @@ steps:
   # ListRepoSyncTask is newest-first. Pagination reads must wait for every
   # task-creating step so a concurrent create cannot shift the head between
   # page 1 and page 2 and repeat the same task ID on the next page.
-  - name: list first page
+  # Create-command completion does not guarantee list visibility either: the
+  # list index can lag a terminal task (observed live: page 1 total=4, page 2
+  # total=5 with the late-indexed task inserted at the head, repeating the
+  # page-1 ID). Both page reads therefore also wait for a bounded stabilization
+  # poll that only passes once every created task is visible in one list read.
+  - name: list visibility stable
     depends_on: [manual sync create, rule sync create, conflict second sync fails, cancel window create without wait]
+    run: >
+      ecctl acr sync-task list
+      --instance {{.prerequisites.acr.sync_task_image.instance_id}}
+      --limit 100
+    poll:
+      interval: 5s
+      timeout: 120s
+    expect:
+      $.sync_tasks: { type: array, len: 5 }
+      $.total: { eq: 5 }
+    assert:
+      - 'len($.sync_tasks[?(@.id == "{{.manual_task_id}}")]) == 1'
+      - 'len($.sync_tasks[?(@.id == "{{.rule_task_id}}")]) == 1'
+      - 'len($.sync_tasks[?(@.id == "{{.conflict_first_task_id}}")]) == 1'
+      - 'len($.sync_tasks[?(@.id == "{{.conflict_task_id}}")]) == 1'
+      - 'len($.sync_tasks[?(@.id == "{{.cancel_task_id}}")]) == 1'
+
+  - name: list first page
+    depends_on: [list visibility stable]
     run: >
       ecctl acr sync-task list
       --instance {{.prerequisites.acr.sync_task_image.instance_id}}
@@ -335,7 +361,7 @@ steps:
       first_page_task_id: $.sync_tasks[0].id
 
   - name: list second page
-    depends_on: [list first page]
+    depends_on: [list visibility stable, list first page]
     run: >
       ecctl acr sync-task list
       --instance {{.prerequisites.acr.sync_task_image.instance_id}}
