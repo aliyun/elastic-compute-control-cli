@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	stderrors "errors"
+	"math"
 	"reflect"
 	"testing"
 
@@ -151,6 +152,11 @@ func TestEnsureACRNamespaceEmptyRejectsUnprovableEmpty(t *testing.T) {
 		{"RequestId": "req-list", "TotalCount": int64(-1)},
 		{"RequestId": "req-list", "TotalCount": float64(-1)},
 		{"RequestId": "req-list", "TotalCount": float64(0.5)},
+		{"RequestId": "req-list", "TotalCount": math.NaN()},
+		{"RequestId": "req-list", "TotalCount": math.Inf(1)},
+		{"RequestId": "req-list", "TotalCount": math.Inf(-1)},
+		{"RequestId": "req-list", "TotalCount": math.MaxFloat64},
+		{"RequestId": "req-list", "TotalCount": float64(1e300)},
 		{"RequestId": "req-list", "TotalCount": "1.5"},
 		{"RequestId": "req-list", "TotalCount": "-1"},
 		{"RequestId": "req-list", "TotalCount": json.Number("many")},
