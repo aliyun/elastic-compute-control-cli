@@ -14,6 +14,19 @@ kind：`regional`；identity.field：`id`；identity.prefix：`crecr-`（RuleId 
 
 本文件描述 `ecctl acr event-rule` 的 interface 级命令设计：每个操作对应哪些 ACR API、参数契约、条件必填、分页与输出归一、等待与错误归一。最终字段名与参数细节在资源 spec（`specs/acr/event-rule.yaml`，无 parent）中定义；实现时生成中文资源参考文档 `website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/resources/acr/event-rule.md`。
 
+## 本轮续办范围（2026-12-23 · 仅离线 · 续办单 29cf1512）
+
+本资源的设计与验收已在原单 978ca409 获维护者批准（批准稿 sha256 `a15b13c79e20…`，2026-12-21），并已完成实现、离线门禁与实测：run `249live2`（cn-beijing / public，13/13 步通过，ACR 与 EventBridge 双端清理已核实，清理日记 0 项）即为该资源生命周期与配对清理的实测证据。本节把**历史已交付实施**与**本轮待办**分开，下文各操作契约、校验与清理语义均为已批准且已实测的内容，本轮不改契约。
+
+本轮（续办单 29cf1512，维护者 2026-12-23 18:59 回复 `fc1cf67a` 授权）仅承接**一轮离线修复与证据复用**，沿用唯一草稿 PR #318，不新建工单/PR：
+
+- 备份原候选 head `89c4f296`（base `f1824345` / tree `afb0e13`）后同步最新 origin/main `97f1511`，解决冲突并保留主干有效变更，按仓库要求重建生成物（`make generate`）。
+- 排查并修复 CodeQL High #6（`go/weak-sensitive-data-hashing`）与 PR #318 未结审查意见，定位 `specs/acr/event-pair.go:166`（配对指纹 `sha256.Sum256(raw)`）。修复须**保持配对指纹协议、双端清理保护与全部行为一致**（规范化 JSON 内容、摘要、校验分支、错误码、调用序列不变），不得以关闭告警/压制扫描/削弱校验代替修复。
+- 补充分支与等价性离线回归，合并为一个修复批次，按新候选完成正式离线验证（`make review-final`）。
+- 直接复用 `249live2` 的 13 步实测与双端清理证据：核验原始报告（sha256 `495c9e3b…`）、清理记录（sha256 `64366f60…`）与新候选等价性，保留原时间/轮次/清理并明确标注复用。
+
+**本轮准入边界**：本设计批准**不授权**任何新增 live 运行、云调用、实测、购买、资源变更、清理重放、额外预算，也不授权推送/合并/发布。下文「验证与清理（E2E）」描述的 live 方案为**历史 249live2 实测**的记录，本轮仅复用其证据、零云调用；配对证据复用仍须在承接 live 节点取得绑定该节点与新候选的 `approve_acr_event_pair` 结构化批准（零云复用绑定卡）。等价性须离线证明：重基与 CodeQL 修复不改变 249live2 所验证的消费面行为（指纹黄金向量、错误分支、调用序列逐一对照）；无法证明时保留阻塞并说明精确缺口，不以复用伪装重跑。
+
 ## 设计目标与范围
 
 覆盖 Issue #249 验收的 4 个公开 API，收敛为 4 个 CLI 操作（list/get/update/delete），事件历史作为查询的附加视图：
@@ -212,7 +225,7 @@ canonical 用例 `e2e/cases/acr/event-rule-lifecycle.yaml`（一个资源一个 
 
 本轮在私有 prerequisites.acr.event_rule 中提供 rule_id、eventbridge_rule_name、eventbridge_fingerprint，明确获得两端授权后才设置 allow_pair_delete=true。绑定同一运行的 --cleanup-journal，禁止 --keep。先验证快照，再在首次写操作前持久化联合删除命令。按原始地域、surface 和二进制摘要恢复。哪个服务已清理以查询结果为准。两端分别回读并核销同一条记录，单侧 NotFound 不得核销。不得用原始 API 替代登记命令，不扫删其他规则，不直接操作通知目标或受保护实例。
 
-**live 授权前置（当前状态）**：维护者已确认执行端签发服务与 STS 身份核验恢复，凭证不再构成阻塞。但本轮设计修订**不授权**更新/删除规则、发送通知或执行新增 live 运行：live_e2e 仍须先取得「维护者授权的专用一次性规则 + 隔离通知目标」的明确授权，缺失时继续离线工作并按真实阻塞建立人工 Gate，不得以凭证可用推定操作授权。
+**live 授权前置（当前状态）**：维护者已确认执行端签发服务与 STS 身份核验恢复，凭证不再构成阻塞。本轮（续办 29cf1512）为仅离线修复 + 证据复用轮：`249live2` 已使用维护者授权的专用一次性规则完成实测与双端清理（规则已删除、清理日记 0 项），本轮**不执行新增 live 运行、零云调用**，直接复用该实测与清理证据。设计批准与凭证可用均**不授权**更新/删除规则、发送通知或新增 live；配对证据复用须在承接 live 节点取得绑定该节点与新候选的 `approve_acr_event_pair` 结构化批准（零云复用绑定卡），并离线证明新候选与 249live2 候选的消费面等价。证据不足或等价性无法证明时，保留阻塞并说明精确缺口，不以复用伪装重跑，不请求新的写入或删除权限。
 
 ## 待核实契约（live 观察项，不阻塞设计）
 
@@ -247,3 +260,4 @@ canonical 用例 `e2e/cases/acr/event-rule-lifecycle.yaml`（一个资源一个 
 - 先例：`specs/acr/rule.yaml` 与 `docs/design/acr/rule.md`（产品级规则资源、派生 get、opt-in workflow hook step、无分页 list、cr HTTP200 业务码归一、force 预检）；`specs/acr/repository-build-record.yaml`/`docs/design/acr/repository-build-record.md`（--with-* 附加视图、require_when 条件必填、页码分页、live 观察项不阻塞设计）；`specs/ecs/command.yaml`/`docs/design/ecs/command.md`（get --with-results 与 list --invocations 模式切换）；`specs/acr/instance_endpoint.go`（param_style=json 数组 Go hook 折叠点键）；`docs/design/cli-design-rules.md`（Action 词表、分页、--with-*、--filter、delete --force=false、章节顺序）。
 - 既有授权与实证：本工作项 clarify 分类（taskType=resource_new、cr/2018-12-01、4 接口无 Create/Get）；E2E 测试身份 pin 与共享保护实例标识（cn-beijing Enterprise_Basic RUNNING，lookup-only）仅存执行端私有配置与 run-local 私有记录。Workspace 记忆 `b732b220`（cr HTTP200 业务码归一）、`584bc5d5`（instance endpoint param_style=json 折叠点键）、`b5832e8a`（离线 Go 探针方法）。
 - 2026-12-21 只读复核（R3 配对清理补丁接入后）：**候选基线** `b1dd30e65964fddb01289c015efdf6b743a5f7e3`（#298），当时 origin/main 与之一致；**送审前复核时主干**已前移至 `9805d5d9e4a762510a6718665cc3aab7b2024e5f`（#294 `pkg/engine` 拒绝路径修复），`b1dd30e..9805d5d` 仅含 `pkg/engine/engine.go`、`pkg/engine/operation.go`、`pkg/engine/binding_boundary_test.go`，不触及本资源 spec、hook、元数据锁与覆盖登记。两处 `internal/openapimeta/manifest.json` 的 revision 均为 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`（364 产品/28078 操作，候选侧 `make metadata-check` 通过），锁内 4 个 EventCenter API 与 EventBridge GetRule/ListRules/DeleteRule 的必填性、授权项与官方文档逐项一致。以上为带版本号的核验记录，不把候选基线表述为当前主干；重基到复核时主干由 implement_candidate 执行。契约核准以官方文档+锁内元数据为准；live 观察项留 live_e2e（须先取得专用规则、隔离通知目标与双端清理的一次性明确授权）。
+- 2026-12-23 只读复核（续办 29cf1512 离线修复轮）：原候选 head `89c4f296dfe67a527eaf6d2885050780150bda7d`（base `f1824345f2ecc2f5c2d2913f8d5b0a5a4c4d8743` / tree `afb0e1319185ee334b16f8be0e7a977d94795917`）已过期；本轮重基目标为核验时 origin/main `97f1511abe2dfa40908b333fac1c74d0e449d10b`。`f1824345..97f1511` 含 5 提交（#322/#316 storage-domain-routing、#314 parse5 安全升级、#317 custom-domain、#319 sync-task），不触及本资源消费面（`specs/acr/event-rule.{yaml,go}`、`event-pair.go`、`pkg/aliyun/acr_event_rule.go`、配对 DeleteRule 重试抑制、e2e runner/journalcmd）的契约；冲突仅落在共享追加型文件（`e2e/coverage.yaml`、`e2e/sweep.yaml`、`specs/acr/product.yaml`、`pkg/i18n/i18n.go`、`pkg/spec/catalog_generated.go`、`drift-baseline.json`、`pkg/aliyun/fcsandbox_{team,template}.go`、中英文参考/示例索引），按保留主干有效变更 + 重建生成物处理。两处 `internal/openapimeta/manifest.json` revision 均为 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`，cr/2018-12-01 四个 EventCenter API 与 EventBridge GetRule/ListRules/DeleteRule 契约不变。以上为带版本号与日期的核验记录，不把固定基线表述为始终有效的当前主干；重基与冲突解决由 implement_candidate 执行，主干再前移按常设规则自动同步。
