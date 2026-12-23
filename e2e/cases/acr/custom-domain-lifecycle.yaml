@@ -6,8 +6,11 @@
 # declared as the acr.custom_domain lookup prerequisite (never created or
 # deleted here). The run-scoped subdomain is covered by the wildcard certificate.
 # create binds cert A, update rebinds to cert B (distinct fingerprint), delete
-# unbinds, and get confirms NotFound. No DNS is configured and no website is
-# served; this is API-level bind/read/unbind only.
+# unbinds, and get confirms NotFound. Unbound update returns NotFound
+# (DOMAIN_NOT_EXIST); unbound delete is an idempotent success with no side
+# effects (a DOMAIN_NOT_EXIST business error from delete still maps to
+# NotFound as a compatibility fallback, covered by offline unit tests). No DNS
+# is configured and no website is served; this is API-level bind/read/unbind only.
 resource: acr/custom-domain
 execution: dag
 needs: [acr_custom_domain_instance]
@@ -103,6 +106,7 @@ steps:
       $.error.kind: { eq: not_found }
       $.error.code: { eq: NotFound }
       $.actions[0].action_name: { eq: GetInstanceCustomizedDomain }
+      $.actions[0].code: { eq: DOMAIN_NOT_EXIST }
       $.actions[0].request_id: { type: string, min_len: 1 }
 
   # Read-only absence probe: a domain that was never bound returns NotFound.
@@ -119,3 +123,37 @@ steps:
     expect:
       $.error.kind: { eq: not_found }
       $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: GetInstanceCustomizedDomain }
+      $.actions[0].code: { eq: DOMAIN_NOT_EXIST }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
+  # Unbound mutation probes: update rejects the absent binding while delete is
+  # idempotent success. Neither step creates a binding.
+  - name: update absent domain not found
+    depends_on: [create]
+    run: >
+      ecctl acr instance custom-domain update
+      {{.resource_prefix}}-absent.{{.prerequisites.acr.custom_domain.domain_zone}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry
+      --cert-id {{.prerequisites.acr.custom_domain.cert_id}}
+      --region ap-southeast-1
+    exit: 4
+    expect:
+      $.error.kind: { eq: not_found }
+      $.error.code: { eq: NotFound }
+      $.actions[0].action_name: { eq: UpdateInstanceCustomizedDomain }
+      $.actions[0].code: { eq: DOMAIN_NOT_EXIST }
+      $.actions[0].request_id: { type: string, min_len: 1 }
+
+  - name: delete absent domain idempotent success
+    depends_on: [create]
+    run: >
+      ecctl acr instance custom-domain delete
+      {{.resource_prefix}}-absent.{{.prerequisites.acr.custom_domain.domain_zone}}
+      --instance {{.stack.acr_custom_domain_instance}}
+      --module Registry --region ap-southeast-1
+    expect:
+      $.deleted: { eq: true }
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteInstanceCustomizedDomain")]) == 1'

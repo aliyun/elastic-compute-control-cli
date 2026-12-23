@@ -602,26 +602,26 @@ resources:
         create:
           status: live-pass
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
-          time: "2026-12-15T21:15:46+08:00"
+          fingerprint: sha256:4df6e55f5d805558485a9cf2c24741e58a189f34e0f7221d0118c2fb53dd350d
+          time: "2026-12-23T10:40:59+08:00"
           reason: live-verified
         delete:
           status: live-pass
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
-          time: "2026-12-15T21:15:46+08:00"
+          fingerprint: sha256:4df6e55f5d805558485a9cf2c24741e58a189f34e0f7221d0118c2fb53dd350d
+          time: "2026-12-23T10:40:59+08:00"
           reason: live-verified
         get:
           status: live-pass
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
-          time: "2026-12-15T21:15:46+08:00"
+          fingerprint: sha256:4df6e55f5d805558485a9cf2c24741e58a189f34e0f7221d0118c2fb53dd350d
+          time: "2026-12-23T10:40:59+08:00"
           reason: live-verified
         update:
           status: live-pass
           case: cases/acr/custom-domain-lifecycle.yaml
-          fingerprint: sha256:40d5c7e615afe39ff56ed6a1f0a0fcb48e307e3cc0f2a803e0ea10cb3dd149e0
-          time: "2026-12-15T21:15:46+08:00"
+          fingerprint: sha256:4df6e55f5d805558485a9cf2c24741e58a189f34e0f7221d0118c2fb53dd350d
+          time: "2026-12-23T10:40:59+08:00"
           reason: live-verified
     endpoint:
       operations:

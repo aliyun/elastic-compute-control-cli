@@ -51,6 +51,17 @@ func TestACRCustomDomainSuccessResponsePasses(t *testing.T) {
 	}
 }
 
+func TestACRCustomDomainDeleteUnboundSuccessPasses(t *testing.T) {
+	caller := &OpenAPICaller{Product: "cr", Resource: "custom-domain", Region: "ap-southeast-1", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: `{"Code":"success","IsSuccess":true,"RequestId":"req-1"}`}}
+	resp, err := caller.CallRaw(context.Background(), "DeleteInstanceCustomizedDomain", map[string]any{"InstanceId": "cri-123", "ModuleName": "Registry", "Domain": "absent.example.com"})
+	if err != nil {
+		t.Fatalf("unbound delete success response rejected: %v", err)
+	}
+	if resp["Code"] != "success" || resp["IsSuccess"] != true {
+		t.Fatalf("response = %#v", resp)
+	}
+}
+
 func TestACRCustomDomainAbsenceScopedToCustomDomainResource(t *testing.T) {
 	for _, tc := range []struct{ product, resource, api, code string }{
 		{"cr", "instance", "GetInstanceCustomizedDomain", "DOMAIN_NOT_EXIST"},
