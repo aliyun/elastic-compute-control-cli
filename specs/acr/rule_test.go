@@ -1204,3 +1204,173 @@ func TestRejectStorageDomainRoutingList(t *testing.T) {
 		t.Fatalf("list rejection must not call the cloud: %#v", caller.calls)
 	}
 }
+
+type ruleGetCaller struct {
+	calls     []string
+	requests  []map[string]any
+	responses []map[string]any
+	errs      []error
+}
+
+func (c *ruleGetCaller) Call(_ context.Context, api string, request map[string]any) (map[string]any, error) {
+	c.calls = append(c.calls, api)
+	c.requests = append(c.requests, request)
+	var err error
+	if len(c.errs) > 0 {
+		err = c.errs[0]
+		c.errs = c.errs[1:]
+	}
+	if len(c.responses) == 0 {
+		return map[string]any{}, err
+	}
+	response := c.responses[0]
+	c.responses = c.responses[1:]
+	return response, err
+}
+
+func executeStorageDomainRoutingGet(t *testing.T, caller *ruleGetCaller, input map[string]any) (engine.Result, error) {
+	t.Helper()
+	resource, err := spec.LoadResource("..", "acr", "rule")
+	if err != nil {
+		t.Fatalf("load spec: %v", err)
+	}
+	input["rule_type"] = "storage-domain-routing"
+	return engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "get", Input: input})
+}
+
+func storageDomainRoutingProbeResponse(ruleID string, routes ...map[string]any) map[string]any {
+	items := make([]any, 0, len(routes))
+	for _, route := range routes {
+		items = append(items, route)
+	}
+	response := map[string]any{
+		"RequestId": "req-get", "Code": "success", "InstanceId": "cri-1",
+		"CreateTime": 1700000000000, "ModifyTime": 1700000000001, "Routes": items,
+	}
+	if ruleID != "" {
+		response["RuleId"] = ruleID
+	}
+	return response
+}
+
+func TestStorageDomainRoutingProbeInstanceLevelMissingRuleID(t *testing.T) {
+	route := map[string]any{"EndpointType": "Internet", "InstanceDomain": "acr.example.com", "StorageDomain": "https://oss.example.com"}
+	t.Run("empty RuleId with routes shows routes without id", func(t *testing.T) {
+		response := storageDomainRoutingProbeResponse("", route)
+		response["RuleId"] = ""
+		caller := &ruleGetCaller{responses: []map[string]any{response}}
+		result, err := executeStorageDomainRoutingGet(t, caller, map[string]any{"instance": "cri-1"})
+		if err != nil {
+			t.Fatalf("get err = %v", err)
+		}
+		if _, fabricated := result.Item["id"]; fabricated {
+			t.Fatalf("empty RuleId must not fabricate an id: %#v", result.Item)
+		}
+		routes, _ := result.Item["routes"].([]map[string]any)
+		if len(routes) != 1 || routes[0]["storage_domain"] != "https://oss.example.com" {
+			t.Fatalf("routes must be shown: %#v", result.Item["routes"])
+		}
+		if _, sent := caller.requests[0]["RuleId"]; sent {
+			t.Fatalf("instance-level get must not send RuleId: %#v", caller.requests[0])
+		}
+	})
+	t.Run("missing RuleId with routes shows routes without id", func(t *testing.T) {
+		caller := &ruleGetCaller{responses: []map[string]any{storageDomainRoutingProbeResponse("", route)}}
+		result, err := executeStorageDomainRoutingGet(t, caller, map[string]any{"instance": "cri-1"})
+		if err != nil {
+			t.Fatalf("get err = %v", err)
+		}
+		if _, fabricated := result.Item["id"]; fabricated {
+			t.Fatalf("missing RuleId must not fabricate an id: %#v", result.Item)
+		}
+		if routes, _ := result.Item["routes"].([]map[string]any); len(routes) != 1 {
+			t.Fatalf("routes must be shown: %#v", result.Item["routes"])
+		}
+	})
+	t.Run("present RuleId keeps id and routes", func(t *testing.T) {
+		caller := &ruleGetCaller{responses: []map[string]any{storageDomainRoutingProbeResponse("crsdr-1", route)}}
+		result, err := executeStorageDomainRoutingGet(t, caller, map[string]any{"instance": "cri-1"})
+		if err != nil {
+			t.Fatalf("get err = %v", err)
+		}
+		if result.Item["id"] != "crsdr-1" {
+			t.Fatalf("id = %#v, want crsdr-1", result.Item["id"])
+		}
+	})
+	t.Run("empty response is not found", func(t *testing.T) {
+		caller := &ruleGetCaller{responses: []map[string]any{{"RequestId": "req-get", "Code": "success", "Routes": []any{}}}}
+		_, err := executeStorageDomainRoutingGet(t, caller, map[string]any{"instance": "cri-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "NotFound" || appErr.ExitCode() != 4 {
+			t.Fatalf("err = %v, want NotFound exit 4", err)
+		}
+	})
+	t.Run("by-id empty RuleId is not found", func(t *testing.T) {
+		response := storageDomainRoutingProbeResponse("", route)
+		response["RuleId"] = ""
+		caller := &ruleGetCaller{responses: []map[string]any{response}}
+		_, err := executeStorageDomainRoutingGet(t, caller, map[string]any{"instance": "cri-1", "id": "crsdr-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "NotFound" || appErr.ExitCode() != 4 {
+			t.Fatalf("err = %v, want NotFound exit 4", err)
+		}
+	})
+	t.Run("business failure passes through", func(t *testing.T) {
+		caller := &ruleGetCaller{errs: []error{ecerrors.Service("InternalError", "internal error", false)}}
+		_, err := executeStorageDomainRoutingGet(t, caller, map[string]any{"instance": "cri-1"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.Payload().Code != "InternalError" || appErr.ExitCode() != 2 {
+			t.Fatalf("err = %v, want InternalError exit 2", err)
+		}
+	})
+	t.Run("true not found passes through", func(t *testing.T) {
+		caller := &ruleGetCaller{errs: []error{ecerrors.NotFound("InvalidInstanceStorageDomainRoutingRule.NotFound", "absent")}}
+		_, err := executeStorageDomainRoutingGet(t, caller, map[string]any{"instance": "cri-1", "id": "crsdr-missing"})
+		var appErr *ecerrors.AppError
+		if !asAppError(err, &appErr) || appErr.ExitCode() != 4 {
+			t.Fatalf("err = %v, want NotFound exit 4", err)
+		}
+	})
+}
+
+func TestNormalizeStorageDomainRoutingDetailHook(t *testing.T) {
+	hook, ok := spechooks.AfterProbeHook("acr", "rule", "normalize_storage_domain_routing_detail")
+	if !ok {
+		t.Fatal("normalize_storage_domain_routing_detail hook is missing")
+	}
+	routes := []map[string]any{{"endpoint_type": "Internet", "instance_domain": "acr.example.com", "storage_domain": "https://oss.example.com"}}
+	withID := map[string]any{"id": "crsdr-1", "routes": routes}
+	noIDWithRoutes := map[string]any{"routes": routes}
+	noIDNoRoutes := map[string]any{"instance": "cri-1"}
+	t.Run("instance level keeps id-less items only with routes", func(t *testing.T) {
+		result, err := hook(context.Background(), nil, map[string]any{}, []map[string]any{withID, noIDWithRoutes, noIDNoRoutes})
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if !result.Filtered || len(result.Items) != 2 {
+			t.Fatalf("result = %#v, want withID and noIDWithRoutes", result)
+		}
+		if _, fabricated := result.Items[1]["id"]; fabricated {
+			t.Fatalf("must not fabricate an id: %#v", result.Items[1])
+		}
+	})
+	t.Run("by id drops id-less items", func(t *testing.T) {
+		result, err := hook(context.Background(), nil, map[string]any{"id": "crsdr-1"}, []map[string]any{withID, noIDWithRoutes, noIDNoRoutes})
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if !result.Filtered || len(result.Items) != 1 || result.Items[0]["id"] != "crsdr-1" {
+			t.Fatalf("result = %#v, want only withID", result)
+		}
+	})
+	t.Run("does not mutate source items", func(t *testing.T) {
+		source := map[string]any{"routes": routes}
+		_, err := hook(context.Background(), nil, map[string]any{}, []map[string]any{source})
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+		if _, added := source["id"]; added {
+			t.Fatalf("hook must not mutate the source item: %#v", source)
+		}
+	})
+}

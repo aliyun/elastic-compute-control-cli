@@ -448,3 +448,25 @@ func TestBeforeHookRejectionWithoutRecordAPICallsReturnsErrorUnchanged(t *testin
 		t.Fatalf("result.Actions mutated: %#v", result.Actions)
 	}
 }
+
+func TestBeforeHookPureInputRejectionWithRecordAPICallsReportsNoSyntheticAction(t *testing.T) {
+	rejection := ecerrors.Client("PureInputRejected", "rejected before any cloud call")
+	spechooks.RegisterBeforeOperation("engine-dedupe-probe", "pure-input", "reject-before-call", func(context.Context, spechooks.OperationCaller, map[string]any) (map[string]any, error) {
+		return nil, rejection
+	})
+	binding := spec.Binding{
+		API:   "UpdateStorageDomainRoutingRule",
+		Hooks: spec.BindingHooks{Before: []string{"reject-before-call"}, RecordAPICalls: true},
+	}
+	result := &Result{}
+	err := runDedupeBinding(t, "pure-input", dedupeProbeCaller{response: map[string]any{"RequestId": "req-none"}}, result, binding)
+	if err != rejection {
+		t.Fatalf("pure-input rejection must return the hook error unchanged: %v", err)
+	}
+	if actions := rejection.Actions(); len(actions) != 0 {
+		t.Fatalf("rejection must not carry actions: %#v", actions)
+	}
+	if len(result.Actions) != 0 {
+		t.Fatalf("result.Actions mutated: %#v", result.Actions)
+	}
+}

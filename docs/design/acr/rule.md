@@ -250,7 +250,7 @@ canonical 用例 `e2e/cases/acr/rule-lifecycle.yaml`（一个资源一个 canoni
 - lifecycle Scope/ScheduleTime 完整枚举（元数据未列枚举，用户指南证实 INSTANCE/NAMESPACE/REPO 与每周/每月）；DryRun 回读与 NextTime 行为；EnableDeleteTag 缺省/显式 false/true 的实际 RPC 编码及结果（缺省与 false 是否可在绑定中等价处理）。
 - sync 同账号跨实例 INITIATIVE 规则创建的实际约束；ListRepoSyncRule 的 SyncDirection/CrossUser 实际值；省略 `--sync-trigger` 时服务端实际 SyncTrigger 值。
 - CreateTime/ModifiedTime 实际单位（文档 UNIX 毫秒）。
-- storage-domain-routing：实际前缀（文档 Create 示例 `crsdr-` vs Get 示例 `crasr-`）——核实前不硬校验、以真实 RuleId 回读清理，冲突按 E2E step 9，核实后收敛前缀校验并更新设计与 spec；单/多规则模型与省略 RuleId 返回形态；不存在 RuleId 的 Update/Delete 形态（决定是否需族映射）；Create 已有规则行为；写白名单（本轮 live 授权预检）；空表 `[]` 响应（仅记录）。
+- storage-domain-routing：实际前缀（文档 Create 示例 `crsdr-` vs Get 示例 `crasr-`）——核实前不硬校验、以真实 RuleId 回读清理，冲突按 E2E step 9，核实后收敛前缀校验并更新设计与 spec；单/多规则模型（省略ID的Get若成功且Routes有效非空，缺或空RuleId也展示路由，不补ID。按ID读、写后回读、删除等待与错误处理不变）；不存在 RuleId 的 Update/Delete 形态（决定是否需族映射）；Create 已有规则行为；写白名单（本轮 live 授权预检）；空表 `[]` 响应（仅记录）。
 - BSS CreateInstance 下单/自动支付实际行为与到 RUNNING 时长；RefundInstance 退订受理、实付退款与产品支持限制（直销客户约束）；advanced 新实例上 chain/sync 能力回读（不应再现 INSATNCE_UNSUPPORT_CAPABILITY）。
 
 ## 暂不进入主命令面的 API

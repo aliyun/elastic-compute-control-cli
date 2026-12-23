@@ -22,6 +22,7 @@ func init() {
 	spechooks.RegisterBeforeOperation("acr", "rule", "resolve_storage_domain_routes", resolveACRStorageDomainRoutes)
 	spechooks.RegisterBeforeOperation("acr", "rule", "preserve_storage_domain_routes", preserveACRStorageDomainRoutes)
 	spechooks.RegisterBeforeOperation("acr", "rule", "reject_storage_domain_routing_list", rejectACRStorageDomainRoutingList)
+	spechooks.RegisterAfterProbe("acr", "rule", "normalize_storage_domain_routing_detail", normalizeACRStorageDomainRoutingDetail)
 }
 
 const (
@@ -600,6 +601,9 @@ func resolveACRStorageDomainRoutes(_ context.Context, _ spechooks.OperationCalle
 		return nil, err
 	}
 	if len(routes) == 0 {
+		// StorageDomainRouteRequired is a hook-level defensive message. The CLI
+		// require_when on create (rule_type=storage-domain-routing -> route) fires
+		// first, so a missing --route surfaces as MissingParameter before this hook.
 		return nil, acrRuleClientError("StorageDomainRouteRequired")
 	}
 	if err := rejectDuplicateACRStorageDomainKeys(routes); err != nil {
@@ -620,6 +624,9 @@ func preserveACRStorageDomainRoutes(ctx context.Context, caller spechooks.Operat
 		return nil, err
 	}
 	if len(changes) == 0 {
+		// StorageDomainRouteChangeRequired is a hook-level defensive message. The CLI
+		// require_when on update (rule_type=storage-domain-routing -> route_changes)
+		// fires first, so a missing --route surfaces as MissingParameter before this hook.
 		return nil, acrRuleClientError("StorageDomainRouteChangeRequired")
 	}
 	changed := make([]acrStorageDomainRoute, 0, len(changes))
@@ -668,6 +675,29 @@ func preserveACRStorageDomainRoutes(ctx context.Context, caller spechooks.Operat
 
 func rejectACRStorageDomainRoutingList(_ context.Context, _ spechooks.OperationCaller, _ map[string]any) (map[string]any, error) {
 	return nil, acrRuleClientError("StorageDomainRoutingListUnsupported")
+}
+
+// normalizeACRStorageDomainRoutingDetail enforces the storage-domain-routing Get
+// identity contract the spec schema cannot express conditionally on the input.
+// The shared probe omits a response-level id so an instance-level Get (omitted
+// RuleId) that succeeds with valid non-empty Routes but a missing or empty RuleId
+// still surfaces the routes without fabricating an ID. A by-ID read, post-write
+// readback, or delete wait (requested id non-empty) keeps the original semantics:
+// an item without an id is dropped so the workflow reports NotFound. An empty
+// response (no id and no routes) is dropped for both forms.
+func normalizeACRStorageDomainRoutingDetail(_ context.Context, _ spechooks.OperationCaller, input map[string]any, items []map[string]any) (spechooks.AfterProbeResult, error) {
+	requestedID := stringValue(input["id"])
+	kept := make([]map[string]any, 0, len(items))
+	for _, item := range items {
+		if stringValue(item["id"]) != "" {
+			kept = append(kept, item)
+			continue
+		}
+		if requestedID == "" && len(acrRuleAnySlice(item["routes"])) > 0 {
+			kept = append(kept, item)
+		}
+	}
+	return spechooks.AfterProbeResult{Items: kept, Filtered: true}, nil
 }
 
 func requireACRStorageDomainRoutingType(request map[string]any) error {
