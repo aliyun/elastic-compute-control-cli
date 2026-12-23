@@ -78,6 +78,7 @@ ecctl schema --list acr
 | `repository build-record` | `list`, `get`, `create`, `cancel`, `logs` |
 | `repository release` | `list`, `delete` |
 | `rule` | `list`, `get`, `create`, `update`, `delete` |
+| `sync-task` | `create`, `get`, `list`, `cancel` |
 
 Instance `create` subscribes to a paid enterprise edition instance and `delete`
 refunds and releases it; `delete --delete-option default-oss-bucket` optionally

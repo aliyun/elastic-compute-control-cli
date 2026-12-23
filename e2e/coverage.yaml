@@ -4,10 +4,10 @@ generated:
   cases_dir: cases
 summary:
   surface: public
-  resources: 79
-  operations: 365
+  resources: 80
+  operations: 369
   missing_cases: 5
-  passed: 341
+  passed: 345
   not_passed: 19
 exclusions:
   - resource: acr/artifact-build-task
@@ -802,6 +802,32 @@ resources:
           case: cases/acr/rule-lifecycle.yaml
           fingerprint: sha256:3dd0310529d1698ea5c67c2dce8ecc273915ca95d2959c6ad225aa9629201f82
           time: "2026-12-22T18:23:48+08:00"
+          reason: live-verified
+    sync-task:
+      operations:
+        cancel:
+          status: live-pass
+          case: cases/acr/sync-task-lifecycle.yaml
+          fingerprint: sha256:0daddae8b19d4bcd8768470f81ade911a9496d01d051c70599c76602afab25bd
+          time: "2026-12-23T12:12:31+08:00"
+          reason: live-verified
+        create:
+          status: live-pass
+          case: cases/acr/sync-task-lifecycle.yaml
+          fingerprint: sha256:0daddae8b19d4bcd8768470f81ade911a9496d01d051c70599c76602afab25bd
+          time: "2026-12-23T12:12:31+08:00"
+          reason: live-verified
+        get:
+          status: live-pass
+          case: cases/acr/sync-task-lifecycle.yaml
+          fingerprint: sha256:0daddae8b19d4bcd8768470f81ade911a9496d01d051c70599c76602afab25bd
+          time: "2026-12-23T12:12:31+08:00"
+          reason: live-verified
+        list:
+          status: live-pass
+          case: cases/acr/sync-task-lifecycle.yaml
+          fingerprint: sha256:0daddae8b19d4bcd8768470f81ade911a9496d01d051c70599c76602afab25bd
+          time: "2026-12-23T12:12:31+08:00"
           reason: live-verified
   agentrun:
     sandbox:

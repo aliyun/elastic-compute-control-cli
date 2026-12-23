@@ -3268,6 +3268,72 @@
       ]
     },
     {
+      "product": "acr",
+      "resource": "sync-task",
+      "binding": "cancel_sync_task",
+      "api": "CancelRepoSyncTask",
+      "parameters": [
+        "InstanceId",
+        "SyncTaskId"
+      ],
+      "covered": [
+        "InstanceId",
+        "SyncTaskId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "sync-task",
+      "binding": "create_manual_sync_task",
+      "api": "CreateRepoSyncTask",
+      "parameters": [
+        "InstanceId",
+        "Override",
+        "Priority",
+        "RepoId",
+        "Tag",
+        "TargetInstanceId",
+        "TargetNamespace",
+        "TargetRegionId",
+        "TargetRepoName",
+        "TargetTag",
+        "TargetUserId"
+      ],
+      "covered": [
+        "InstanceId",
+        "Override",
+        "Priority",
+        "RepoId",
+        "Tag",
+        "TargetInstanceId",
+        "TargetNamespace",
+        "TargetRegionId",
+        "TargetRepoName",
+        "TargetTag",
+        "TargetUserId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "sync-task",
+      "binding": "create_rule_sync_task",
+      "api": "CreateRepoSyncTaskByRule",
+      "parameters": [
+        "InstanceId",
+        "Priority",
+        "RepoId",
+        "SyncRuleId",
+        "Tag"
+      ],
+      "covered": [
+        "InstanceId",
+        "Priority",
+        "RepoId",
+        "SyncRuleId",
+        "Tag"
+      ]
+    },
+    {
       "product": "agentrun",
       "resource": "sandbox",
       "binding": "create_sandbox",

@@ -792,6 +792,7 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 		resource == "acr/privatelink-endpoint-service" ||
 		resource == "acr/build-record" ||
 		resource == "acr/artifact-subscription-task" ||
+		resource == "acr/sync-task" ||
 		resource == "rg/policy" ||
 		resource == "rg/version" ||
 		resource == "rg/service-linked-role" ||
@@ -832,6 +833,10 @@ func checkCreateTags(rep *Report, path, step, resource, run string) {
 
 func allowsFixtureOwnedCreate(suite *scenario.Suite, resource string) bool {
 	switch resource {
+	case "acr/sync-task":
+		// cr/2018-12-01 exposes no delete operation for a sync task record. The
+		// run-scoped source/target repositories and instances own its lifetime.
+		return true
 	case "ack/check", "ack/report", "ack/vuls", "lingjun/net-test", "acr/artifact-subscription-task":
 		// These APIs create immutable task/report history and expose no delete
 		// operation. The disposable cluster/node fixture owns their lifetime.
