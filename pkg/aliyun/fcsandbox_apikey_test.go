@@ -3,6 +3,7 @@ package aliyun
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -357,6 +358,52 @@ func TestFCSandboxApiKeyHTTPAbsenceIsScopedToDescribe(t *testing.T) {
 			action := ecerrors.ActionFromError(tc.api, err)
 			if !errors.As(err, &app) || app.Payload().Kind != tc.kind || action.Code != tc.code || action.RequestID != "req-missing" {
 				t.Fatalf("HTTP absence = %v, action=%+v; want %s", err, action, tc.kind)
+			}
+		})
+	}
+}
+
+func TestFCSandboxKeyRedactionHelperContract(t *testing.T) {
+	maskedKey := map[string]any{"apiKeyID": "key-1", "apiKeyMask": "e2b_xxxx****xxxx", "status": "active"}
+	fullKey := map[string]any{"apiKeyID": "key-1", "apiKeyMask": "e2b_xxxx****xxxx", "apiKeyValue": "e2b_plaintext_secret", "status": "active"}
+	for _, tc := range []struct {
+		name     string
+		api      string
+		reveal   bool
+		response map[string]any
+		want     map[string]any
+	}{
+		{"nil response", "DescribeApiKey", false, nil, nil},
+		{"describe masks by default", "DescribeApiKey", false, map[string]any{"apiKey": fullKey}, map[string]any{"apiKey": maskedKey}},
+		{"describe ignores reveal", "DescribeApiKey", true, map[string]any{"apiKey": fullKey}, map[string]any{"apiKey": maskedKey}},
+		{"update ignores reveal", "UpdateApiKey", true, map[string]any{"apiKey": fullKey}, map[string]any{"apiKey": maskedKey}},
+		{"delete ignores reveal", "DeleteApiKey", true, map[string]any{"apiKey": fullKey}, map[string]any{"apiKey": maskedKey}},
+		{"create masks without reveal", "CreateApiKey", false, map[string]any{"apiKey": fullKey}, map[string]any{"apiKey": maskedKey}},
+		{"reset masks without reveal", "ResetApiKey", false, map[string]any{"apiKey": fullKey}, map[string]any{"apiKey": maskedKey}},
+		{"create reveals on request", "CreateApiKey", true, map[string]any{"apiKey": fullKey}, map[string]any{"apiKey": fullKey}},
+		{"reset reveals on request", "ResetApiKey", true, map[string]any{"apiKey": fullKey}, map[string]any{"apiKey": fullKey}},
+		{"list masks every key", "ListApiKeys", true, map[string]any{"apiKeys": []any{fullKey, fullKey}}, map[string]any{"apiKeys": []any{maskedKey, maskedKey}}},
+		{"list keeps non-key entries", "ListApiKeys", true, map[string]any{"apiKeys": []any{fullKey, "opaque", map[string]any{"apiKeyID": "key-2"}}}, map[string]any{"apiKeys": []any{maskedKey, "opaque", map[string]any{"apiKeyID": "key-2"}}}},
+		{"key without plaintext untouched", "DescribeApiKey", false, map[string]any{"apiKey": maskedKey}, map[string]any{"apiKey": maskedKey}},
+		{"unrelated fields untouched", "DescribeApiKey", false, map[string]any{"code": "200", "requestId": "req-1", "apiKey": fullKey}, map[string]any{"code": "200", "requestId": "req-1", "apiKey": maskedKey}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var original map[string]any
+			if tc.response != nil {
+				original = make(map[string]any, len(tc.response))
+				for field, value := range tc.response {
+					original[field] = value
+				}
+			}
+			got := redactSandboxKeyResponse(tc.response, tc.api, tc.reveal)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("redaction = %+v, want %+v", got, tc.want)
+			}
+			if !reflect.DeepEqual(tc.response, original) {
+				t.Fatalf("redaction mutated its input: %+v, want %+v", tc.response, original)
+			}
+			if tc.response != nil && got != nil && reflect.ValueOf(got).Pointer() == reflect.ValueOf(tc.response).Pointer() {
+				t.Fatalf("redaction must return a copied map, not the input")
 			}
 		})
 	}

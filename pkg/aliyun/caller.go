@@ -772,7 +772,7 @@ func (c *OpenAPICaller) CallRaw(ctx context.Context, operation string, request m
 		resp = scrubVolumeResponse(resp)
 	}
 	if c.isFCSandboxAPIKey() {
-		resp = scrubAPIKeyResponse(resp, req.ApiName, revealAPIKeyValue)
+		resp = redactSandboxKeyResponse(resp, req.ApiName, revealAPIKeyValue)
 	}
 	if c.Resource != "" {
 		if err := c.resourceResponseError(req, resp); err != nil {
