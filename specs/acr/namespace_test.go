@@ -2,11 +2,13 @@ package acr
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"reflect"
 	"testing"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
+	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
 )
 
 type acrNamespaceHookCaller struct {
@@ -72,12 +74,22 @@ func TestNormalizeACRDefaultRepoConfigurationPassthrough(t *testing.T) {
 }
 
 func TestEnsureACRNamespaceEmptyAllowsEmptyNamespace(t *testing.T) {
-	for _, total := range []any{"0", 0, float64(0)} {
-		caller := &acrNamespaceHookCaller{response: map[string]any{"RequestId": "req-list", "TotalCount": total}}
+	for _, response := range []map[string]any{
+		{"RequestId": "req-list", "TotalCount": "0"},
+		{"RequestId": "req-list", "TotalCount": 0},
+		{"RequestId": "req-list", "TotalCount": int64(0)},
+		{"RequestId": "req-list", "TotalCount": float64(0)},
+		{"RequestId": "req-list", "TotalCount": json.Number("0")},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": []any{}},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": []map[string]any{}},
+		{"RequestId": "req-list", "TotalCount": "0", "NextToken": ""},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": []any{}, "NextToken": ""},
+	} {
+		caller := &acrNamespaceHookCaller{response: response}
 		request := map[string]any{"InstanceId": "cri-123", "NamespaceName": "ns-1"}
 		resolved, err := ensureACRNamespaceEmpty(context.Background(), caller, request)
 		if err != nil {
-			t.Fatalf("ensure error for TotalCount=%#v: %v", total, err)
+			t.Fatalf("ensure error for response %#v: %v", response, err)
 		}
 		if !reflect.DeepEqual(resolved, request) {
 			t.Fatalf("resolved = %#v, want unchanged request", resolved)
@@ -93,16 +105,80 @@ func TestEnsureACRNamespaceEmptyAllowsEmptyNamespace(t *testing.T) {
 }
 
 func TestEnsureACRNamespaceEmptyRejectsNonEmptyNamespace(t *testing.T) {
-	for _, total := range []any{"3", 2, float64(1)} {
-		caller := &acrNamespaceHookCaller{response: map[string]any{"RequestId": "req-list", "TotalCount": total}}
+	wantMessage := i18n.NewLocalizer("en").Message("DependencyViolation")
+	for _, response := range []map[string]any{
+		{"RequestId": "req-list", "TotalCount": "3"},
+		{"RequestId": "req-list", "TotalCount": 2},
+		{"RequestId": "req-list", "TotalCount": int64(1)},
+		{"RequestId": "req-list", "TotalCount": float64(1)},
+		{"RequestId": "req-list", "TotalCount": json.Number("2")},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": []any{map[string]any{"RepoName": "repo-1"}}},
+		{"RequestId": "req-list", "TotalCount": 0, "Repositories": []map[string]any{{"RepoName": "repo-1"}}},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": []any{}, "NextToken": "token-2"},
+		{"RequestId": "req-list", "TotalCount": 2, "Repositories": []any{map[string]any{"RepoName": "repo-1"}}, "NextToken": "token-2"},
+	} {
+		caller := &acrNamespaceHookCaller{response: response}
 		_, err := ensureACRNamespaceEmpty(context.Background(), caller, map[string]any{"InstanceId": "cri-123", "NamespaceName": "ns-1"})
 		var appErr *ecerrors.AppError
 		if !stderrors.As(err, &appErr) || appErr.Payload().Code != "DependencyViolation" || appErr.ExitCode() != 2 {
-			t.Fatalf("error for TotalCount=%#v = %#v, want DependencyViolation exit 2", total, err)
+			t.Fatalf("error for response %#v = %#v, want DependencyViolation exit 2", response, err)
+		}
+		if appErr.Payload().Message != wantMessage {
+			t.Fatalf("message for response %#v = %q, want %q", response, appErr.Payload().Message, wantMessage)
 		}
 		actions := appErr.Actions()
 		if len(actions) != 1 || actions[0].ActionName != "ListRepository" || actions[0].RequestID != "req-list" {
 			t.Fatalf("actions = %#v", actions)
+		}
+		if len(caller.calls) != 1 || caller.calls[0] != "ListRepository" {
+			t.Fatalf("calls for response %#v = %#v, want only the preflight", response, caller.calls)
+		}
+	}
+}
+
+func TestEnsureACRNamespaceEmptyRejectsUnprovableEmpty(t *testing.T) {
+	wantMessage := i18n.NewLocalizer("en").Message("DependencyViolation")
+	for _, response := range []map[string]any{
+		{"RequestId": "req-list"},
+		{"RequestId": "req-list", "NextToken": "token-2"},
+		{"RequestId": "req-list", "TotalCount": nil},
+		{"RequestId": "req-list", "TotalCount": true},
+		{"RequestId": "req-list", "TotalCount": "many"},
+		{"RequestId": "req-list", "TotalCount": ""},
+		{"RequestId": "req-list", "TotalCount": map[string]any{"count": 0}},
+		{"RequestId": "req-list", "TotalCount": []any{0}},
+		{"RequestId": "req-list", "TotalCount": -1},
+		{"RequestId": "req-list", "TotalCount": int64(-1)},
+		{"RequestId": "req-list", "TotalCount": float64(-1)},
+		{"RequestId": "req-list", "TotalCount": float64(0.5)},
+		{"RequestId": "req-list", "TotalCount": "1.5"},
+		{"RequestId": "req-list", "TotalCount": "-1"},
+		{"RequestId": "req-list", "TotalCount": json.Number("many")},
+		{"RequestId": "req-list", "TotalCount": json.Number("1.5")},
+		{"RequestId": "req-list", "TotalCount": json.Number("-1")},
+		{"RequestId": "req-list", "TotalCount": "0", "NextToken": "token-2"},
+		{"RequestId": "req-list", "TotalCount": float64(0), "Repositories": []any{}, "NextToken": "token-2"},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": "not-an-array"},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": nil},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": map[string]any{}},
+		{"RequestId": "req-list", "TotalCount": "0", "NextToken": 1},
+		{"RequestId": "req-list", "TotalCount": "0", "NextToken": true},
+	} {
+		caller := &acrNamespaceHookCaller{response: response}
+		_, err := ensureACRNamespaceEmpty(context.Background(), caller, map[string]any{"InstanceId": "cri-123", "NamespaceName": "ns-1"})
+		var appErr *ecerrors.AppError
+		if !stderrors.As(err, &appErr) || appErr.Payload().Code != "DependencyViolation" || appErr.ExitCode() != 2 {
+			t.Fatalf("error for response %#v = %#v, want DependencyViolation exit 2", response, err)
+		}
+		if appErr.Payload().Message != wantMessage {
+			t.Fatalf("message for response %#v = %q, want %q", response, appErr.Payload().Message, wantMessage)
+		}
+		actions := appErr.Actions()
+		if len(actions) != 1 || actions[0].ActionName != "ListRepository" || actions[0].RequestID != "req-list" {
+			t.Fatalf("actions = %#v", actions)
+		}
+		if len(caller.calls) != 1 || caller.calls[0] != "ListRepository" {
+			t.Fatalf("calls for response %#v = %#v, want only the preflight", response, caller.calls)
 		}
 	}
 }

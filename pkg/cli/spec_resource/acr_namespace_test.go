@@ -189,6 +189,47 @@ func TestACRNamespaceDeleteRejectsNonEmptyNamespace(t *testing.T) {
 	if len(fake.calls) != 1 || fake.calls[0].operation != "ListRepository" {
 		t.Fatalf("non-empty delete must stop at preflight: %#v", fake.calls)
 	}
+	actions, _ := decodeObject(t, stdout)["actions"].([]any)
+	if len(actions) != 1 {
+		t.Fatalf("rejected delete actions = %#v, want only the preflight; stdout=%s", actions, stdout)
+	}
+	action, _ := actions[0].(map[string]any)
+	if action["action_name"] != "ListRepository" || action["request_id"] != "req-list" {
+		t.Fatalf("rejected delete action = %#v; stdout=%s", action, stdout)
+	}
+}
+
+func TestACRNamespaceDeleteRejectsUnverifiedEmptyNamespace(t *testing.T) {
+	t.Parallel()
+	for _, response := range []map[string]any{
+		{"RequestId": "req-list"},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": []any{map[string]any{"RepoName": "repo-1"}}},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": []any{}, "NextToken": "token-2"},
+		{"RequestId": "req-list", "TotalCount": "-1"},
+		{"RequestId": "req-list", "TotalCount": "0", "Repositories": "not-an-array"},
+	} {
+		fake := &fakeSpecCaller{responses: []map[string]any{response}}
+		runCLI := acrNamespaceCaller(t, fake)
+
+		stdout, _, code := runCLI("acr", "namespace", "delete", "ns-1", "--instance", "cri-123", "--no-wait", "--region", "cn-beijing")
+		if code != 2 {
+			t.Fatalf("delete unverified-empty response %#v exit %d, want 2; stdout=%s", response, code, stdout)
+		}
+		if got := errorCode(t, stdout); got != "DependencyViolation" {
+			t.Fatalf("error.code for response %#v = %q, want DependencyViolation; stdout=%s", response, got, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "ListRepository" {
+			t.Fatalf("unverified-empty delete must stop at preflight for response %#v: %#v", response, fake.calls)
+		}
+		actions, _ := decodeObject(t, stdout)["actions"].([]any)
+		if len(actions) != 1 {
+			t.Fatalf("rejected delete actions for response %#v = %#v, want only the preflight; stdout=%s", response, actions, stdout)
+		}
+		action, _ := actions[0].(map[string]any)
+		if action["action_name"] != "ListRepository" || action["request_id"] != "req-list" {
+			t.Fatalf("rejected delete action for response %#v = %#v; stdout=%s", response, action, stdout)
+		}
+	}
 }
 
 func TestACRNamespaceDeleteForceSkipsPrecheck(t *testing.T) {

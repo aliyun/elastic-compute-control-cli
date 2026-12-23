@@ -71,7 +71,7 @@ Delete a namespace. The empty-namespace check and the deletion are separate API 
 
 | API | When called | Purpose |
 |---|---|---|
-| `ListRepository` | When `--force` is not specified. | reject deletion when the namespace still contains repositories |
+| `ListRepository` | When `--force` is not specified. | Confirm the namespace is empty before deleting it without --force; reject responses that prove repositories exist or do not prove it empty |
 | `DeleteNamespace` | When `--force` is not specified. | Perform the resource operation. |
 | `DeleteNamespace` | When `--force` is specified. | Perform the resource operation. |
 | `GetNamespace` | When `--no-wait` is not specified. | Poll until the resource reaches the target state. (repeated) |
