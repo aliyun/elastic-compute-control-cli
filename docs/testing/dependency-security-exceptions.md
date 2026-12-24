@@ -19,12 +19,12 @@ with reason `not_used` and a link to this entry.
 
 | Alert | Advisory | Severity | Vulnerable function | Affected range | First patched |
 | --- | --- | --- | --- | --- | --- |
-| [120](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/120) | [GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp) | medium | `removeSubsets` | >= 1.5.0, <= 4.0.2 | 4.1.0 |
-| [121](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/121) | [GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj) | medium | `findOne` / `findAll` | >= 1.0.0, <= 4.0.2 | 4.1.0 |
-| [122](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/122) | [GHSA-f3vc-4w2g-4762](https://github.com/advisories/GHSA-f3vc-4w2g-4762) | medium | `getFeed` | >= 1.1.0, <= 4.0.2 | 4.1.0 |
-| [123](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/123) | [GHSA-qx47-vpjg-465w](https://github.com/advisories/GHSA-qx47-vpjg-465w) | medium | `compareDocumentPosition` | >= 3.1.0, <= 4.0.2 | 4.1.0 |
-| [124](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/124) | [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf) | high | `uniqueSort` | >= 1.3.0, <= 4.0.2 | 4.1.0 |
-| [125](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/125) | [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr) | high | `innerText` / `textContent` | >= 2.8.0, <= 4.0.2 | 4.1.0 |
+| [120](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/120) | [GHSA-pvqx-4ghw-x6gp](https://github.com/advisories/GHSA-pvqx-4ghw-x6gp) | medium | `compareDocumentPosition` / `uniqueSort` | >= 1.5.0, <= 4.0.2 | 4.1.0 |
+| [121](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/121) | [GHSA-5pwf-qwq7-cwxj](https://github.com/advisories/GHSA-5pwf-qwq7-cwxj) | medium | `findOne` / `existsOne` / `getElementById` | >= 1.0.0, <= 4.0.2 | 4.1.0 |
+| [122](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/122) | [GHSA-f3vc-4w2g-4762](https://github.com/advisories/GHSA-f3vc-4w2g-4762) | medium | `getText` / `textContent` / `innerText` | >= 1.1.0, <= 4.0.2 | 4.1.0 |
+| [123](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/123) | [GHSA-qx47-vpjg-465w](https://github.com/advisories/GHSA-qx47-vpjg-465w) | medium | `find` / `findAll` and derived helpers | >= 3.1.0, <= 4.0.2 | 4.1.0 |
+| [124](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/124) | [GHSA-42h4-gpjh-8xhf](https://github.com/advisories/GHSA-42h4-gpjh-8xhf) | high | `removeSubsets` | >= 1.3.0, <= 4.0.2 | 4.1.0 |
+| [125](https://github.com/aliyun/elastic-compute-control-cli/security/dependabot/125) | [GHSA-67qx-9g9r-35qr](https://github.com/advisories/GHSA-67qx-9g9r-35qr) | high | `getFeed` (incl. htmlparser2 `parseFeed`) | >= 2.8.0, <= 4.0.2 | 4.1.0 |
 
 `website/package-lock.json` resolves two copies:
 
