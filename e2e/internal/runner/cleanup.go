@@ -395,6 +395,14 @@ func (c *cleanup) pushItemWithFixture(scope *[]*cleanupItem, name, cmd, role str
 	if err != nil {
 		return nil, fmt.Errorf("cleanup lock keys: %w", err)
 	}
+	if journalcmd.IsEventPair(cmd) {
+		if c.journal == "" || cfg.ExpectedBinSHA256 == "" || role != "primary" || c.keep {
+			return nil, fmt.Errorf("event pair requires a durable primary journal with a pinned binary")
+		}
+		if err := journalcmd.ValidateDelete(cmd); err != nil {
+			return nil, err
+		}
+	}
 	if quotaUpdateCandidate(scenario.Step{}, cmd) || quotaDeleteCandidate(cmd) {
 		return nil, fmt.Errorf("Quota mutation cannot be registered as an ordinary finalizer")
 	}
@@ -1497,6 +1505,10 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 							}
 						}
 						res = c.runCommand(commandCtx, bound, command)
+						if err := journalcmd.ConfirmEventPair(it.cmd, res.Exit, res.JSON); err != nil {
+							cancel()
+							return err
+						}
 						if volumeTeamPath != "" && teamDelete && journalfile.IsVolumeTeamChildConflict(res) {
 							if err := journalfile.RecordVolumeTeamConflict(commandCtx, volumeTeamPath, volumeTeamJournal, volumeTeamEntry, bound, res); err != nil {
 								cancel()

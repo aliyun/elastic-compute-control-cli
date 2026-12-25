@@ -98,6 +98,17 @@ ecctl acr instance endpoint update internet --instance <cri-id> --acl-entry +192
 ecctl acr instance endpoint enable --instance <cri-id> --module Chart
 ```
 
+## acr event-rule
+
+Manage event center notification rules of an ACR Enterprise Edition instance by instance and RuleId (list rule summaries, derived get, update event type/scope/channel/config, delete, and attach event history)
+
+```bash
+ecctl acr event-rule list --instance <cri-id>
+ecctl acr event-rule get <crecr-id> --instance <cri-id>
+ecctl acr event-rule update <crecr-id> --instance <cri-id> --event-type cr:Artifact:BuildCompleted --event-scope INSTANCE
+ecctl acr event-rule delete <crecr-id> --instance <cri-id>
+```
+
 ## acr instance
 
 Query Container Registry enterprise edition instances

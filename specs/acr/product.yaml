@@ -16,6 +16,7 @@ resources:
   - artifact-build-task
   - artifact-subscription-task
   - sync-task
+  - event-rule
 description:
   en: Manage Container Registry enterprise edition resources
   zh-CN: 管理容器镜像服务企业版资源

@@ -183,7 +183,14 @@ func Run(ctx context.Context, opt Options) (*report.Run, error) {
 		return setupErr(fmt.Errorf("no cases selected"))
 	}
 	volumeSelected, volumeTeamOwned, ownedProviderTemplateTeam := false, false, false
+	pairSelected := false
 	for _, suite := range suites {
+		if suite.Resource == "acr/event-rule" && !opt.DryRun {
+			if opt.CleanupJournal == "" || opt.Keep || opt.RunID == "" || opt.Surface == "" || !suite.Serial {
+				return setupErr(fmt.Errorf("acr/event-rule requires serial execution, run ID, explicit surface and a retained cleanup journal without --keep"))
+			}
+			pairSelected = true
+		}
 		if suite.Resource == "sandbox/volume" {
 			volumeSelected = true
 			for _, step := range suite.Steps {
@@ -201,7 +208,7 @@ func Run(ctx context.Context, opt Options) (*report.Run, error) {
 		}
 	}
 	binSHA256 := ""
-	if opt.CleanupJournal != "" && !opt.DryRun && (volumeSelected || ownedProviderTemplateTeam) {
+	if opt.CleanupJournal != "" && !opt.DryRun && (volumeSelected || ownedProviderTemplateTeam || pairSelected) {
 		binSHA256, err = journalfile.ExecutableSHA256(opt.EcctlBin)
 		if err != nil {
 			return setupErr(fmt.Errorf("pin cleanup executable: %w", err))
@@ -1555,6 +1562,12 @@ func runCase(
 	data := vars.Clone(base)
 	data["run_name"] = opt.RunName + "-" + caseSlug(s.Resource)
 	data["inputs"] = inputs
+	if s.Resource == "acr/event-rule" && !opt.DryRun {
+		if err := authorizeEventPair(data); err != nil {
+			cr.Status, cr.Error = report.StatusError, err.Error()
+			return cr
+		}
+	}
 	data["team_provider_template_cleanup"] = s.CleanupProviderTemplates
 	if s.Resource == "sandbox/team" || s.Resource == "sandbox/template-cache" || s.Resource == "sandbox/quota" || s.Resource == "sandbox/volume" || s.Resource == "sandbox/api-key" {
 		if err := teamOwnership(data); err != nil {
@@ -2841,6 +2854,10 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 		return sr, false
 	}
 	if res.Exit == 0 && st.Local == nil && !quotaDeleteCandidate(renderedCommand) && !ownedTeamDelete {
+		if err := journalcmd.ConfirmEventPair(renderedCommand, res.Exit, res.JSON); err != nil {
+			sr.Status, sr.Error = report.StatusError, err.Error()
+			return sr, false
+		}
 		if err := cl.satisfy(*scope, renderedCommand, "primary"); err != nil {
 			sr.Status, sr.Error = report.StatusError, "cleanup journal: "+err.Error()
 			return sr, false

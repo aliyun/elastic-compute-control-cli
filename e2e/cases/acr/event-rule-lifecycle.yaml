@@ -1,0 +1,196 @@
+# Canonical acr.event-rule lifecycle. Event center rules expose no public
+# Create API (console-only), so this case never creates a rule, instance,
+# namespace, or repository. It reuses two lookup prerequisites injected only
+# through the executor's local private config:
+#   - acr.instance: the protected Enterprise Edition lookup instance
+#     (instance_id; never deleted or reconfigured).
+#   - acr.event_rule: a maintainer-authorized dedicated one-off rule (rule_id)
+#     whose notification target is an isolated placeholder. The rule is
+#     authorized for deletion this run; delete is the cleanup and it is not
+#     restored afterwards.
+# Sequence: list summaries -> derived get (+ absent negative) -> get
+# --with-records -> list --records history page -> update (+ client-validation
+# negatives) -> delete -> absent readback. UpdateEventCenterRule readback uses
+# ListEventCenterRuleName, which only exposes RuleId/RuleName, so the case
+# asserts presence/name and a successful update action; event type/scope are
+# validated client-side (enum/conditional) and by API acceptance, not read back.
+# Prerequisites must include explicit allow_pair_delete plus the approved
+# original eventbridge_rule_name and eventbridge_fingerprint. Verify both
+# before journaling. The same idempotent teardown requires absence on both
+# sides, including when interrupted between the two provider calls.
+resource: acr/event-rule
+execution: dag
+serial: true
+timeout: 15m
+requires_prerequisites: [acr.instance, acr.event_rule]
+
+steps:
+  - name: list rules
+    run: >
+      ecctl acr event-rule list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    expect:
+      $.event_rules: {type: array, min_len: 1}
+    assert:
+      - 'len($.event_rules[?(@.rule_id == "{{.prerequisites.acr.event_rule.rule_id}}")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListEventCenterRuleName")]) == 1'
+
+  - name: get rule
+    depends_on: [list rules]
+    run: >
+      ecctl acr event-rule get {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --with-eventbridge
+    at: $.event_rule
+    expect:
+      rule_id: {eq: "{{.prerequisites.acr.event_rule.rule_id}}"}
+      rule_name: {eq: "{{.prerequisites.acr.event_rule.eventbridge_rule_name}}"}
+      eventbridge_rule_name: {eq: "{{.prerequisites.acr.event_rule.eventbridge_rule_name}}"}
+      eventbridge_fingerprint: {eq: "{{.prerequisites.acr.event_rule.eventbridge_fingerprint}}"}
+      eventbridge_event_type: {eq: "cr:Artifact:BuildCompleted"}
+    capture:
+      pair_original_name: eventbridge_rule_name
+      pair_fingerprint: eventbridge_fingerprint
+    assert:
+      - 'len($.actions[?(@.action_name == "ListEventCenterRuleName")]) >= 1'
+
+  - name: get absent rule not found
+    depends_on: [get rule]
+    run: >
+      ecctl acr event-rule get crecr-ecctl-e2e-absent-{{.run_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: {eq: not_found}
+      $.error.code: {eq: NotFound}
+
+  - name: get rule with records
+    depends_on: [get absent rule not found]
+    run: >
+      ecctl acr event-rule get {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --with-records --page 1 --limit 100
+    at: $.event_rule
+    expect:
+      rule_id: {eq: "{{.prerequisites.acr.event_rule.rule_id}}"}
+      records: {type: array}
+      records_total: {type: integer, ge: 0}
+      records_page: {eq: 1}
+      records_page_size: {eq: 100}
+    assert:
+      - 'len($.actions[?(@.action_name == "ListEventCenterRecord")]) == 1'
+
+  - name: list event records
+    depends_on: [get rule with records]
+    run: >
+      ecctl acr event-rule list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --records --filter rule-id={{.prerequisites.acr.event_rule.rule_id}}
+      --page 1 --limit 1
+    expect:
+      $.event_records: {type: array}
+      $.total: {type: integer, ge: 0}
+      $.pagination.page: {eq: 1}
+      $.pagination.limit: {eq: 1}
+      $.pagination.returned: {type: integer, ge: 0}
+    assert:
+      - 'len($.actions[?(@.action_name == "ListEventCenterRecord")]) == 1'
+
+  # Reserve both cleanup obligations before dispatching the first mutation.
+  - name: reserve pair cleanup
+    depends_on: [list event records]
+    run: >
+      ecctl acr event-rule get {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --with-eventbridge
+    at: $.event_rule
+    expect:
+      eventbridge_fingerprint: {eq: "{{.pair_fingerprint}}"}
+      eventbridge_rule_name: {eq: "{{.pair_original_name}}"}
+    teardown: >
+      ecctl acr event-rule delete {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --cleanup-eventbridge --eventbridge-rule-name {{.pair_original_name}}
+      --eventbridge-fingerprint {{.pair_fingerprint}}
+
+  - name: update rule
+    depends_on: [reserve pair cleanup]
+    run: >
+      ecctl acr event-rule update {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --event-type cr:Artifact:BuildCompleted
+      --event-scope INSTANCE
+      --rule-name {{.resource_prefix}}-er
+    at: $.event_rule
+    expect:
+      rule_id: {eq: "{{.prerequisites.acr.event_rule.rule_id}}"}
+      rule_name: {eq: "{{.resource_prefix}}-er"}
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateEventCenterRule")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListEventCenterRuleName")]) >= 1'
+
+  - name: update namespace scope without namespaces is rejected
+    depends_on: [update rule]
+    run: >
+      ecctl acr event-rule update {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --event-scope NAMESPACE
+    exit: 1
+    expect:
+      $.error.kind: {eq: client}
+      $.error.code: {eq: MissingParameter}
+
+  - name: update invalid event config is rejected
+    depends_on: [update namespace scope without namespaces is rejected]
+    run: >
+      ecctl acr event-rule update {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --event-config '{"notifyMethod":"http",}'
+    exit: 1
+    expect:
+      $.error.kind: {eq: client}
+      $.error.code: {eq: InvalidEventConfig}
+
+  - name: delete rule
+    depends_on: [update invalid event config is rejected]
+    run: >
+      ecctl acr event-rule delete {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+      --cleanup-eventbridge --eventbridge-rule-name {{.pair_original_name}}
+      --eventbridge-fingerprint {{.pair_fingerprint}}
+    expect:
+      $.deleted: {eq: true}
+      $.event_rule.acr_absent: {eq: true}
+      $.event_rule.eventbridge_absent: {eq: true}
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteEventCenterRule")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListEventCenterRuleName")]) >= 1'
+
+  - name: rule absent after delete
+    depends_on: [delete rule]
+    run: >
+      ecctl acr event-rule get {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: {eq: not_found}
+      $.error.code: {eq: NotFound}
+
+  - name: list rules after delete
+    depends_on: [rule absent after delete]
+    run: >
+      ecctl acr event-rule list
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    assert:
+      - 'len($.event_rules[?(@.rule_id == "{{.prerequisites.acr.event_rule.rule_id}}")]) == 0'
+
+  - name: delete absent rule not found
+    depends_on: [list rules after delete]
+    run: >
+      ecctl acr event-rule delete {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
+    exit: 4
+    expect:
+      $.error.kind: {eq: not_found}
+      $.error.code: {eq: NotFound}
+    assert:
+      - 'len($.actions[?(@.action_name == "DeleteEventCenterRule")]) == 0'
