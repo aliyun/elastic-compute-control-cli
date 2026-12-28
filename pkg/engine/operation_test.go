@@ -436,6 +436,77 @@ func TestMergeProbeResultInitializesMapsAndIgnoresEmptyInputs(t *testing.T) {
 	}
 }
 
+func TestAuthoritativeMergeDropsMissingDeclaredFields(t *testing.T) {
+	probe := spec.Probe{Response: spec.ProbeResponse{
+		ID: "$.BuildRecordId",
+		Fields: map[string]spec.ProbeField{
+			"id":     {Path: "$.BuildRecordId"},
+			"status": {Path: "$.Status"},
+			"image":  {Path: "$.Image"},
+		},
+	}}
+	cases := []struct {
+		name  string
+		items []map[string]any
+		want  map[string]any
+	}{
+		{
+			name:  "missing",
+			items: []map[string]any{{"id": "uuid-1"}},
+			want:  map[string]any{"id": "uuid-1", "build_status": "SUCCESS"},
+		},
+		{
+			name:  "empty",
+			items: []map[string]any{{"id": "uuid-1", "status": ""}},
+			want:  map[string]any{"id": "uuid-1", "build_status": "SUCCESS"},
+		},
+		{
+			name:  "returned",
+			items: []map[string]any{{"id": "uuid-1", "status": "FAILED"}},
+			want:  map[string]any{"id": "uuid-1", "status": "FAILED", "build_status": "SUCCESS"},
+		},
+		{
+			name:  "no items",
+			items: nil,
+			want:  map[string]any{"build_status": "SUCCESS"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			result := Result{Item: map[string]any{
+				"id":           "uuid-1",
+				"status":       "terminal",
+				"build_status": "SUCCESS",
+			}}
+			probeResult := ProbeResult{Items: tc.items}
+			mergeProbeResult(&result, probeResult)
+			applyAuthoritativeProbeFields(&result, probeResult, probe)
+			if !reflect.DeepEqual(result.Item, tc.want) {
+				t.Fatalf("item = %#v, want %#v", result.Item, tc.want)
+			}
+		})
+	}
+}
+
+func TestApplyAuthoritativeProbeFieldsCoversIDAndStateDeclarations(t *testing.T) {
+	probe := spec.Probe{Response: spec.ProbeResponse{ID: "$.BuildRecordId", State: "$.Status"}}
+	result := Result{Item: map[string]any{
+		"id":           "uuid-1",
+		"status":       "terminal",
+		"build_status": "SUCCESS",
+	}}
+	applyAuthoritativeProbeFields(&result, ProbeResult{Items: []map[string]any{{"build_status": "SUCCESS"}}}, probe)
+	if !reflect.DeepEqual(result.Item, map[string]any{"build_status": "SUCCESS"}) {
+		t.Fatalf("item = %#v, want only undeclared build_status", result.Item)
+	}
+
+	empty := Result{}
+	applyAuthoritativeProbeFields(&empty, ProbeResult{}, probe)
+	if empty.Item != nil {
+		t.Fatalf("nil item initialized: %#v", empty.Item)
+	}
+}
+
 func TestAppendWorkflowProbeResultAppendsItemsAndTotals(t *testing.T) {
 	result := Result{
 		Items:     []map[string]any{{"id": "lt-1"}},

@@ -73,11 +73,20 @@ type buildRecordCaller struct {
 	calls                 []buildRecordCall
 	responses             []map[string]any
 	responseWhenExhausted map[string]any
+	errs                  []error
 }
 
 func (c *buildRecordCaller) Call(_ context.Context, operation string, request map[string]any) (map[string]any, error) {
 	c.calls = append(c.calls, buildRecordCall{operation: operation, request: request})
+	var callErr error
+	if len(c.errs) > 0 {
+		callErr = c.errs[0]
+		c.errs = c.errs[1:]
+	}
 	if len(c.responses) == 0 {
+		if callErr != nil {
+			return nil, callErr
+		}
 		if c.responseWhenExhausted != nil {
 			return c.responseWhenExhausted, nil
 		}
@@ -85,6 +94,9 @@ func (c *buildRecordCaller) Call(_ context.Context, operation string, request ma
 	}
 	response := c.responses[0]
 	c.responses = c.responses[1:]
+	if callErr != nil {
+		return nil, callErr
+	}
 	return response, nil
 }
 
@@ -445,5 +457,121 @@ func TestACRBuildRecordLogsNonZeroOffset(t *testing.T) {
 	}
 	if result.Extra["page"] != 1 || result.Extra["page_size"] != 2 || result.Extra["total_count"] != 7 {
 		t.Fatalf("extra = %#v", result.Extra)
+	}
+}
+
+func buildRecordDetailResponseWithoutStatus(recordID, requestID string) map[string]any {
+	detail := buildRecordDetailResponseForID(recordID, requestID)
+	delete(detail, "Status")
+	return detail
+}
+
+func TestACRBuildRecordCreateDetailMissingStatusOmitsStatus(t *testing.T) {
+	emptyStatus := buildRecordDetailResponseForID("uuid-1", "req-detail")
+	emptyStatus["Status"] = ""
+	for _, tc := range []struct {
+		name   string
+		detail map[string]any
+	}{
+		{name: "missing", detail: buildRecordDetailResponseWithoutStatus("uuid-1", "req-detail")},
+		{name: "empty", detail: emptyStatus},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &buildRecordCaller{responses: []map[string]any{
+				{"BuildRecordId": "uuid-1", "Code": "success", "IsSuccess": true, "RequestId": "req-create"},
+				buildRecordStatusResponse("SUCCESS", "req-status"),
+				tc.detail,
+			}}
+			result := executeBuildRecord(t, caller, "create", map[string]any{"instance": "cri-1", "repository": "crr-1", "rule": "crbr-1"})
+			if result.Item["id"] != "uuid-1" || result.Item["build_status"] != "SUCCESS" {
+				t.Fatalf("item = %#v", result.Item)
+			}
+			if _, leaked := result.Item["status"]; leaked {
+				t.Fatalf("detail without Status must omit status, got %#v", result.Item)
+			}
+			if result.Item["start_time"] != 1568718698000 {
+				t.Fatalf("detail fields lost: %#v", result.Item)
+			}
+		})
+	}
+}
+
+func TestACRBuildRecordCancelDetailMissingStatusOmitsStatus(t *testing.T) {
+	emptyStatus := buildRecordDetailResponseForID("uuid-1", "req-detail")
+	emptyStatus["Status"] = ""
+	for _, tc := range []struct {
+		name   string
+		detail map[string]any
+	}{
+		{name: "missing", detail: buildRecordDetailResponseWithoutStatus("uuid-1", "req-detail")},
+		{name: "empty", detail: emptyStatus},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := &buildRecordCaller{responses: []map[string]any{
+				{"Code": "success", "IsSuccess": true, "RequestId": "req-cancel"},
+				buildRecordStatusResponse("CANCELED", "req-status"),
+				tc.detail,
+			}}
+			result := executeBuildRecord(t, caller, "cancel", map[string]any{"instance": "cri-1", "repository": "crr-1", "id": "uuid-1"})
+			if result.Item["build_status"] != "CANCELED" {
+				t.Fatalf("item = %#v", result.Item)
+			}
+			if _, leaked := result.Item["status"]; leaked {
+				t.Fatalf("cancel detail without Status must omit status, got %#v", result.Item)
+			}
+		})
+	}
+}
+
+func TestACRBuildRecordCreateDetailDeclaredFieldsAbsentStaysNotFound(t *testing.T) {
+	caller := &buildRecordCaller{responses: []map[string]any{
+		{"BuildRecordId": "uuid-1", "Code": "success", "IsSuccess": true, "RequestId": "req-create"},
+		buildRecordStatusResponse("SUCCESS", "req-status"),
+		{"Code": "success", "IsSuccess": true, "RequestId": "req-detail"},
+	}}
+	_, err := executeBuildRecordError(t, caller, "create", map[string]any{"instance": "cri-1", "repository": "crr-1", "rule": "crbr-1"}, time.Minute)
+	var appErr *ecerrors.AppError
+	if !stderrors.As(err, &appErr) || appErr.Payload().Code != "NotFound" || appErr.ExitCode() != 4 {
+		t.Fatalf("err = %v, want NotFound exit 4 (authoritative must not change not_found)", err)
+	}
+}
+
+func TestACRBuildRecordCreateDetailNotFoundStaysNotFound(t *testing.T) {
+	caller := &buildRecordCaller{
+		responses: []map[string]any{
+			{"BuildRecordId": "uuid-1", "Code": "success", "IsSuccess": true, "RequestId": "req-create"},
+			buildRecordStatusResponse("SUCCESS", "req-status"),
+		},
+		errs: []error{nil, nil, ecerrors.NotFound("NotFound", "build record not found")},
+	}
+	_, err := executeBuildRecordError(t, caller, "create", map[string]any{"instance": "cri-1", "repository": "crr-1", "rule": "crbr-1"}, time.Minute)
+	var appErr *ecerrors.AppError
+	if !stderrors.As(err, &appErr) || appErr.Payload().Code != "NotFound" || appErr.ExitCode() != 4 {
+		t.Fatalf("err = %v, want NotFound exit 4", err)
+	}
+	wantActions := []string{"CreateBuildRecordByRule", "GetRepoBuildRecordStatus", "GetRepoBuildRecord"}
+	actions := appErr.Actions()
+	if len(actions) != len(wantActions) {
+		t.Fatalf("actions = %#v, want %v", actions, wantActions)
+	}
+	for index, name := range wantActions {
+		if actions[index].ActionName != name {
+			t.Fatalf("actions = %#v, want %v", actions, wantActions)
+		}
+	}
+}
+
+func TestACRBuildRecordCreateDetailServiceErrorPassesThrough(t *testing.T) {
+	caller := &buildRecordCaller{
+		responses: []map[string]any{
+			{"BuildRecordId": "uuid-1", "Code": "success", "IsSuccess": true, "RequestId": "req-create"},
+			buildRecordStatusResponse("SUCCESS", "req-status"),
+		},
+		errs: []error{nil, nil, ecerrors.Service("CloudAPIError", "detail failed", false)},
+	}
+	_, err := executeBuildRecordError(t, caller, "create", map[string]any{"instance": "cri-1", "repository": "crr-1", "rule": "crbr-1"}, time.Minute)
+	var appErr *ecerrors.AppError
+	if !stderrors.As(err, &appErr) || appErr.Payload().Code != "CloudAPIError" || appErr.ExitCode() != 2 {
+		t.Fatalf("err = %v, want CloudAPIError exit 2", err)
 	}
 }

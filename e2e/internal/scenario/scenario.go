@@ -108,10 +108,15 @@ type Step struct {
 // Poll bounds assertion-level retries for a read-only absence-style step.
 // The whole step command re-runs at a fixed interval until every expectation
 // passes or the timeout budget is exhausted. Caselint restricts poll to
-// read-only get/list run commands without teardown.
+// read-only get/list/logs run commands without teardown. Tolerate optionally
+// narrows the retry boundary: when set, only exit-0 attempts whose failed
+// checks are all listed in Tolerate keep polling, and any other failure stops
+// the poll immediately. Each entry names a declared expect path or assert
+// expression of the same step.
 type Poll struct {
-	Interval string `yaml:"interval"`
-	Timeout  string `yaml:"timeout"`
+	Interval string   `yaml:"interval"`
+	Timeout  string   `yaml:"timeout"`
+	Tolerate []string `yaml:"tolerate"`
 }
 
 // MaxPollTimeout caps the cumulative polling budget of a single step.

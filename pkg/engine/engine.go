@@ -967,6 +967,32 @@ func mergeProbeResult(result *Result, probeResult ProbeResult) {
 	}
 }
 
+func applyAuthoritativeProbeFields(result *Result, probeResult ProbeResult, probe spec.Probe) {
+	if result.Item == nil {
+		return
+	}
+	observed := map[string]any{}
+	if len(probeResult.Items) > 0 {
+		observed = probeResult.Items[0]
+	}
+	declared := map[string]bool{}
+	for field := range probe.Response.Fields {
+		declared[field] = true
+	}
+	if probe.Response.ID != "" {
+		declared["id"] = true
+	}
+	if probe.Response.State != "" {
+		declared["status"] = true
+	}
+	for field := range declared {
+		if value, ok := observed[field]; ok && !isEmpty(value) {
+			continue
+		}
+		delete(result.Item, field)
+	}
+}
+
 func appendWorkflowProbeResult(result *Result, probeResult ProbeResult) {
 	if probeResult.NextToken != "" {
 		result.NextToken = probeResult.NextToken

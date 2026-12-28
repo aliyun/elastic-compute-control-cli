@@ -538,32 +538,32 @@ resources:
         cancel:
           status: live-pass
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
-          time: "2026-12-19T05:34:46+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T15:39:45+08:00"
           reason: live-verified
         create:
           status: live-pass
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
-          time: "2026-12-19T05:34:46+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T15:39:45+08:00"
           reason: live-verified
         get:
           status: live-pass
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
-          time: "2026-12-19T05:34:46+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T15:39:45+08:00"
           reason: live-verified
         list:
           status: live-pass
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
-          time: "2026-12-19T05:34:46+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T15:39:45+08:00"
           reason: live-verified
         logs:
           status: live-pass
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:f903f9942ab3184026005d496c334316d095ce4896c7cc4d15191ce28ba7d938
-          time: "2026-12-19T05:34:46+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T15:39:45+08:00"
           reason: live-verified
     chart:
       operations:

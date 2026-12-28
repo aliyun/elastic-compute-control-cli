@@ -60,6 +60,210 @@ steps:
 `,
 		},
 		{
+			name: "read-only logs",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+    expect:
+      $.logs: {type: array}
+`,
+		},
+		{
+			name: "logs with teardown forbidden",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    teardown: ecctl ecs instance delete i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+`,
+			want: true,
+		},
+		{
+			name: "tolerate declared assert",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size >= 1'
+    expect:
+      $.pagination.page_size: {type: integer}
+    assert:
+      - '$.pagination.page_size >= 1'
+`,
+		},
+		{
+			name: "tolerate keeps row count consistency checks non-tolerated",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size >= 1'
+    expect:
+      $.logs: {type: array}
+      $.pagination.page_size: {type: integer, ge: 0}
+    assert:
+      - 'len($.logs) >= $.pagination.page_size && len($.logs) <= $.pagination.page_size'
+      - '$.pagination.page_size >= 1'
+`,
+		},
+		{
+			name: "tolerate covering row count consistency check",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.logs'
+        - '$.pagination.page_size'
+        - '$.pagination.page_size >= 1'
+        - 'len($.logs) >= $.pagination.page_size && len($.logs) <= $.pagination.page_size'
+    expect:
+      $.logs: {type: array}
+      $.pagination.page_size: {type: integer, ge: 0}
+    assert:
+      - 'len($.logs) >= $.pagination.page_size && len($.logs) <= $.pagination.page_size'
+      - '$.pagination.page_size >= 1'
+`,
+			want: true,
+		},
+		{
+			name: "tolerate declared expect path",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size'
+    expect:
+      $.pagination.page_size: {type: integer, ge: 1}
+      $.pagination.page: {type: integer}
+`,
+		},
+		{
+			name: "tolerate undeclared entry",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.other >= 1'
+    expect:
+      $.pagination.page_size: {type: integer}
+    assert:
+      - '$.pagination.page_size >= 1'
+`,
+			want: true,
+		},
+		{
+			name: "tolerate on expected failure exit",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    exit: 4
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size >= 1'
+    expect:
+      $.pagination.page_size: {type: integer}
+    assert:
+      - '$.pagination.page_size >= 1'
+`,
+			want: true,
+		},
+		{
+			name: "tolerate covering every check",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size'
+        - '$.pagination.page_size >= 1'
+    expect:
+      $.pagination.page_size: {type: integer}
+    assert:
+      - '$.pagination.page_size >= 1'
+`,
+			want: true,
+		},
+		{
+			name: "tolerate template entry",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '{{.check}} >= 1'
+    expect:
+      $.pagination.page_size: {type: integer}
+    assert:
+      - '$.pagination.page_size >= 1'
+`,
+			want: true,
+		},
+		{
+			name: "tolerate empty entry",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - ''
+    expect:
+      $.pagination.page_size: {type: integer}
+    assert:
+      - '$.pagination.page_size >= 1'
+`,
+			want: true,
+		},
+		{
 			name: "mutation delete",
 			body: `
 resource: ecs/instance

@@ -96,6 +96,36 @@ steps:
 	}
 }
 
+func TestLoadPollTolerate(t *testing.T) {
+	dir := t.TempDir()
+	p := write(t, dir, "tolerate.yaml", `
+resource: acr/build-record
+steps:
+  - name: read build logs
+    run: ecctl acr repository build-record logs 01A2 --instance cri-1 --offset 0
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size >= 1'
+    expect:
+      $.pagination.page_size: {type: integer}
+    assert:
+      - '$.pagination.page_size >= 1'
+`)
+	s, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll := s.Steps[0].Poll
+	if poll == nil {
+		t.Fatal("poll not parsed")
+	}
+	if len(poll.Tolerate) != 1 || poll.Tolerate[0] != "$.pagination.page_size >= 1" {
+		t.Fatalf("tolerate = %+v, want the declared assert", poll.Tolerate)
+	}
+}
+
 func TestLoadRejectsUnknownPollField(t *testing.T) {
 	dir := t.TempDir()
 	p := write(t, dir, "bad.yaml", `
