@@ -1022,6 +1022,15 @@ if [[ "$*" == *"template-cache list"* ]]; then echo '{"template_caches":[{"id":"
 if [[ "$*" == *"template-cache delete"* ]]; then echo '{"deleted":true}'; exit 0; fi
 if [[ "$*" == *"template create"* ]]; then echo '{"template":{"id":"tpl-1","team_id":"team-owned","build_status":"ready"}}'; exit 0; fi
 if [[ "$*" == *"template get"* ]]; then echo '{"template":{"id":"tpl-1","team_id":"team-owned","build_status":"ready"}}'; exit 0; fi
+if [[ "$*" == *"template list "* && "$*" == *"--openapi=true"* && "$*" == *"--team-id=team-owned"* ]]; then
+  if [[ ! -f "$FAKE_NATIVE_DIR/listed" ]]; then
+    touch "$FAKE_NATIVE_DIR/listed"
+    echo '{"templates":[{"id":"tpl-1","team_id":"team-owned"}],"pagination":{"has_more":false}}'
+  else
+    echo '{"templates":[],"pagination":{"has_more":false}}'
+  fi
+  exit 0
+fi
 if [[ "$*" == *"template delete"* ]]; then echo '{"deleted":true}'; exit 0; fi
 if [[ "$*" == *"team delete"* ]]; then echo '{"deleted":true}'; exit 0; fi
 echo '{"error":{"code":"UnexpectedCommand"}}'; exit 1
@@ -1046,6 +1055,11 @@ echo '{"error":{"code":"UnexpectedCommand"}}'; exit 1
 	calls, err := os.ReadFile(filepath.Join(dir, "full-calls"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	beforeTeamDelete, _, _ := strings.Cut(string(calls), "sandbox team delete team-owned")
+	_, afterTemplateDelete, _ := strings.Cut(beforeTeamDelete, "sandbox template delete tpl-1")
+	if strings.Count(afterTemplateDelete, "sandbox template list ") != 2 {
+		t.Fatalf("expected two template list calls between template and Team deletion: %s", calls)
 	}
 	if strings.Count(string(calls), "sandbox team delete team-owned --timeout 5m --output=json") != 1 {
 		t.Fatalf("existing final Team command was not executed exactly once: %s", calls)

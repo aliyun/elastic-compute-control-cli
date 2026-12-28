@@ -2183,26 +2183,26 @@ resources:
         create:
           status: live-pass
           case: cases/sandbox/template-cache-lifecycle.yaml
-          fingerprint: sha256:5c56bf4e40887b94fe074a539c0da3516917b12104215611a19048db9885783f
-          time: "2026-10-23T06:11:11.220717+08:00"
+          fingerprint: sha256:f2bbe17563e855eef5372110d97003f914db3fadb62f4c51600abff73230a86c
+          time: "2026-12-28T18:11:45.62042401+08:00"
           reason: live-verified
         delete:
           status: live-pass
           case: cases/sandbox/template-cache-lifecycle.yaml
-          fingerprint: sha256:5c56bf4e40887b94fe074a539c0da3516917b12104215611a19048db9885783f
-          time: "2026-10-23T06:11:11.220717+08:00"
+          fingerprint: sha256:f2bbe17563e855eef5372110d97003f914db3fadb62f4c51600abff73230a86c
+          time: "2026-12-28T18:11:45.62042401+08:00"
           reason: live-verified
         get:
           status: live-pass
           case: cases/sandbox/template-cache-lifecycle.yaml
-          fingerprint: sha256:5c56bf4e40887b94fe074a539c0da3516917b12104215611a19048db9885783f
-          time: "2026-10-23T06:11:11.220717+08:00"
+          fingerprint: sha256:f2bbe17563e855eef5372110d97003f914db3fadb62f4c51600abff73230a86c
+          time: "2026-12-28T18:11:45.62042401+08:00"
           reason: live-verified
         list:
           status: live-pass
           case: cases/sandbox/template-cache-lifecycle.yaml
-          fingerprint: sha256:5c56bf4e40887b94fe074a539c0da3516917b12104215611a19048db9885783f
-          time: "2026-10-23T06:11:11.220717+08:00"
+          fingerprint: sha256:f2bbe17563e855eef5372110d97003f914db3fadb62f4c51600abff73230a86c
+          time: "2026-12-28T18:11:45.62042401+08:00"
           reason: live-verified
     volume:
       operations:

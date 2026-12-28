@@ -75,6 +75,22 @@ steps:
     expect:
       $.deleted: {eq: true}
 
+  # The Team can still reference a template after DeleteTemplate succeeds.
+  - name: confirm the owned Team has no remaining templates
+    run: >
+      ecctl sandbox template list --openapi --team-id {{.team_id}}
+      --limit 100 --output=json
+    poll:
+      interval: 2s
+      timeout: 60s
+      tolerate:
+        - 'len($.templates) == 0'
+    expect:
+      $.templates: {type: array}
+      $.pagination.has_more: {eq: false}
+    assert:
+      - 'len($.templates) == 0'
+
   - name: delete Team
     run: ecctl sandbox team delete {{.team_id}} --timeout 5m --output=json
     expect:
