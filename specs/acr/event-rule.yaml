@@ -83,8 +83,8 @@ schema:
     event_config:
       type: string
       description:
-        en: event notification configuration as a JSON string (EventConfig); notifyMethod must be http/https/dingding when present
-        zh-CN: 事件通知配置 JSON 字符串（EventConfig）；notifyMethod 若提供须为 http/https/dingding
+        en: event notification configuration as a JSON string (EventConfig); the top level must be a JSON object (null, arrays, and scalars are rejected) and notifyMethod must be http/https/dingding when present
+        zh-CN: 事件通知配置 JSON 字符串（EventConfig）；顶层须为 JSON 对象（null、数组、标量均拒绝），notifyMethod 若提供须为 http/https/dingding
     rule_id:
       type: string
       description:
@@ -136,21 +136,21 @@ controls:
     type: key_value
     repeatable: true
     description:
-      en: filter expression key=value for event history (event-type/rule-id/repo-namespace/repo)
-      zh-CN: 事件历史过滤表达式 key=value（event-type/rule-id/repo-namespace/repo）
+      en: filter expression key=value for event history (event-type/rule-id/repo-namespace/repo); only valid with --records and rejected in rule-summary mode
+      zh-CN: 事件历史过滤表达式 key=value（event-type/rule-id/repo-namespace/repo）；仅在 --records 事件历史模式有效，规则摘要模式客户端拒绝
   limit:
     type: integer
     default: 100
     max: 100
     description:
-      en: maximum event history records to return per page
-      zh-CN: 每页最多返回的事件历史记录数量
+      en: maximum event history records to return per page; on get, non-default values require --with-records and are rejected otherwise
+      zh-CN: 每页最多返回的事件历史记录数量；get 中非默认值须配合 --with-records，否则客户端拒绝
   page:
     type: integer
     default: 1
     description:
-      en: event history results page to return
-      zh-CN: 返回的事件历史结果页码
+      en: event history results page to return; on get, non-default values require --with-records and are rejected otherwise
+      zh-CN: 返回的事件历史结果页码；get 中非默认值须配合 --with-records，否则客户端拒绝
   force:
     type: boolean
     default: false
@@ -316,6 +316,26 @@ bindings:
       - request: InstanceId
       - request: RuleId
     request_id_from: $.RequestId
+  reject_invalid_record_filter:
+    api: ListEventCenterRecord
+    client_reject: true
+    hooks:
+      before: [reject_invalid_record_filter]
+    request:
+      EventType: $.event_type
+      RuleId: $.rule_id
+      RepoNamespaceName: $.repo_namespace
+      RepoName: $.repo
+    request_id_from: $.RequestId
+  reject_invalid_record_pagination:
+    api: ListEventCenterRecord
+    client_reject: true
+    hooks:
+      before: [reject_invalid_record_pagination]
+    request:
+      PageNo: $.page
+      PageSize: $.limit
+    request_id_from: $.RequestId
 
 operations:
   update:
@@ -447,8 +467,8 @@ operations:
       - ecctl acr event-rule get <crecr-id> --instance <cri-id>
       - ecctl acr event-rule get <crecr-id> --instance <cri-id> --with-records
     description:
-      en: Get an event notification rule by exact RuleId match (derived from the rule list); --with-records attaches the rule's event history
-      zh-CN: 按 RuleId 精确匹配获取事件通知规则（由规则列表派生）；--with-records 附加该规则的事件历史
+      en: Get an event notification rule by exact RuleId match (derived from the rule list); --with-records attaches the rule's event history and is required for non-default --page/--limit
+      zh-CN: 按 RuleId 精确匹配获取事件通知规则（由规则列表派生）；--with-records 附加该规则的事件历史，非默认 --page/--limit 须配合 --with-records
     input:
       fields:
         - id:
@@ -462,6 +482,8 @@ operations:
         - limit
         - page
     workflow:
+      - binding: reject_invalid_record_pagination
+        when: "!input.with_records && has(input.page) && input.page != 1 || !input.with_records && has(input.limit) && input.limit != 100"
       - hook: find_event_rule
         ids:
           - $input.id
@@ -497,8 +519,8 @@ operations:
       - ecctl acr event-rule list --instance <cri-id>
       - ecctl acr event-rule list --instance <cri-id> --records --filter rule-id=<crecr-id> --page 1 --limit 30
     description:
-      en: List event notification rule summaries, or event history records with --records
-      zh-CN: 列出事件通知规则摘要；加 --records 列出事件历史记录
+      en: List event notification rule summaries, or event history records with --records; --filter is only valid with --records
+      zh-CN: 列出事件通知规则摘要；加 --records 列出事件历史记录（--filter 仅在 --records 模式有效）
     input:
       fields:
         - instance:
@@ -518,6 +540,8 @@ operations:
       repo:
         target: repo
     workflow:
+      - binding: reject_invalid_record_filter
+        when: "!input.records && has(input.event_type) || !input.records && has(input.rule_id) || !input.records && has(input.repo_namespace) || !input.records && has(input.repo)"
       - probe: records
         many: true
         when: input.records

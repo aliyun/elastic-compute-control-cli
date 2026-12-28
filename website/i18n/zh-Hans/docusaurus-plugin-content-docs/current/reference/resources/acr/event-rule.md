@@ -35,7 +35,7 @@ ecctl acr event-rule update <id> [flags]
 | `--instance` | string | ✓ | ACR 企业版实例 ID（InstanceId） |
 | `--region` | string | ✓ | Alibaba Cloud region |
 | `--event-channel` | string |  | 事件渠道（EventChannel）；文档唯一取值 EVENT_BRIDGE |
-| `--event-config` | string |  | 事件通知配置 JSON 字符串（EventConfig）；notifyMethod 若提供须为 http/https/dingding |
+| `--event-config` | string |  | 事件通知配置 JSON 字符串（EventConfig）；顶层须为 JSON 对象（null、数组、标量均拒绝），notifyMethod 若提供须为 http/https/dingding |
 | `--event-scope` | string |  | 事件范围（EventScope）；API 默认 INSTANCE |
 | `--event-type` | string |  | 事件类型（EventType） |
 | `--namespaces` | string |  | 规则生效的命名空间（Namespaces，JSON 数组；NAMESPACE/REPO 范围必填） |
@@ -75,7 +75,7 @@ ecctl acr event-rule delete <id> [flags]
 ecctl acr event-rule get <id> [flags]
 ```
 
-按 RuleId 精确匹配获取事件通知规则（由规则列表派生）；--with-records 附加该规则的事件历史
+按 RuleId 精确匹配获取事件通知规则（由规则列表派生）；--with-records 附加该规则的事件历史，非默认 --page/--limit 须配合 --with-records
 
 - 类型：`read` · 风险：low
 
@@ -89,8 +89,8 @@ ecctl acr event-rule get <id> [flags]
 | `--instance` | string | ✓ | ACR 企业版实例 ID（InstanceId） |
 | `--region` | string | ✓ | Alibaba Cloud region |
 | `--fields` | string |  | 要包含的资源字段，使用逗号分隔 |
-| `--limit` | integer |  | 每页最多返回的事件历史记录数量（默认：`100`） |
-| `--page` | integer |  | 返回的事件历史结果页码（默认：`1`） |
+| `--limit` | integer |  | 每页最多返回的事件历史记录数量；get 中非默认值须配合 --with-records，否则客户端拒绝（默认：`100`） |
+| `--page` | integer |  | 返回的事件历史结果页码；get 中非默认值须配合 --with-records，否则客户端拒绝（默认：`1`） |
 | `--with-eventbridge` | boolean |  | 改名前核验 default 总线同名规则，返回不含目标密钥的指纹。须固定账号身份。 |
 | `--with-records` | boolean |  | 在详情中附加该规则的事件历史 |
 
@@ -100,7 +100,7 @@ ecctl acr event-rule get <id> [flags]
 ecctl acr event-rule list [flags]
 ```
 
-列出事件通知规则摘要；加 --records 列出事件历史记录
+列出事件通知规则摘要；加 --records 列出事件历史记录（--filter 仅在 --records 模式有效）
 
 - 类型：`read` · 风险：low
 
@@ -114,7 +114,7 @@ ecctl acr event-rule list [flags]
 | `--instance` | string | ✓ | ACR 企业版实例 ID（InstanceId） |
 | `--region` | string | ✓ | Alibaba Cloud region |
 | `--fields` | string |  | 要包含的资源字段，使用逗号分隔 |
-| `--filter` | key_value |  | 事件历史过滤表达式 key=value（event-type/rule-id/repo-namespace/repo） |
-| `--limit` | integer |  | 每页最多返回的事件历史记录数量（默认：`100`） |
-| `--page` | integer |  | 返回的事件历史结果页码（默认：`1`） |
+| `--filter` | key_value |  | 事件历史过滤表达式 key=value（event-type/rule-id/repo-namespace/repo）；仅在 --records 事件历史模式有效，规则摘要模式客户端拒绝 |
+| `--limit` | integer |  | 每页最多返回的事件历史记录数量；get 中非默认值须配合 --with-records，否则客户端拒绝（默认：`100`） |
+| `--page` | integer |  | 返回的事件历史结果页码；get 中非默认值须配合 --with-records，否则客户端拒绝（默认：`1`） |
 | `--records` | boolean |  | 列出事件历史记录而非规则摘要 |

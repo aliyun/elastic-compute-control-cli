@@ -2465,6 +2465,46 @@
     {
       "product": "acr",
       "resource": "event-rule",
+      "binding": "reject_invalid_record_filter",
+      "api": "ListEventCenterRecord",
+      "parameters": [
+        "EventType",
+        "InstanceId",
+        "PageNo",
+        "PageSize",
+        "RepoName",
+        "RepoNamespaceName",
+        "RuleId"
+      ],
+      "covered": [
+        "EventType",
+        "RepoName",
+        "RepoNamespaceName",
+        "RuleId"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "event-rule",
+      "binding": "reject_invalid_record_pagination",
+      "api": "ListEventCenterRecord",
+      "parameters": [
+        "EventType",
+        "InstanceId",
+        "PageNo",
+        "PageSize",
+        "RepoName",
+        "RepoNamespaceName",
+        "RuleId"
+      ],
+      "covered": [
+        "PageNo",
+        "PageSize"
+      ]
+    },
+    {
+      "product": "acr",
+      "resource": "event-rule",
       "binding": "update_event_rule",
       "api": "UpdateEventCenterRule",
       "parameters": [
