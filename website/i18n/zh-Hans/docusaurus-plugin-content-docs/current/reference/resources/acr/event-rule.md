@@ -49,7 +49,7 @@ ecctl acr event-rule update <id> [flags]
 ecctl acr event-rule delete <id> [flags]
 ```
 
-默认仅删除 ACR 规则。清理 EventBridge 配对规则须提供已核验的快照并显式指定 --cleanup-eventbridge。
+默认仅删除 ACR 规则。清理 EventBridge 配对规则须提供已核验的快照并显式指定 --cleanup-eventbridge。联合清理先核验指纹再按名称删除 EventBridge 规则，两次调用并非原子操作，服务端没有条件删除保障。仅限清理本轮独占的专用配对规则；联合清理确认前，不得通过控制台、CLI 或自动化并发编辑、重建或复用其名称。
 
 - 类型：`mutation` · 风险：high
 - 同步：等待 `absent`（waiter `absent_after_delete`，超时 `300s`）；用 `--no-wait` 跳过等待。
@@ -64,7 +64,7 @@ ecctl acr event-rule delete <id> [flags]
 |---|---|---|---|
 | `--instance` | string | ✓ | ACR 企业版实例 ID（InstanceId） |
 | `--region` | string | ✓ | Alibaba Cloud region |
-| `--cleanup-eventbridge` | boolean |  | 同时清理经核验的 EventBridge 配对规则。须提供原名和更新前指纹，不能与 --no-wait 或 --force 合用。 |
+| `--cleanup-eventbridge` | boolean |  | 同时清理经核验的 EventBridge 配对规则。须提供原名和更新前指纹，不能与 --no-wait 或 --force 合用。指纹核验与按名称删除并非原子操作：DeleteRule 没有条件删除参数，无法排除最后一次核验后的同名替换。仅限本轮独占的专用配对规则；联合清理确认前，不得通过控制台、CLI 或自动化并发编辑、重建或复用其名称。 |
 | `--eventbridge-fingerprint` | string |  | get --with-eventbridge 返回的原始配对指纹 |
 | `--eventbridge-rule-name` | string |  | ACR 改名前记录的 default 总线原规则名 |
 | `--force` | boolean |  | 跳过 CLI 存在性预检，结果由删除 API 决定（默认：`false`） |

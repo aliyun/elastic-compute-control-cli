@@ -110,8 +110,8 @@ controls:
   cleanup_eventbridge:
     type: boolean
     description:
-      en: Also delete the verified EventBridge rule. Requires its original name and pre-update fingerprint. Incompatible with --no-wait and --force.
-      zh-CN: 同时清理经核验的 EventBridge 配对规则。须提供原名和更新前指纹，不能与 --no-wait 或 --force 合用。
+      en: "Also delete the verified EventBridge rule. Requires its original name and pre-update fingerprint. Incompatible with --no-wait and --force. Fingerprint verification and delete-by-name are not atomic: DeleteRule has no conditional-delete parameter, so a same-name replacement after the last check cannot be excluded. Use only this run's exclusive dedicated paired rule, with no concurrent edits, recreation, or name reuse (console, CLI, or automation) until joint cleanup is confirmed."
+      zh-CN: "同时清理经核验的 EventBridge 配对规则。须提供原名和更新前指纹，不能与 --no-wait 或 --force 合用。指纹核验与按名称删除并非原子操作：DeleteRule 没有条件删除参数，无法排除最后一次核验后的同名替换。仅限本轮独占的专用配对规则；联合清理确认前，不得通过控制台、CLI 或自动化并发编辑、重建或复用其名称。"
   eventbridge_rule_name:
     type: string
     description:
@@ -392,8 +392,8 @@ operations:
       - ecctl acr event-rule delete <crecr-id> --instance <cri-id> --force --no-wait
       - ecctl acr event-rule delete <crecr-id> --instance <cri-id> --cleanup-eventbridge --eventbridge-rule-name <original-name> --eventbridge-fingerprint <fingerprint>
     description:
-      en: Delete the ACR rule only by default. Use --cleanup-eventbridge with a verified snapshot to remove the paired rule too.
-      zh-CN: 默认仅删除 ACR 规则。清理 EventBridge 配对规则须提供已核验的快照并显式指定 --cleanup-eventbridge。
+      en: "Delete the ACR rule only by default. Use --cleanup-eventbridge with a verified snapshot to remove the paired rule too. Joint cleanup verifies the fingerprint and then deletes the EventBridge rule by name; these are separate, non-atomic calls and the server offers no conditional delete. Only clean up this run's exclusive dedicated paired rule, with no concurrent edits, recreation, or name reuse (console, CLI, or automation) until joint cleanup is confirmed."
+      zh-CN: "默认仅删除 ACR 规则。清理 EventBridge 配对规则须提供已核验的快照并显式指定 --cleanup-eventbridge。联合清理先核验指纹再按名称删除 EventBridge 规则，两次调用并非原子操作，服务端没有条件删除保障。仅限清理本轮独占的专用配对规则；联合清理确认前，不得通过控制台、CLI 或自动化并发编辑、重建或复用其名称。"
     input:
       fields:
         - id:
