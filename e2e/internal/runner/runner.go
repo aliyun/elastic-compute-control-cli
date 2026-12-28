@@ -1918,8 +1918,11 @@ var teamDeleteBeforeReplayLock = func() {}
 // bounded budget is exhausted. A run-context cancellation stops the retries
 // early and is reported as cancelled instead of exhausted. The report carries
 // the final attempt's full diagnostics plus the attempt count. Caselint
-// confines poll to read-only get/list commands without teardown, so a retry
-// never repeats a mutation.
+// confines poll to read-only get/list/logs commands without teardown, so a
+// retry never repeats a mutation. With poll.tolerate the retry boundary is
+// narrower: only exit-0 attempts whose failed checks are all tolerated keep
+// polling, while errors, unexpected exits, and non-tolerated check failures
+// stop the poll immediately instead of being retried into a later success.
 func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, cl *cleanup, scope *[]*cleanupItem, data map[string]any, st scenario.Step, timeout time.Duration) (report.Step, bool) {
 	if st.Poll == nil {
 		return runStep(ctx, opt, execCfg, cl, scope, data, st, timeout)
@@ -1934,6 +1937,7 @@ func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, c
 	var ok bool
 	attempt := 0
 	cancelled := false
+	stopped := false
 	for attempt = 1; attempt <= maxAttempts; attempt++ {
 		sr, ok = runStep(ctx, opt, execCfg, cl, scope, data, st, timeout)
 		if ok {
@@ -1943,6 +1947,10 @@ func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, c
 			return sr, true
 		}
 		sr.PollAttempts = attempt
+		if !pollFailureTolerated(st, sr) {
+			stopped = true
+			break
+		}
 		if attempt == maxAttempts || time.Since(start) >= budget {
 			break
 		}
@@ -1961,7 +1969,9 @@ func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, c
 		}
 	}
 	outcome := fmt.Sprintf("poll exhausted after %d attempts (interval %s, timeout %s)", attempt, interval, budget)
-	if cancelled {
+	if stopped {
+		outcome = fmt.Sprintf("poll stopped after %d attempts: failure outside poll.tolerate", attempt)
+	} else if cancelled {
 		outcome = fmt.Sprintf("poll cancelled after %d attempts (interval %s, timeout %s): %s", attempt, interval, budget, ctx.Err())
 	}
 	if sr.Error != "" {
@@ -1970,6 +1980,36 @@ func runStepWithPoll(ctx context.Context, opt Options, execCfg execpkg.Config, c
 		sr.Error = outcome
 	}
 	return sr, false
+}
+
+// pollFailureTolerated reports whether a failed poll attempt may be retried.
+// Without poll.tolerate every failure keeps the legacy retry behavior. With
+// tolerate entries only a successful (exit 0) command whose failed checks are
+// all listed in tolerate continues the poll; runner errors, unexpected exit
+// codes, and any non-tolerated check failure stop the poll immediately so a
+// real error or structural anomaly can never be retried into a later success.
+func pollFailureTolerated(st scenario.Step, sr report.Step) bool {
+	if st.Poll == nil || len(st.Poll.Tolerate) == 0 {
+		return true
+	}
+	if sr.Status != report.StatusFail || sr.Error != "" || sr.WantExit != 0 || sr.Exit != 0 {
+		return false
+	}
+	tolerated := make(map[string]bool, len(st.Poll.Tolerate))
+	for _, entry := range st.Poll.Tolerate {
+		tolerated[strings.TrimSpace(entry)] = true
+	}
+	failed := 0
+	for _, check := range sr.Checks {
+		if check.OK {
+			continue
+		}
+		failed++
+		if !tolerated[check.Path] && !tolerated[strings.TrimPrefix(check.Path, "assert: ")] {
+			return false
+		}
+	}
+	return failed > 0
 }
 
 func pollAttemptSummary(sr report.Step) string {

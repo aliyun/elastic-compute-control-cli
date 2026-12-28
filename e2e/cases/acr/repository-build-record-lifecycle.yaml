@@ -239,11 +239,18 @@ steps:
       ecctl acr repository build-record logs {{.build_id}}
       --instance {{.prerequisites.acr.instance.instance_id}}
       --offset 0
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size >= 1'
     expect:
       $.build_record_logs: {type: array}
       $.pagination.page: {type: integer}
-      $.pagination.page_size: {type: integer, ge: 1}
+      $.pagination.page_size: {type: integer}
       $.pagination.total: {type: integer, ge: 0}
+    assert:
+      - '$.pagination.page_size >= 1'
     capture:
       logs_page_size: $.pagination.page_size
 
@@ -254,11 +261,18 @@ steps:
       --instance {{.prerequisites.acr.instance.instance_id}}
       --repository {{.repo_id}}
       --offset 1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size >= 1'
     expect:
       $.build_record_logs: {type: array}
       $.pagination.page: {type: integer}
-      $.pagination.page_size: {type: integer, ge: 1}
+      $.pagination.page_size: {type: integer}
       $.pagination.total: {type: integer, ge: 0}
+    assert:
+      - '$.pagination.page_size >= 1'
 
   - name: raw logs confirms offset request
     depends_on: [read build logs]

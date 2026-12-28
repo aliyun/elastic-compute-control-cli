@@ -180,10 +180,39 @@ closure with each fixture's resource, mode, and lifetime.
   pass or the budget is exhausted (at most `⌊timeout/interval⌋+1` attempts).
   Captures and the report take the final attempt; a timeout failure reports
   the last attempt's full diagnostics and the attempt count. `poll` is only
-  valid on read-only `get`/`list` run commands without teardown, and caselint
+  valid on read-only `get`/`list`/`logs` run commands without teardown, and caselint
   rejects it on mutations, `call`, local actions, or teardown-bearing steps.
   Values must satisfy `0 < interval <= timeout <= 300s`. Steps without `poll`
   keep the existing single-execution behavior.
+
+  When only a specific value check may legitimately lag behind a successful
+  response (for example build logs that are briefly empty right after the
+  build reaches its terminal state), narrow the retry boundary with
+  `poll.tolerate`:
+
+  ```yaml
+  - name: read build logs
+    run: ecctl acr repository build-record logs {{.build_id}} --instance {{.instance_id}} --offset 0
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size >= 1'
+    expect:
+      $.build_record_logs: {type: array}
+      $.pagination.page_size: {type: integer}
+    assert:
+      - '$.pagination.page_size >= 1'
+  ```
+
+  Each `tolerate` entry must name a declared `expect` path or `assert`
+  expression of the same step, and at least one declared check must stay
+  non-tolerated. With `tolerate`, only exit-0 attempts whose failed checks are
+  all tolerated keep polling; unexpected exits, service errors, and any
+  non-tolerated check failure (including structural anomalies) stop the poll
+  immediately and fail. A persistently tolerated failure still fails when the
+  budget is exhausted. `tolerate` is only valid on exit-0 reads. Without
+  `tolerate`, every failed attempt keeps the legacy retry behavior.
 
 ## 6. Design cleanup before mutation
 

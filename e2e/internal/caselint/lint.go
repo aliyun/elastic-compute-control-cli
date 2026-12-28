@@ -915,15 +915,18 @@ func checkCommandShape(rep *Report, suite *scenario.Suite, st scenario.Step, res
 }
 
 // checkPollPolicy enforces the safety boundary of assertion-level polling:
-// only read-only get/list run commands without teardown may retry, so a
+// only read-only get/list/logs run commands without teardown may retry, so a
 // failing assertion can never re-run a mutation or a runner-local action.
+// An optional poll.tolerate narrows the retry boundary to a declared subset of
+// checks; it must name real expect/assert checks, leave at least one structural
+// check non-tolerated, and only applies to a successful (exit 0) read.
 func checkPollPolicy(rep *Report, suite *scenario.Suite, st scenario.Step, info commandInfo, verb string) {
 	if st.Local != nil || !info.Valid || info.Call {
-		rep.add(suite.Path, st.Name, "invalid_poll", "poll requires a parseable resource get/list run command")
+		rep.add(suite.Path, st.Name, "invalid_poll", "poll requires a parseable resource get/list/logs run command")
 		return
 	}
-	if verb != "get" && verb != "list" {
-		rep.add(suite.Path, st.Name, "invalid_poll", fmt.Sprintf("poll is only allowed on read-only get/list commands, got %q", verb))
+	if verb != "get" && verb != "list" && verb != "logs" {
+		rep.add(suite.Path, st.Name, "invalid_poll", fmt.Sprintf("poll is only allowed on read-only get/list/logs commands, got %q", verb))
 		return
 	}
 	if strings.TrimSpace(st.Teardown) != "" || strings.TrimSpace(st.TeardownRegion) != "" {
@@ -933,6 +936,52 @@ func checkPollPolicy(rep *Report, suite *scenario.Suite, st scenario.Step, info 
 	if _, _, err := st.Poll.Durations(); err != nil {
 		rep.add(suite.Path, st.Name, "invalid_poll", err.Error())
 	}
+	checkPollTolerate(rep, suite, st)
+}
+
+// checkPollTolerate validates the optional poll.tolerate retry boundary. Each
+// entry must be a literal (no template) expect path or assert expression
+// declared on the same step, tolerate only applies to a successful exit-0 read,
+// and at least one declared check must stay non-tolerated so a structural
+// anomaly or real error still fails instead of being retried into a success.
+func checkPollTolerate(rep *Report, suite *scenario.Suite, st scenario.Step) {
+	if st.Poll == nil || len(st.Poll.Tolerate) == 0 {
+		return
+	}
+	if st.Exit != nil && *st.Exit != 0 {
+		rep.add(suite.Path, st.Name, "invalid_poll", "poll.tolerate only applies to a successful exit 0 read")
+		return
+	}
+	declared := map[string]bool{}
+	for _, pm := range st.Expect {
+		declared[pm.Path] = true
+	}
+	for _, expr := range st.Assert {
+		declared[expr] = true
+	}
+	tolerated := map[string]bool{}
+	for _, entry := range st.Poll.Tolerate {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			rep.add(suite.Path, st.Name, "invalid_poll", "poll.tolerate entries must be non-empty")
+			return
+		}
+		if strings.Contains(entry, "{{") {
+			rep.add(suite.Path, st.Name, "invalid_poll", fmt.Sprintf("poll.tolerate entry %q must be a literal check, not a template", entry))
+			return
+		}
+		if !declared[entry] {
+			rep.add(suite.Path, st.Name, "invalid_poll", fmt.Sprintf("poll.tolerate entry %q must match a declared expect path or assert", entry))
+			return
+		}
+		tolerated[entry] = true
+	}
+	for check := range declared {
+		if !tolerated[check] {
+			return
+		}
+	}
+	rep.add(suite.Path, st.Name, "invalid_poll", "poll.tolerate must leave at least one declared check non-tolerated")
 }
 
 func parseCommand(run string) commandInfo {
