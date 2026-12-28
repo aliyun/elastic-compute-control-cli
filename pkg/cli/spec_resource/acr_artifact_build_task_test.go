@@ -295,6 +295,77 @@ func TestACRArtifactBuildTaskCancelWaitTimeout(t *testing.T) {
 	}
 }
 
+func TestACRArtifactBuildTaskCancelWaitTimeoutKeepsObservedState(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range []struct{ status, wantState string }{
+		{"TERMINAL", "observed:TERMINAL"},
+		{"terminal", "observed:terminal"},
+		{" terminal ", "observed:terminal"},
+		{"CANCELED", "observed:CANCELED"},
+	} {
+		t.Run(testCase.status, func(t *testing.T) {
+			fake := &fakeSpecCaller{
+				responses:             []map[string]any{{"RequestId": "req-cancel", "Code": "success", "IsSuccess": true}},
+				responseWhenExhausted: fakeACRArtifactBuildTask("i2a-1yu", testCase.status),
+			}
+			runCLI := acrArtifactBuildTaskCaller(t, fake)
+
+			stdout, _, code := runCLI("acr", "artifact-build-task", "cancel", "i2a-1yu", "--instance", "cri-123", "--timeout", "50ms", "--region", "cn-beijing")
+			if code != 3 {
+				t.Fatalf("cancel wait timeout exit %d, want 3; stdout=%s", code, stdout)
+			}
+			out := decodeObject(t, stdout)
+			errObj, _ := out["error"].(map[string]any)
+			if errObj["code"] != "WaitTimeout" || errObj["current_state"] != testCase.wantState {
+				t.Fatalf("error = %#v, want WaitTimeout with current_state %q; stdout=%s", errObj, testCase.wantState, stdout)
+			}
+			if _, ok := out["build_task"]; ok {
+				t.Fatalf("timeout must not fabricate a task view: %s", stdout)
+			}
+			if fake.calls[0].operation != "CancelArtifactBuildTask" {
+				t.Fatalf("calls = %#v", fake.calls)
+			}
+			for _, call := range fake.calls[1:] {
+				if call.operation != "GetArtifactBuildTask" {
+					t.Fatalf("calls = %#v, want only readbacks after cancel", fake.calls)
+				}
+			}
+		})
+	}
+}
+
+func TestACRArtifactBuildTaskSentinelInternalErrorStaysCloudAPIError(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range []struct {
+		action string
+		api    string
+		args   []string
+	}{
+		{"get", "GetArtifactBuildTask", []string{"acr", "artifact-build-task", "get", "abt-absent-sentinel", "--instance", "cri-123", "--region", "cn-beijing"}},
+		{"logs", "ListArtifactBuildTaskLog", []string{"acr", "artifact-build-task", "logs", "abt-absent-sentinel", "--instance", "cri-123", "--region", "cn-beijing"}},
+	} {
+		t.Run(testCase.action, func(t *testing.T) {
+			fake := &fakeSpecCaller{errors: []error{
+				ecerrors.Service("CloudAPIError", "internal", false,
+					ecerrors.WithRequestID("req-sentinel"),
+					ecerrors.WithRawCause("InternalError", "internal")),
+			}}
+			runCLI := acrArtifactBuildTaskCaller(t, fake)
+
+			stdout, _, code := runCLI(testCase.args...)
+			if code != 2 {
+				t.Fatalf("sentinel %s exit %d, want 2 (InternalError must not normalize to NotFound); stdout=%s", testCase.action, code, stdout)
+			}
+			if got := errorCode(t, stdout); got != "CloudAPIError" {
+				t.Fatalf("error.code = %q, want CloudAPIError; stdout=%s", got, stdout)
+			}
+			if len(fake.calls) != 1 || fake.calls[0].operation != testCase.api {
+				t.Fatalf("sentinel %s must stop after the read-only probe with no cancel write: %#v", testCase.action, fake.calls)
+			}
+		})
+	}
+}
+
 func TestACRArtifactBuildTaskCancelBusinessErrorPassesThrough(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{errors: []error{

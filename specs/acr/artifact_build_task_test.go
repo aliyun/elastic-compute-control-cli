@@ -2,10 +2,13 @@ package acr
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
+	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/spec"
 	spechooks "github.com/aliyun/elastic-compute-control-cli/specs"
 )
@@ -26,9 +29,14 @@ func TestNormalizeACRArtifactBuildTaskWaitStatus(t *testing.T) {
 		{"id": "i2a-2", "status": "BUILDING"},
 		{"id": "i2a-3", "status": "SUCCESS"},
 		{"id": "i2a-4", "status": "failed"},
-		{"id": "i2a-5", "status": " CANCELED "},
-		{"id": "i2a-6", "status": ""},
-		{"id": "i2a-7"},
+		{"id": "i2a-5", "status": " Success "},
+		{"id": "i2a-6", "status": " FAILED "},
+		{"id": "i2a-7", "status": " CANCELED "},
+		{"id": "i2a-8", "status": "TERMINAL"},
+		{"id": "i2a-9", "status": " terminal "},
+		{"id": "i2a-10", "status": "SOMETHING_NEW"},
+		{"id": "i2a-11", "status": ""},
+		{"id": "i2a-12"},
 	}
 	result, err := hook(context.Background(), nil, map[string]any{}, items)
 	if err != nil {
@@ -37,7 +45,7 @@ func TestNormalizeACRArtifactBuildTaskWaitStatus(t *testing.T) {
 	if !result.Filtered || len(result.Items) != len(items) {
 		t.Fatalf("result = %#v", result)
 	}
-	wantStatus := []string{"pending", "building", "terminal", "terminal", "terminal", "", ""}
+	wantStatus := []string{"pending", "building", "terminal", "terminal", "terminal", "terminal", "observed:CANCELED", "observed:TERMINAL", "observed:terminal", "observed:SOMETHING_NEW", "", ""}
 	for index, item := range result.Items {
 		if item["status"] != wantStatus[index] {
 			t.Fatalf("item %d status = %v, want %q", index, item["status"], wantStatus[index])
@@ -68,13 +76,17 @@ type artifactBuildTaskCall struct {
 }
 
 type artifactBuildTaskCaller struct {
-	calls     []artifactBuildTaskCall
-	responses []map[string]any
+	calls                 []artifactBuildTaskCall
+	responses             []map[string]any
+	responseWhenExhausted map[string]any
 }
 
 func (c *artifactBuildTaskCaller) Call(_ context.Context, operation string, request map[string]any) (map[string]any, error) {
 	c.calls = append(c.calls, artifactBuildTaskCall{operation: operation, request: request})
 	if len(c.responses) == 0 {
+		if c.responseWhenExhausted != nil {
+			return c.responseWhenExhausted, nil
+		}
 		return map[string]any{}, nil
 	}
 	response := c.responses[0]
@@ -286,5 +298,128 @@ func TestACRArtifactBuildTaskCancelNoWaitReadsBackOnce(t *testing.T) {
 	}
 	if len(result.Actions) != 2 {
 		t.Fatalf("actions = %#v", result.Actions)
+	}
+}
+
+func executeArtifactBuildTaskCancelWait(t *testing.T, caller *artifactBuildTaskCaller, timeout time.Duration) (engine.Result, error) {
+	t.Helper()
+	restore := engine.SetTimeScaleForTest(0.001)
+	defer restore()
+	return engine.NewExecutor(artifactBuildTaskSpec(t), caller).Execute(context.Background(), engine.Request{
+		Action:  "cancel",
+		Input:   map[string]any{"instance": "cri-1", "build_task_id": "i2a-1yu"},
+		Timeout: timeout,
+	})
+}
+
+func assertArtifactBuildTaskWaitTimeout(t *testing.T, caller *artifactBuildTaskCaller, result engine.Result, err error, wantState string) {
+	t.Helper()
+	var appErr *ecerrors.AppError
+	if !errors.As(err, &appErr) || appErr.Payload().Code != "WaitTimeout" || appErr.ExitCode() != 3 {
+		t.Fatalf("err = %v, want WaitTimeout exit 3", err)
+	}
+	if appErr.Payload().CurrentState != wantState {
+		t.Fatalf("current_state = %q, want %q", appErr.Payload().CurrentState, wantState)
+	}
+	if result.Item != nil || len(result.Items) != 0 {
+		t.Fatalf("timeout must not fabricate a terminal view: %#v", result)
+	}
+	actions := appErr.Actions()
+	if len(actions) < 2 || actions[0].ActionName != "CancelArtifactBuildTask" || actions[0].RequestID != "req-cancel" {
+		t.Fatalf("actions = %#v, want cancel followed by readbacks", actions)
+	}
+	for _, action := range actions[1:] {
+		if action.ActionName != "GetArtifactBuildTask" || action.RequestID != "req-wait" {
+			t.Fatalf("readback actions must keep raw request ids: %#v", actions)
+		}
+	}
+	for _, call := range caller.calls[1:] {
+		if call.operation != "GetArtifactBuildTask" {
+			t.Fatalf("calls = %v, want only readbacks after cancel", artifactBuildTaskCallNames(caller))
+		}
+	}
+}
+
+func TestACRArtifactBuildTaskCancelWaitRejectsTargetConflictVariants(t *testing.T) {
+	for _, testCase := range []struct{ status, wantState string }{
+		{"TERMINAL", "observed:TERMINAL"},
+		{"terminal", "observed:terminal"},
+		{" terminal ", "observed:terminal"},
+	} {
+		t.Run(testCase.status, func(t *testing.T) {
+			caller := &artifactBuildTaskCaller{
+				responses:             []map[string]any{{"Code": "success", "IsSuccess": true, "RequestId": "req-cancel"}},
+				responseWhenExhausted: artifactBuildTaskDetailResponse(testCase.status, "req-wait"),
+			}
+			result, err := executeArtifactBuildTaskCancelWait(t, caller, 50*time.Millisecond)
+			assertArtifactBuildTaskWaitTimeout(t, caller, result, err, testCase.wantState)
+		})
+	}
+}
+
+func TestACRArtifactBuildTaskCancelWaitRejectsUnknownAndEmptyStates(t *testing.T) {
+	for _, testCase := range []struct {
+		name      string
+		response  map[string]any
+		wantState string
+	}{
+		{"canceled", artifactBuildTaskDetailResponse("CANCELED", "req-wait"), "observed:CANCELED"},
+		{"unknown", artifactBuildTaskDetailResponse("SOMETHING_NEW", "req-wait"), "observed:SOMETHING_NEW"},
+		{"empty", artifactBuildTaskDetailResponse("", "req-wait"), ""},
+		{"missing", map[string]any{"BuildTaskId": "i2a-1yu", "Code": "success", "IsSuccess": true, "RequestId": "req-wait"}, ""},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			caller := &artifactBuildTaskCaller{
+				responses:             []map[string]any{{"Code": "success", "IsSuccess": true, "RequestId": "req-cancel"}},
+				responseWhenExhausted: testCase.response,
+			}
+			result, err := executeArtifactBuildTaskCancelWait(t, caller, 50*time.Millisecond)
+			assertArtifactBuildTaskWaitTimeout(t, caller, result, err, testCase.wantState)
+		})
+	}
+}
+
+func TestACRArtifactBuildTaskCancelWaitAcceptsContractTerminalVariants(t *testing.T) {
+	for _, status := range []string{"SUCCESS", " success ", "Failed", " FAILED "} {
+		t.Run(status, func(t *testing.T) {
+			caller := &artifactBuildTaskCaller{responses: []map[string]any{
+				{"Code": "success", "IsSuccess": true, "RequestId": "req-cancel"},
+				artifactBuildTaskDetailResponse(status, "req-wait"),
+				artifactBuildTaskDetailResponse(status, "req-detail"),
+			}}
+			result := executeArtifactBuildTask(t, caller, "cancel", map[string]any{"instance": "cri-1", "build_task_id": "i2a-1yu"})
+			wantCalls := []string{"CancelArtifactBuildTask", "GetArtifactBuildTask", "GetArtifactBuildTask"}
+			gotCalls := artifactBuildTaskCallNames(caller)
+			if len(gotCalls) != len(wantCalls) {
+				t.Fatalf("calls = %v, want %v", gotCalls, wantCalls)
+			}
+			if result.Item["status"] != status {
+				t.Fatalf("readback must keep the raw TaskStatus %q: %#v", status, result.Item)
+			}
+		})
+	}
+}
+
+func TestACRArtifactBuildTaskCancelWaitKeepsPollingActiveStates(t *testing.T) {
+	caller := &artifactBuildTaskCaller{responses: []map[string]any{
+		{"Code": "success", "IsSuccess": true, "RequestId": "req-cancel"},
+		artifactBuildTaskDetailResponse("BUILDING", "req-wait-1"),
+		artifactBuildTaskDetailResponse(" pending ", "req-wait-2"),
+		artifactBuildTaskDetailResponse(" Success ", "req-wait-3"),
+		artifactBuildTaskDetailResponse("SUCCESS", "req-detail"),
+	}}
+	result := executeArtifactBuildTask(t, caller, "cancel", map[string]any{"instance": "cri-1", "build_task_id": "i2a-1yu"})
+	wantCalls := []string{"CancelArtifactBuildTask", "GetArtifactBuildTask", "GetArtifactBuildTask", "GetArtifactBuildTask", "GetArtifactBuildTask"}
+	gotCalls := artifactBuildTaskCallNames(caller)
+	if len(gotCalls) != len(wantCalls) {
+		t.Fatalf("calls = %v, want %v", gotCalls, wantCalls)
+	}
+	for index, want := range wantCalls {
+		if gotCalls[index] != want {
+			t.Fatalf("calls = %v, want %v", gotCalls, wantCalls)
+		}
+	}
+	if result.Item["status"] != "SUCCESS" {
+		t.Fatalf("readback = %#v", result.Item)
 	}
 }

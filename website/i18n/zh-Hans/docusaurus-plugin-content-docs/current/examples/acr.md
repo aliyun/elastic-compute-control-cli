@@ -34,7 +34,7 @@ ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --re
 
 ## acr artifact-build-task
 
-查询 ACR 企业版实例内加速镜像构建任务的详情与构建日志，并取消进行中的任务
+查询 ACR 企业版实例内加速制品构建任务（ArtifactBuildTask）的详情与构建日志并取消任务；区别于加速镜像构建规则（BuildRuleId）与镜像仓库源码构建记录（BuildRecordId）
 
 ```bash
 ecctl acr artifact-build-task get <build-task-id> --instance <cri-id>

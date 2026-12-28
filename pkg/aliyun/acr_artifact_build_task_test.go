@@ -50,6 +50,7 @@ func TestACRArtifactBuildTaskBusinessCodePassthrough(t *testing.T) {
 		{"logs unobserved absence code", "ListArtifactBuildTaskLog", `{"Code":"BUILD_NOT_EXIST","Message":"Build is not exist.","RequestId":"req-1","IsSuccess":false}`, "BUILD_NOT_EXIST"},
 		{"cancel terminal task rejection", "CancelArtifactBuildTask", `{"Code":"IncorrectArtifactBuildTaskStatus","Message":"task status does not support cancel","RequestId":"req-1","IsSuccess":false}`, "IncorrectArtifactBuildTaskStatus"},
 		{"get internal error", "GetArtifactBuildTask", `{"Code":"InternalError","Message":"internal","RequestId":"req-1"}`, "InternalError"},
+		{"logs internal error", "ListArtifactBuildTaskLog", `{"Code":"InternalError","Message":"internal","RequestId":"req-1"}`, "InternalError"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			caller := &OpenAPICaller{Product: "cr", Resource: "artifact-build-task", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}

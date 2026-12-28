@@ -8,8 +8,13 @@ display_name:
   en: accelerated image build task
   zh-CN: 加速镜像构建任务
 description:
-  en: Query details and build logs of accelerated image build tasks in an ACR Enterprise Edition instance and cancel an active task
-  zh-CN: 查询 ACR 企业版实例内加速镜像构建任务的详情与构建日志，并取消进行中的任务
+  en: Query details and build logs of accelerated artifact build tasks (ArtifactBuildTask) in an ACR Enterprise Edition instance and cancel a task; distinct from accelerated image build rules (BuildRuleId) and repository source build records (BuildRecordId)
+  zh-CN: 查询 ACR 企业版实例内加速制品构建任务（ArtifactBuildTask）的详情与构建日志并取消任务；区别于加速镜像构建规则（BuildRuleId）与镜像仓库源码构建记录（BuildRecordId）
+help:
+  en: |
+    Covers accelerated artifact build tasks (ArtifactBuildTask) only. The three build object families in cr/2018-12-01 are distinct and their IDs are not interchangeable: artifact build tasks (BuildTaskId, this resource), accelerated image build rules (BuildRuleId, crabr- prefix, managed by acr repository artifact-build-rule), and repository source build records (BuildRecordId, acr repository build-record). CreateArtifactBuildRule returns only BuildRuleId and GetArtifactBuildRule never returns a task ID; tasks are produced by the accelerated build pipeline after an image push (or a console manual trigger for existing images). There is no public list/create/trigger API for tasks, so BuildTaskId must be provided explicitly together with --instance, from the console or an authorized party; BuildRuleId and BuildRecordId are not substitutes. Cancel waits only for the contract terminal states SUCCESS/FAILED; unknown, empty, or missing statuses keep waiting and a timeout (exit 3) keeps the actual readback.
+  zh-CN: |
+    仅覆盖加速制品构建任务（ArtifactBuildTask）。cr/2018-12-01 中三类构建对象彼此独立、ID 不可互换：制品构建任务（BuildTaskId，本资源）、加速镜像构建规则（BuildRuleId，crabr- 前缀，由 acr repository artifact-build-rule 管理）与镜像仓库源码构建记录（BuildRecordId，acr repository build-record）。CreateArtifactBuildRule 仅返回 BuildRuleId，GetArtifactBuildRule 不返回任务 ID；任务在推送镜像后由加速构建链路产生（存量镜像经控制台手动触发）。公开 API 无任务的 list/create/trigger 能力，BuildTaskId 须与 --instance 一并显式提供，来自控制台或授权方；BuildRuleId 与 BuildRecordId 均不可替代。取消仅等待契约终态 SUCCESS/FAILED；未知、空或缺失状态继续等待，超时（exit 3）保留实际回读。
 examples:
   - ecctl acr artifact-build-task get <build-task-id> --instance <cri-id>
   - ecctl acr artifact-build-task logs <build-task-id> --instance <cri-id> --page 1 --limit 100
@@ -169,13 +174,13 @@ controls:
   no_wait:
     type: boolean
     description:
-      en: skip waiting for the task to leave the active state and read the task back once
-      zh-CN: 跳过等待任务离开活动态，仅回读任务一次
+      en: skip waiting for a contract terminal state (SUCCESS/FAILED) and read the task back once
+      zh-CN: 跳过等待契约终态（SUCCESS/FAILED），仅回读任务一次
   timeout:
     type: duration
     description:
-      en: cancel wait timeout (defaults to 5m)
-      zh-CN: 取消等待超时时间（默认 5m）
+      en: cancel wait timeout (defaults to 5m); on timeout the command exits 3 and keeps the last observed state
+      zh-CN: 取消等待超时时间（默认 5m）；超时以退出码 3 结束并保留最后观察到的状态
   limit:
     type: integer
     default: 100
@@ -270,6 +275,9 @@ operations:
     description:
       en: Get an accelerated image build task
       zh-CN: 查询加速镜像构建任务详情
+    help:
+      en: "Requires an explicit BuildTaskId and --instance (InstanceId). BuildTaskId identifies an accelerated artifact build task; it is not the BuildRuleId of an accelerated image build rule (crabr-, acr repository artifact-build-rule) nor the BuildRecordId of a repository source build record. There is no public list API for tasks: obtain the ID from the console or an authorized party. Read-only; the output keeps the provider TaskStatus verbatim."
+      zh-CN: "须显式提供 BuildTaskId 与 --instance（InstanceId）。BuildTaskId 标识加速制品构建任务，不是加速镜像构建规则的 BuildRuleId（crabr-，acr repository artifact-build-rule），也不是镜像仓库源码构建记录的 BuildRecordId。公开 API 无任务 list 能力：任务 ID 来自控制台或授权方。只读查询，输出保留服务端原始 TaskStatus。"
     input:
       fields:
         - build_task_id:
@@ -289,6 +297,9 @@ operations:
     description:
       en: Read build logs of an accelerated image build task with page-number pagination
       zh-CN: 按页码分页读取加速镜像构建任务的构建日志
+    help:
+      en: "Requires an explicit BuildTaskId and --instance (InstanceId); the ID is an artifact build task ID, not BuildRuleId or BuildRecordId. Page-number pagination only: --page maps Page and --limit maps PageSize (provider upper bound 100; larger values are rejected client-side with exit 1 before any cloud call)."
+      zh-CN: "须显式提供 BuildTaskId 与 --instance（InstanceId）；任务 ID 为制品构建任务 ID，非 BuildRuleId 或 BuildRecordId。仅页码分页：--page 映射 Page，--limit 映射 PageSize（服务端上限 100；超限在发起任何云调用前以退出码 1 客户端拒绝）。"
     input:
       fields:
         - build_task_id:
@@ -314,8 +325,11 @@ operations:
       - ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id>
       - ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> --no-wait
     description:
-      en: Cancel an accelerated image build task; the provider decides whether the task can be canceled, and by default the task is read back after it leaves the active state
-      zh-CN: 取消加速镜像构建任务；是否允许取消由服务端裁定，默认等待任务离开活动态后回读
+      en: Cancel an accelerated artifact build task; the provider decides whether the task can be canceled, and by default the task is read back after it reaches a contract terminal state (SUCCESS/FAILED)
+      zh-CN: 取消加速制品构建任务；是否允许取消由服务端裁定，默认等待任务到达契约终态（SUCCESS/FAILED）后回读
+    help:
+      en: "Requires an explicit BuildTaskId and --instance (InstanceId); BuildRuleId (build rules) and BuildRecordId (source build records) are not substitutes. No client-side status precheck: the provider accepts or rejects the cancel and server errors pass through (exit 2). By default the command waits for the contract terminal states SUCCESS/FAILED only; PENDING/BUILDING keep polling, and unknown, empty, or missing statuses keep waiting instead of being treated as terminal. A wait timeout exits 3 and keeps the last observed state and the raw readback actions; the final readback always reports the provider TaskStatus verbatim. --no-wait skips the wait and reads the task back once."
+      zh-CN: "须显式提供 BuildTaskId 与 --instance（InstanceId）；BuildRuleId（构建规则）与 BuildRecordId（源码构建记录）不可替代。不做客户端状态预检：是否允许取消由服务端裁定，服务端错误原样透传（exit 2）。默认仅等待契约终态 SUCCESS/FAILED；PENDING/BUILDING 继续轮询，未知、空或缺失状态继续等待而不判终态。等待超时以退出码 3 结束，保留最后观察到的状态与回读 actions；最终回读始终保留服务端原始 TaskStatus。--no-wait 跳过等待并回读一次。"
     input:
       fields:
         - build_task_id:
