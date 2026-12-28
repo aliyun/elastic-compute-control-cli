@@ -372,6 +372,20 @@ func TestACRInstanceCreateNoWaitReturnsOnlyIDAndOrder(t *testing.T) {
 	}
 }
 
+func TestACRInstanceCreatePeriodMinNotClientEnforced(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{fakeACRCreateResponse("cri-new", "order-1")}}
+	runCLI := acrInstanceCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "instance", "create", "--name", "my-instance", "--period", "0", "--no-wait", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("create period 0 exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	if len(fake.calls) != 1 || fake.calls[0].operation != "CreateInstance" {
+		t.Fatalf("period below schema min must keep reaching the API unchanged: %#v", fake.calls)
+	}
+}
+
 func TestACRInstanceCreateRequireWhen(t *testing.T) {
 	t.Parallel()
 	cases := [][]string{

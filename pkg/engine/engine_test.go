@@ -1877,6 +1877,113 @@ operations:
 	}
 }
 
+func TestExecuteAuthoritativeMergeDropsStaleWaiterState(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		authoritative bool
+		wantStatus    any
+	}{
+		{name: "authoritative", authoritative: true, wantStatus: nil},
+		{name: "merge only", authoritative: false, wantStatus: "terminal"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			readback := `      - probe: detail
+        ids:
+          - $input.id
+        merge: true
+`
+			if tc.authoritative {
+				readback += "        authoritative: true\n"
+			}
+			path := filepath.Join(t.TempDir(), "widget.yaml")
+			if err := os.WriteFile(path, []byte(`schema_version: 2
+product: demo
+resource: widget
+kind: regional
+identity:
+  field: id
+schema:
+  fields:
+    id:
+      type: string
+    status:
+      type: string
+    build_status:
+      type: string
+    name:
+      type: string
+probes:
+  state:
+    api: DescribeWidgetState
+    request:
+      WidgetId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.WidgetId
+      state: $.Status
+      fields:
+        build_status: $.BuildStatus
+  detail:
+    api: DescribeWidget
+    request:
+      WidgetId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.WidgetId
+      fields:
+        id: $.WidgetId
+        status: $.Status
+        name: $.Name
+waiters:
+  terminal:
+    probe: state
+    target: terminal
+    match:
+      state_only: true
+    interval: 1s
+    timeout: 30s
+operations:
+  update:
+    examples:
+      - ecctl widget update <id>
+    workflow:
+      - wait: terminal
+        ids:
+          - $input.id
+`+readback), 0o600); err != nil {
+				t.Fatalf("WriteFile: %v", err)
+			}
+			resource, err := spec.LoadFile(path)
+			if err != nil {
+				t.Fatalf("LoadFile: %v", err)
+			}
+			caller := &fakeCaller{responses: []map[string]any{
+				{"RequestId": "req-state", "WidgetId": "w-123", "Status": "terminal", "BuildStatus": "SUCCESS"},
+				{"RequestId": "req-detail", "WidgetId": "w-123", "Name": "web"},
+			}}
+
+			result, err := NewExecutor(resource, caller).Execute(testContext(), Request{
+				Action: "update",
+				Input:  map[string]any{"id": "w-123"},
+			})
+			if err != nil {
+				t.Fatalf("Execute: %v", err)
+			}
+			if len(caller.calls) != 2 || caller.calls[0].operation != "DescribeWidgetState" || caller.calls[1].operation != "DescribeWidget" {
+				t.Fatalf("calls = %#v", caller.calls)
+			}
+			if result.Item["status"] != tc.wantStatus {
+				t.Fatalf("status = %#v, want %#v; item=%#v", result.Item["status"], tc.wantStatus, result.Item)
+			}
+			if result.Item["build_status"] != "SUCCESS" || result.Item["name"] != "web" || result.ID != "w-123" {
+				t.Fatalf("result = %#v", result)
+			}
+		})
+	}
+}
+
 func TestExecuteRejectsUnknownNamedEmit(t *testing.T) {
 	resource := fakeVPCSpecForEngine(t)
 	operation := resource.Operations["list"]

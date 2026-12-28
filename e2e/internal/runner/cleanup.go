@@ -128,6 +128,8 @@ type cleanup struct {
 	deferredScopes                 [][]*cleanupItem
 	deleteClaims                   map[string]bool
 	teamCreatesPending             int
+	runResourcePrefix              string
+	acrNamespaceCreates            []acrNamespaceCreateEvidence
 	// Only package tests can install a synthetic exclusive mutation scope.
 	// Production runs have no such scope and refuse name-based fixture writes.
 	fixtureMutationScope func(phase, kind, bucket string, cfg execpkg.Config) bool
@@ -1577,7 +1579,7 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 					it.done = res.Err == nil && res.Exit >= 0 && !quotaDelete && !it.teamCreateConfirmed && !volumeDelete && !fencedFixture
 					c.mu.Unlock()
 					for attempt, delay := range cleanupRetryDelays {
-						if fencedFixture || volumeNative || volumeTeamPath != "" && teamDelete || res.Exit == 0 || res.Exit == exitNotFound || !cleanupRetryable(res) {
+						if fencedFixture || volumeNative || volumeTeamPath != "" && teamDelete || res.Exit == 0 || res.Exit == exitNotFound || (!cleanupRetryable(res) && !c.acrNamespaceDeleteRepoOperationConflict(it, res)) {
 							break
 						}
 						c.logf("cleanup retry %d/%d after transient resource status: %s", attempt+1, len(cleanupRetryDelays), it.cmd)

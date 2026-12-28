@@ -54,10 +54,11 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实
 
 同步默认：创建后等待构建到达终态（waiter `terminal_after_create`，probe `wait_status`=GetRepoBuildRecordStatus，after hook `normalize_build_record_wait_status` 把 BuildStatus 归一为等待器视图 `status`：SUCCESS/FAILED/CANCELED → `terminal`、空值 → 空、其余转小写原值；waiter `target: terminal`、`match.state_only: true`，默认 timeout 10m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读资源视图。实测 BuildStatus 枚举为 PENDING → BUILDING → SUCCESS/FAILED/CANCELED（大写）；FAILED 作为终态回读 `build_status` 且创建命令 exit 0。输出 `build_record`（id、build_status、status、start_time、end_time、image）与 `actions[]`（CreateBuildRecordByRule/ByRecord、GetRepoBuildRecordStatus、GetRepoBuildRecord）。
 
-回读视图区分当前行为与目标契约：
+回读视图以 `detail` 为权威（R251A-01，本轮交付）：
 
-- 当前行为（本轮候选，与主线一致）：等待成功时等待器把用于终态匹配的合成值 `terminal` 写入结果视图，`detail`（GetRepoBuildRecord）merge 仅以非空返回值覆盖。详情正常返回 Status 时 `status` 为实际大写枚举；详情未返回或返回空 Status 时，合成 `terminal` 会残留在最终 `build_record.status`（已知缺陷 R251A-01，本轮未修复，对应回归守卫一并暂缓）。
-- 目标契约（待交付，R251A-01 暂缓）：回读视图以 `detail` 为权威，`status` 只取该 API 返回的 Status；详情未返回或返回空 Status 时 `status` 缺省，不得把等待器合成值（`terminal`）带入最终 `build_record`。对应 authoritative merge 实现与缺/空 Status 回归单测保留于提交 `e879a74`（未合入），待维护者另行授权 live 验证后交付；本轮候选不包含该生产行为变更。
+- 等待成功后由 `detail`（GetRepoBuildRecord）回读最终视图，该 merge probe 声明 `authoritative: true`：`status` 只取该 API 返回的 Status；详情未返回或返回空 Status 时 `status` 缺省，等待器为终态匹配合成的 `terminal` 不得残留在最终 `build_record.status`。详情正常返回 Status 时 `status` 为实际大写枚举（`SUCCESS`/`FAILED`/`CANCELED`，既有 live 实证）。
+- authoritative 只作用于该 probe 在 `response.fields`（及 `response.id`/`response.state`）中声明的字段：本次未返回或为空的声明字段从视图移除，未声明字段（如等待器写入的 `build_status`）保持不变；`--no-wait` 路径不经过等待器与回读，行为不变。
+- 实现按提交 `e879a74` 的语义在当前主干重放（`pkg/engine` authoritative merge、`pkg/spec` workflow 校验、本资源 spec 的 create/cancel detail step），并补详情缺/空 Status 的 create/cancel 回归单测（R251-R2-TEST-COVERAGE-NOTE-01，先红后绿）。本轮仅离线验证；create/cancel 的 live 实证仍缺（R251E-02），须另行授权 live 轮次取得 live-pass。
 
 手动立即构建仅支持固定 Branch/Tag 规则：构建规则须 PushType=GIT_BRANCH、PushName 为固定分支、ImageTag 为固定版本（正则规则或含时间/CommitID 命名捕获的规则不支持手动立即构建，官方文档明确）。前置构建规则按此形状创建。
 
@@ -66,7 +67,7 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实
 位置参数 `<build-record-id>` + 必填 `--instance`。
 
 - 默认 → [GetRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecord)（InstanceId+BuildRecordId，无 RepoId）。响应字段：Status（string，已实测与 BuildStatus 一致、取同套大写枚举 `SUCCESS`/`FAILED`/`CANCELED`，证据见「来源」既有实证复核；官方文档示例 `true` 已过时）、StartTime/EndTime（UNIX 毫秒 integer）、BuildRecordId、Image{RepoNamespaceName, ImageTag, RepoName}。归一为 snake_case：`status`、`start_time`、`end_time`、`image{repo_namespace_name,image_tag,repo_name}`。
-- `status` 只来自本 API 的 Status：纯 get 不经过等待器，详情缺失或 Status 为空时该字段缺省（当前行为）。create/cancel 的等待回读对齐同一口径（不用等待器合成值 `terminal` 兜底）为待交付目标契约，随 R251A-01 暂缓（见 create 章节的当前行为/目标契约区分）。
+- `status` 只来自本 API 的 Status：纯 get 不经过等待器，详情缺失或 Status 为空时该字段缺省。create/cancel 的等待回读自本轮起对齐同一口径（detail merge 声明 `authoritative: true`，不用等待器合成值 `terminal` 兜底；见 create 章节）。
 - `--with-status`（条件必填 `--repository`）→ 附加 [GetRepoBuildRecordStatus](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getrepobuildrecordstatus)（InstanceId+RepoId+BuildRecordId），响应 BuildStatus（实测大写枚举，如 `SUCCESS`/`BUILDING`/`CANCELED`）归一为 `build_status` 并入视图。
 - 不存在记录返回 `BUILD_NOT_EXIST`，归一 NotFound（exit 4），见「错误归一」。输出根 `build_record`，读路径不产生 mutation `actions[]`（沿用 cr 读路径口径）。
 
@@ -83,7 +84,7 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实
 位置参数 `<build-record-id>` + 必填 `--instance`、`--repository` → [CancelRepoBuildRecord](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-cancelrepobuildrecord)（InstanceId+RepoId+BuildRecordId 全必填）。响应仅 Code/IsSuccess/RequestId。
 
 - 取消前置：对运行中构建取消 → 终态 CANCELED；对已终态（实测 SUCCESS）记录取消，云侧幂等受理（不返回拒绝业务码），CLI exit 0 并回读保持的原终态 `build_status`（live 实证；不构造客户端拒绝）。不存在仓库返回 `REPO_NOT_EXIST`，归一 NotFound（exit 4）。
-- 同步默认：取消后等待终态（waiter `canceled_after_cancel`，probe `wait_status`，与 create 同一 hook 归一，`target: terminal`、`state_only: true`，默认 timeout 5m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读最终状态。若构建在取消生效前已完成，回读如实报告实际终态（live 实证取消与完成竞态的服务端行为）。回读口径与 create 相同：当前行为下等待成功写入合成 `status=terminal`、detail merge 仅非空覆盖，详情缺/空 Status 时 `terminal` 残留（R251A-01 暂缓）；目标契约为以 detail 为权威、缺/空 Status 时 `status` 缺省（见 create 章节，实现保留于 `e879a74` 待另行授权 live）。
+- 同步默认：取消后等待终态（waiter `canceled_after_cancel`，probe `wait_status`，与 create 同一 hook 归一，`target: terminal`、`state_only: true`，默认 timeout 5m，支持 `--no-wait`/`--timeout`），再经 `detail` 回读最终状态。若构建在取消生效前已完成，回读如实报告实际终态（live 实证取消与完成竞态的服务端行为）。回读口径与 create 相同：`detail` merge 声明 `authoritative: true`，`status` 只取 GetRepoBuildRecord 返回的 Status，详情缺/空 Status 时缺省，不保留等待器合成的 `terminal`（R251A-01，本轮交付；live 实证待另行授权，R251E-02）。
 - 输出 `build_record`（含最终 build_status）与 `actions[]`（CancelRepoBuildRecord、GetRepoBuildRecordStatus、GetRepoBuildRecord）。
 
 ## `ecctl acr repository build-record logs`
@@ -91,6 +92,7 @@ kind：`regional`；identity.field：`id`；identity.prefix 不写死（live 实
 位置参数 `<build-record-id>` + 必填 `--instance`、可选 `--repository` → [ListRepoBuildRecordLog](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listrepobuildrecordlog)（InstanceId+BuildRecordId 必填，RepoId 可选，Offset 可选 integer）。
 
 - 分页（明确）：请求侧唯一分页参数为 `--offset`（Offset，日志行偏移量，默认 0）；服务端无 PageSize 请求参数，响应回带 PageNo/PageSize/TotalCount。实测各轮 `PageNo` 均为 1，`PageSize` 等于本批返回行数并随剩余日志长度变化（失败构建 offset 0：60 行、page_size=60、total=60；成功构建 offset 0：63 行、page_size=63、total=63；offset 1：62 行、page_size=62、total=62；Offset 超出末行返回空集、PageSize=0、TotalCount=0），不是固定 60 的页长。CLI 暴露 `--offset` 作为行偏移游标，输出 `pagination{page,page_size,total}` 取自响应 PageNo/PageSize/TotalCount（TotalCount 字符串转整数）。向后翻页：将 `--offset` 设为上一批末行行号+1（或上次 offset+返回 page_size）。不暴露 `--page`/`--limit`/`--next-token`（请求侧无对应参数，不伪造）。
+- `--offset` 客户端契约为非负整数（spec `controls.offset.min: 0`，`ecctl schema` 已发布 `min: 0`）：负值在建立任何云调用前以客户端错误 `InvalidParameter` exit 1（R251A-02，本轮交付）；`0` 与正值照常发送 Offset。该守卫由本资源专属 CLI 前置校验执行（见「兼容性 · R251A-02」），不改共享整数控件校验，也不触及其它资源的购买输入。官方 ListRepoBuildRecordLog 只声明 Offset 为可选 integer（示例 0），未声明下界，故非负下界是 CLI 侧契约；云侧对负值的拒绝口径未实测，本轮不发起该调用。
 - 响应 BuildRecordLogs[]{LineNumber（integer）, Message（string）, BuildStage（string，如 GIT_CLONE）} → `build_record_logs[]{line_number,message,build_stage}`；实测条目仅含 `{line_number,message}`，`build_stage` 缺省/null。输出根 `build_record_logs`。
 - 日志为构建任务的查询能力，独立 `logs` action（与详情 get 分离，先例 `monitor`/`sandbox logs`）；不存在记录返回 `BUILD_NOT_EXIST`、不存在仓库返回 `REPO_NOT_EXIST`，均归一 NotFound（exit 4）。
 
@@ -119,16 +121,56 @@ RAM 授权项以官方授权表为准（操作名 ≠ RAM 授权项，逐项核�
 
 计费：构建在企业版实例订阅内执行，官方文档无按次构建计费；原 PR #289 的 E2E 复用受保护绑定实例（lookup，零新购），run-scoped 命名空间/仓库免费，临时源码库免费。实际触发构建会消耗实例构建配额/时长，属原 Issue #251 验收在 PR #289 交付轮已授权并执行完毕的行为；本轮续办不新增构建执行（见「验证与清理」）。源码平台绑定需控制台 OAuth/私人令牌，API 不可自建（#243 实测 SOURCE_ACCOUNT_NOT_AVAILABLE），故源码绑定为 preflight 输入而非 CLI 自建。
 
-## 兼容性
+## 兼容性（本轮 resource_update 的 update-plan）
 
-- 纯新增嵌套资源，additive：不改既有资源行为、flag、输出或退出码；不改既有 binding/probe。
-- 共享文件改动：`specs/acr/product.yaml` resources 列表追加 `repository-build-record`；`make generate` 重生 `pkg/spec/catalog_generated.go`；`docs/design/acr/repository.md` 增补本资源操作章节；生成中文参考文档 `website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/resources/acr/repository-build-record.md`（及 en 对应页）；e2e 覆盖登记。
-- 新增 per-product absence 归一仅作用于本资源族 API，不影响其它 cr 资源（按 API 族映射，先例 custom-domain）。
-- 无破坏性变更；无需 update-plan。
+本轮为既有资源的缺陷修正与输入守卫补齐，不新增命令、flag、输出根或 API。原 PR #289 的新增交付（`specs/acr/product.yaml` 追加资源、生成物、父资源设计章节、中英文参考页、e2e 覆盖登记、per-product absence 归一）已合并，本轮不重复改动。本轮改动与影响如下。
+
+### R251A-01 等待后权威回读（本资源 create/cancel）
+
+- 行为变化：create/cancel 默认等待后的最终 `build_record.status` 只来自 GetRepoBuildRecord；详情缺/空 Status 时该字段缺省，不再残留等待器合成的 `terminal`。详情正常返回 Status 时输出与既有一致（大写枚举）。
+- 共享引擎：workflow merge probe 新增可选 `authoritative`（默认 false，仅允许与 `merge: true` 的 probe step 组合，`pkg/spec` Validate 拒绝其它组合）。未声明该 flag 的资源与操作行为不变；本资源仅 create/cancel 的 detail step 声明。
+- 不变项：`build_status`（等待器 probe 归一）、`actions[]`、退出码（FAILED 终态仍 exit 0）、absence 归一（`BUILD_NOT_EXIST`/`REPO_NOT_EXIST` → NotFound exit 4）、`--no-wait` 路径、get/list/logs。
+- 共享文件：`pkg/engine/engine.go`、`pkg/engine/operation.go`、`pkg/spec/loader.go`、`specs/acr/repository-build-record.yaml`、`make generate` 重生 `pkg/spec/catalog_generated.go`、`docs/design/resource-spec.md` 增补 `authoritative` 说明。
+
+### R251A-02 logs --offset 非负校验（本资源局部前置守卫）
+
+- 现状（基线 `3fab5fe`）：`specs/acr/repository-build-record.yaml` 已声明 `controls.offset.min: 0`，`ecctl schema` 也发布 `min: 0`，但顶层 flag 校验只执行 `validateParamMax`（`pkg/cli/resource.go`），`paramFromDefinition` 未把 `SchemaField.Min` 带入 `spec.Param`，故 `logs --offset=-1` 通过客户端校验并发起云调用。结构化对象字段的 min 已由 `validateAPIShapedValue` 校验，不受本改动影响。
+- 修正（本资源局部守卫，按维护者 2026-12-28 评审意见缩小作用域）：新增 `pkg/cli/acr_build_record.go` 的 `acrBuildRecordLogsOffsetPrecheck`，在 `runResourceAction` 入口与 `acrChartTypePrecheck`/`acrEndpointTypePrecheck` 同一位置调用，先于地域/凭证解析与任何云调用；仅当 `product=acr`、`resource=build-record`、`action=logs` 时生效。下界取自 spec 已声明的 `controls.offset.Min`（单一事实来源，不硬编码 0）；flag 值低于下界返回 `InvalidParameter` 并带 `WithField("offset")`，exit 1，零云调用；`0` 与正值照常进入请求构建。不改 `spec.Param`/`paramFromDefinition`/`validateParamMax`，不改 help 文案与参考页生成。
+- 影响面：仅 `acr repository build-record logs --offset`。`acr instance create --period`/`--renew-period` 的 min 1 声明维持现状（仅 schema 发布，不在本轮新增客户端拦截），购买相关输入行为零变化；嵌套对象字段 min（`acr repository artifact-build-rule` 的 `parameters.priority`、`sandbox volume` 的 `agentic_fs_volume_config.groupID/userID`）仍由结构化校验覆盖，行为不变。
+- 不采用共享 min 校验的原因：框架级补齐会同时把 `acr instance create` 的 period/renew-period 下界变为客户端硬拦截，超出本 Issue 范围并改变购买输入行为；维护者评审明确要求优先缩小至本资源、不扩大购买相关行为。局部守卫已满足 offset 非负契约与零云调用验收，共享框架 min 校验如将来需要另行立项决策，不在本轮。
+- 回归：`pkg/cli` 守卫单测（`--offset=-1`/`--offset -1` exit 1 且 fake caller 零调用；`--offset 0`/`--offset 3` 通过前置校验；非整数值仍由 flag 解析拒绝；其它资源/操作不触发该前置校验）；引擎级 `TestACRBuildRecordLogsNonZeroOffset` 已断言请求 Offset 等于输入值，沿用；既有 max 校验与 `InvalidLimit` 口径不变。
+- 本项不改变共享框架语义，随本设计一并送审，批准前不实施。
+
+### R251B-02 命名空间清理瞬时冲突重试（仅限本轮专属 ACR namespace delete）
+
+- 现状：`e2e/internal/runner/cleanup.go` 的 `cleanupRetryable(res)` 只接收执行结果，对所有清理命令的 stdout/stderr 与首条 action 做子串匹配（基线 `3fab5fe` 的 1568/1845 行）。把 `REPO_OPERATION_IN_PROGRESS` 直接加入该全局标记列表会让无关删除也被重复执行，故不采用。
+- 修正（按维护者 2026-12-28 两轮评审意见限定作用域）：新增独立判定 `acrNamespaceDeleteRepoOperationConflict`，输入为该清理项、执行结果与本轮创建证据，与既有 `cleanupRetryable` 并列接入同一有界重试循环，仅当以下条件全部满足才触发新增重试：
+  1. 命令经既有 `commandAction` 解析为 `acr namespace delete`（资源别名 `ns` 等价；delete 无动作别名）；其它产品/资源/动作一律不触发。
+  2. 该条目是普通 journal 背书的清理项（`c.journal != ""`，且非 native template/volume/quota/team/fenced fixture 等特殊类），在既有 `withTemplateCleanupGuardBefore` 的重放锁内执行。该守卫对普通 ACR 条目实际提供的是：journal 头绑定校验（`readGuardJournal` 比对 Version/RunID/ExecutionID/RegionRole/Region/Surface/EcctlBin）、journal 父目录身份校验、`PrepareTemplateCleanup` 的 pending-intent 与历史身份检查，执行身份保持 `c.execCfg[role]`；它不把命令目标命名空间/实例绑定到本轮创建记录。因此 journal 路径非空与命令名本身不构成本轮独占证明，仅通过该守卫不触发新增重试。归属不明（无 journal）不触发。
+  3. 本轮创建记录核对（缺证或不一致一律不自动重试）：删除命令的位置参数命名空间名与 `--instance` 值必须与本轮同 case 成功的 `create namespace` 步骤记录一致——该步骤渲染命令的 `--name`/`--instance`、exit 0 结果与 `namespace_name` capture；命名空间名必须等于本轮 `resourcePrefix(runName)+"-ns"`（run-scoped 前缀）；`--instance` 必须等于创建该命名空间所用的本轮 prerequisite 绑定实例。执行身份核对：journal 头 RunID/ExecutionID/Region/Surface/EcctlBin 与条目 ExecutionID/RegionRole 均等于本轮当前值，重试只以同一 bound 身份（`c.execCfg[role]`）重跑同一条已校验命令，不绕过任何既有守卫。创建证据由 runner 从本轮步骤记录供给（仅进程内，不改 journal schema）；journal 重放等无本轮创建记录的进程不触发新增重试，保持既有硬失败与人工重放语义。
+  4. 结构化服务错误码精确匹配：`res.JSON` 的 `actions[]` 中存在 `action_name=DeleteNamespace` 且 `code` 恰好等于 `REPO_OPERATION_IN_PROGRESS` 的条目（精确相等，非子串）。历史实测中顶层 `error.code=CloudAPIError` 为通用包装，不作为触发依据；仅 message/stdout 含该词而结构化码不符不触发。
+  5. 退出码非 0/4（成功/已缺席不重试）。
+- 沿用 `cleanupRetryDelays`（5/10/15/30/30s）退避上限与重试后复查；`cleanupRetryable` 标记列表本身不改，其它错误码与其它命令的重试/硬失败原语义不变；归属/身份 pin、journal 记录与重放校验、并行与锁保护、`exitNotFound` 容忍、超时预算均不变；不改用例字节，`e2e/coverage.yaml` 登记与用例 fingerprint 不变。
+- 回归（模拟 runner，零云调用）：正例——专属 `ecctl acr namespace delete <run-ns> --instance <cri-bound-id> --force` 首次返回结构化 `DeleteNamespace/REPO_OPERATION_IN_PROGRESS`（exit 2）、复查成功/已缺席 → 有界重试后 exit 0 且 journal 条目退役。反例——其它资源或命令（如 `acr repository delete`、`ecs instance delete`）即使 actions 同码也不触发；仅 message/stdout 含该词、结构化 code 不符不触发；错误码为其它值不触发；无 journal/归属不明不触发；有 journal 且头绑定通过但本轮创建记录不匹配也不触发：命名空间名非本轮 run-scoped 前缀或与创建 capture 不一致、`--instance` 与创建步骤实例不一致、本轮无成功 `create namespace` 步骤记录（如重放进程）；exit 0/4 不重试；重试次数与退避仍为 5/10/15/30/30s 上限，超限仍硬失败。公开运行「无需人工重放即 exit 0 且回读确认缺席」的 live 确认本轮未授权，随 live 缺口报告另行申请。
+
+### 参考页与生成物
+
+- 中英文参考页由 `npm --prefix website run gen:reference` 复核；生成器只输出 description/default，故本轮预期零差异（若出现差异须核对原因，不手工改写生成页）。
+- 无破坏性变更：不删除 flag、输出根或退出码语义；本节即本轮 update-plan。
 
 ## 验证与清理（E2E·历史验收记录，今后 live 须另行授权）
 
-本轮（#251 续办 R5）批准范围：只做设计文字修订（IR251-R5-DOC-STATUS-EVIDENCE-01：补引既有 GetRepoBuildRecord 返回 `Status=CANCELED` 的脱敏证据，或明确区分详情实测值与预期枚举；沿用既有脱敏记录，零新增云调用），不改变生产行为；沿用 R2 轮已交付的离线回归单测与设计修订（R251A-05、R251D-01 及当前行为/目标契约区分），本轮不新增代码或测试改动。状态兜底修复（R251A-01）与缺/空 Status 回归单测**暂缓**：实现保留于提交 `e879a74`（未合入），待维护者另行授权 live 验证后交付；本轮候选相对主线零生产代码/spec/生成物改动。本轮批准**不授权**任何新的 live 调用、云资源创建/变更或构建执行；验证只走离线构建与单测，沿用已有 live 证据。
+本轮（#251 续办 R6，维护者 2026-12-28 授权）批准范围：仅离线设计、修正、实施与回归，交付续办回执 pending 的 R251A-01（create/cancel 权威回读，按 `e879a74` 语义在当前主干重放）、R251-R2-TEST-COVERAGE-NOTE-01（缺/空 Status 守卫先红后绿）、R251A-02（`logs --offset` 负值由本资源专属 CLI 前置校验本地拒绝，不改共享校验与购买行为）与 R251B-02（仅本轮专属 acr namespace delete 的确切结构化 `REPO_OPERATION_IN_PROGRESS` 有界退避与复查 + 模拟回归）。R251E-02（create/cancel 权威回读的 live 实证）本轮**不授权**，保持未结；`logs` 负值守卫与命名空间清理重试的 live 确认同样未授权，随 R251E-02 一并在集中 live 缺口报告中按原流程另行申请。本轮批准**不授权**任何云操作、实测、购买、取消任务、删除、清理重放、合并或发版；验证只走离线构建、单测与 E2E 离线门禁，沿用既有 live 证据。设计批准不等于执行授权。
+
+本轮离线验证计划（零云调用）：
+
+- 先红后绿：先补 `TestACRBuildRecordCreateDetailMissingStatusOmitsStatus` / `TestACRBuildRecordCancelDetailMissingStatusOmitsStatus`（缺 Status 与空 Status 两种夹具）与 `logs --offset=-1` 零云调用守卫，确认基线失败，再实施修复转绿。
+- 权威回读夹具对照：详情全字段返回、缺 Status、空 Status、详情声明字段整体缺失、记录真实不存在（`BUILD_NOT_EXIST` → NotFound exit 4）与业务失败（`Code != success` 透传）分别断言，确认 authoritative 不改变 not_found 判定、`build_status`、`actions[]` 与退出码。
+- 清理重试模拟回归：以 fake runner 令专属 `ecctl acr namespace delete <run-ns> --instance <cri-bound-id> --force` 首次返回结构化 `DeleteNamespace/REPO_OPERATION_IN_PROGRESS`（exit 2）、复查返回成功/已缺席，断言有界重试后 exit 0 且 journal 条目退役；并按「兼容性 · R251B-02」反例清单断言其它命令同码、仅消息含词、错误码不符、归属不明、有 journal 但本轮创建记录不匹配（命名空间/实例与创建记录不一致、无本轮创建记录）、exit 0/4 均不触发新增重试；永久错误不重试；重试次数与退避仍为 5/10/15/30/30s 上限。
+- 门禁：`make metadata-prepare`/`metadata-check`、`make generate` 后生成物核对、定向 `go test`（`specs/acr`、`pkg/engine`、`pkg/spec`、`pkg/cli`、`pkg/cli/spec_resource`、`e2e/internal/runner`）、`make -C e2e lint`、匹配能力面 `coverage registry check`（不加 `--fail-on-not-live`）、`make -C e2e validate`/`validate-full`、参考页生成复核；最终候选在基于最新 `origin/main` 的隔离 worktree 跑一次 `make review-final`。
+- 基线：`origin/main` = `3fab5fe524fba4819868667f7e6c8b2733fdb148`（2026-12-28 核验；clarify 记录的 `7038b7f` 之后主干仅前移一个发布 chore `version.txt`，无生产/spec/测试影响）。
+
+命名空间清理的瞬时冲突（R251B-02）：历史 run `251live2-diag` 中，仓库删除后立即执行 `ecctl acr namespace delete <run-ns> --instance <cri-bound-id> --force` 返回 exit 2、`actions[].code=REPO_OPERATION_IN_PROGRESS`（"Repo resource operation is in progress."，cloud_code=CloudAPIError），需人工 journal 重放才完成清理。本轮仅对通过既有 journal/身份守卫、且按本轮创建记录核对命名空间、实例与执行身份一致的本轮专属 acr namespace delete、且结构化 `DeleteNamespace` action 码精确等于该码的情形接入既有有界重试（5/10/15/30/30s 退避与复查），不改全局标记列表，其它错误码与其它命令仍硬失败；缺创建证据或任一不一致不自动重试。官方 DeleteNamespace 文档未列该错误码，故以历史实测为契约依据；公开运行「无需人工重放即 exit 0 且回读确认缺席」的 live 确认本轮未授权。
 
 本节以下内容为原 PR #289 交付轮已执行的历史验收记录（run `251live1-e63685` / `251live2-diag` / `251live3-b0b580`），并作为今后另行获得维护者明确授权时的执行方案保留；未经新的授权不得据此发起 live、创建云资源或触发构建。
 
@@ -162,6 +204,9 @@ run-scoped 依赖（执行 Agent 自建自清）：隔离命名空间 `<run-ns>`
 
 - ListRepoBuildRecord PageSize 实际上限/默认（spec default/max=100，live 仅验证 limit=1）。
 - 取消与构建完成竞态的服务端行为（终态取消幂等受理已实测，运行中竞态以回读为准）。
+- create/cancel 权威回读的 live 实证（R251E-02）：终态回读 `status` 只来自 GetRepoBuildRecord、无合成 `terminal` 残留，且清理已确认；本轮仅离线夹具与单测覆盖。
+- 命名空间 teardown 在 `REPO_OPERATION_IN_PROGRESS` 后的有界重试（R251B-02）：公开运行无需人工 journal 重放即 exit 0 且回读确认缺席；本轮仅模拟回归覆盖。
+- 云侧对负 Offset 的拒绝口径（官方未声明下界）：本轮以客户端非负契约拒绝，不发起该调用，故云侧行为仍未实测。
 
 ## 暂不进入主命令面的 API
 
@@ -188,4 +233,6 @@ run-scoped 依赖（执行 Agent 自建自清）：隔离命名空间 `<run-ns>`
 - 2026-12-18 live E2E 实证（run `251live1-e63685` / `251live2-diag` + diag2 定向探针，受保护实例 cn-beijing）：BuildStatus 枚举 PENDING→BUILDING→SUCCESS/FAILED/CANCELED；Get/Status/Logs absence 码 `BUILD_NOT_EXIST`、List/Logs/Cancel 仓库缺失码 `REPO_NOT_EXIST`；`CreateBuildRecordByRecord` 响应不返回 BuildRecordId，新记录 ID 等于该次 RequestId；终态记录取消被云侧幂等受理；失败构建 logs 实测 page_size=60；构建环境不可达 docker.io，master fixture 改用 `FROM scratch`+`COPY`。
 - 2026-12-21 既有实证复核（run `251live1-e63685` / `251live3-b0b580`，零新增云调用）：GetRepoBuildRecord 的 `Status` 与 BuildStatus 镜像为大写枚举（失败记录 `status="FAILED"`，Get RequestId `01A2892E-619C-5EF0-8580-5BAC755B6069`；成功记录 `status="SUCCESS"`）；ListRepoBuildRecordLog 的 `PageSize` 等于本批返回行数并随剩余日志长度变化（offset 0 为 63 行/63，offset 1 为 62 行/62，各轮 PageNo 均为 1；Offset 超末行返回空集 PageSize=0/TotalCount=0）。
 - 2026-12-22 既有实证复核（涉及 run `251live1-e63685` / `251live2-diag` / `251live3-b0b580` 的 `e2e-report.json`，零新增云调用；候选基线 `0db25122be3217ef779bf7f9fa0739a825ef4efa`）：GetRepoBuildRecord 的 `Status` 实测包含 `CANCELED`。`cancel slow build` 步骤输出 `build_record.status="CANCELED"` 且 `build_record.build_status="CANCELED"`，`actions[]` 含 `GetRepoBuildRecord`（run `251live3-b0b580` RequestId `01A28B12-5957-514C-B1A2-60897742A4C1`；run `251live2-diag` RequestId `01A2893D-1729-583D-AFAB-AF0326E61559`；run `251live1-e63685` RequestId `01A2892C-ECCF-5D96-BF3A-752EC8DB17F5`）。该输出来自 `cancel` 等待后经 `detail`（`GetRepoBuildRecord`）的 `merge: true` 回读：wait hook `normalize_build_record_wait_status` 只把终态 BuildStatus 归一为等待器视图 `status="terminal"`，不会产生 `CANCELED`；能回读到 `CANCELED` 说明 `GetRepoBuildRecord` 返回了非空 `Status="CANCELED"`。e2e 用例 `cancel slow build` 自身仅断言 `build_status`，故以既有运行报告的原始 CLI 输出作为详情 `Status` 证据；本轮不修改用例、不新增 live。
+- 2026-12-28 本轮离线复核（零新增云调用；基线 `3fab5fe524fba4819868667f7e6c8b2733fdb148`）：官方 GetRepoBuildRecord 页确认 Status 为 string 响应字段、示例仍为 `true`（无必返约束）；官方 ListRepoBuildRecordLog 页确认 Offset 为可选 integer、示例 0、未声明下界；`make metadata-prepare` 按锁 `0ad5159c3f04` 准备后离线核对 `GetRepoBuildRecord`（instance_id/build_record_id required=true，Status string/example `true`/nullToEmpty=false）与 `ListRepoBuildRecordLog`（repo_id required=false/doc_required=true，offset required=false int/example 0），bssopenapi CreateInstance 的 Period/RenewPeriod 为月数 int（示例 12）；`ecctl --output json schema acr.repository.build-record.logs` 已发布 `offset.min=0`，而基线顶层 flag 校验只执行 max（`pkg/cli/resource.go` 的 `validateParamMax`，`paramFromDefinition` 未透传 Min），故负 offset 当前会发起云调用；历史 run `251live2-diag` 的 `e2e-report.json` 记录命名空间删除瞬时 `REPO_OPERATION_IN_PROGRESS`（本机私有脱敏记录，仅离线读取）；`e879a74` 的 authoritative 实现与缺/空 Status 单测按当前主干重放，其基线 `ca9ee99` 与当前主干在 `pkg/engine`（wait 失败详情、action 去重）与测试上的差异已核对，插入点（merge probe 与 workflow merge step）未受上游改动影响。维护者 2026-12-28 评审（工作项评论 bb633a53）打回初稿并要求：R251A-02 保留非负 offset 与零云调用、优先缩小至本资源、不扩大购买相关行为；R251B-02 只针对本轮专属 ACR 命名空间删除，只认确切结构化服务错误码，保留退避上限、复查及其余错误原语义，并补反例。本稿已按该意见修订为局部前置校验与独立限定判定；权威回读与缺/空 Status 测试保留，live 实测缺口单列。
+- 2026-12-28 第二轮设计评审（工作项评论 9704e571，零新增云调用）：维护者指出上一卡 df3616fa 的交付物 3da1345b 较工作树少一个末尾换行（平台保存摘要 `07856a792940…`，卡片误写 `5daf0071ac46…`），且提问正文非原生模板；要求设计源文件按平台保存字节整理（无末尾换行）、经原生 `ecctl-harness-delivery design` 送审并逐字节核对上传回读。另核对 `withTemplateCleanupGuardMode`（`e2e/internal/runner/template_recovery.go`）对普通 ACR 条目的实际绑定：journal 头绑定（`readGuardJournal`）、journal 父身份、`PrepareTemplateCleanup` pending-intent 与历史身份检查，执行身份保持 `c.execCfg[role]`；其不把命令目标命名空间/实例绑定到本轮创建记录，journal 路径非空与命令名不构成本轮独占证明。本稿已据此修订 R251B-02：新增重试必须按本轮创建记录核对命名空间、实例与执行身份，缺证或不一致不自动重试，并补有 journal 但创建记录不匹配的反例；既有技术修订（R251A-01 权威回读、R251A-02 局部前置守卫、R251B-02 独立限定判定）保留。
 - 先例：`specs/acr/repository-release.yaml` 与 `docs/design/acr/repository-release.md`（嵌套资源建模、absence 归一、force 预检）；`specs/ack/task.yaml`（cancel binding+回读）；`docs/design/cli-design-rules.md`（Action 词表、分页、--with-*、章节顺序）。

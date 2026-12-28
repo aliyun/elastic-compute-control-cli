@@ -339,6 +339,7 @@ func Run(ctx context.Context, opt Options) (*report.Run, error) {
 	cl := newCleanup(execCfgs, operations, opt.Keep, opt.CleanupJournal, report.CleanupJournal{RunID: opt.RunID, ExecutionID: opt.ExecutionID, Surface: opt.Surface, EcctlBinSHA256: binSHA256}, opt.Logf)
 	cl.requestedJournal, cl.journalPaths = requestedJournal, journalPaths
 	cl.session = opt.Session
+	cl.runResourcePrefix = resourcePrefix(opt.RunName)
 	if !opt.DryRun {
 		if cl.journal != "" {
 			paths := make([]string, 0, len(journalPaths))
@@ -2811,6 +2812,10 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 				return sr, false
 			}
 		}
+	}
+
+	if st.Local == nil && res.Err == nil && res.Exit == 0 {
+		cl.recordACRNamespaceCreate(caseScope(data), data, renderedCommand, res, st)
 	}
 
 	if res.Err != nil {
