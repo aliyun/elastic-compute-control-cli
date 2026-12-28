@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "0ad5159c3f0438bd776df27582e6c70335f1cf9c",
-  "index_sha256": "d896a827d4d7c853cb9a65d0d85f3c8975c7556f5b5f6eb7da60e1c25730f003",
-  "products": 364,
-  "operations": 28078,
-  "files": 28444,
-  "uncompressed_bytes": 203420030,
+  "revision": "ce2b8b2f37eef0c30089f299c710508dbff1eef0",
+  "index_sha256": "db871c5a7c61fbdd361d8e2bed3b9b007a50f65771042783fafe86cd49aad89a",
+  "products": 366,
+  "operations": 28272,
+  "files": 28640,
+  "uncompressed_bytes": 206352830,
   "default_versions": [
     {
       "code": "acc",
@@ -36,7 +36,7 @@
       "code": "Ada",
       "canonical_code": "ada",
       "version": "2026-07-01",
-      "operations": 38
+      "operations": 42
     },
     {
       "code": "adb",
@@ -72,13 +72,13 @@
       "code": "Agency",
       "canonical_code": "agency",
       "version": "2025-02-27",
-      "operations": 28
+      "operations": 23
     },
     {
       "code": "AgentCore",
       "canonical_code": "agentcore",
       "version": "2026-08-04",
-      "operations": 238
+      "operations": 240
     },
     {
       "code": "AgentExplorer",
@@ -108,13 +108,13 @@
       "code": "AgentIdentity",
       "canonical_code": "agentidentity",
       "version": "2025-09-01",
-      "operations": 82
+      "operations": 90
     },
     {
       "code": "AgentLoop",
       "canonical_code": "agentloop",
       "version": "2026-05-20",
-      "operations": 101
+      "operations": 111
     },
     {
       "code": "AgentRetailVision",
@@ -162,7 +162,7 @@
       "code": "Aidge",
       "canonical_code": "aidge",
       "version": "2026-04-28",
-      "operations": 62
+      "operations": 63
     },
     {
       "code": "AIMath",
@@ -282,7 +282,7 @@
       "code": "APIG",
       "canonical_code": "apig",
       "version": "2024-03-27",
-      "operations": 284
+      "operations": 288
     },
     {
       "code": "appflow",
@@ -301,6 +301,12 @@
       "canonical_code": "arms",
       "version": "2019-08-08",
       "operations": 255
+    },
+    {
+      "code": "ATS",
+      "canonical_code": "ats",
+      "version": "2026-11-11",
+      "operations": 30
     },
     {
       "code": "avatar",
@@ -456,7 +462,7 @@
       "code": "Cloudauth-intl",
       "canonical_code": "cloudauth-intl",
       "version": "2022-08-09",
-      "operations": 54
+      "operations": 55
     },
     {
       "code": "cloudcontrol",
@@ -492,7 +498,7 @@
       "code": "Cms",
       "canonical_code": "cms",
       "version": "2019-01-01",
-      "operations": 160
+      "operations": 169
     },
     {
       "code": "cms-export",
@@ -552,7 +558,7 @@
       "code": "CS",
       "canonical_code": "cs",
       "version": "2015-12-15",
-      "operations": 149
+      "operations": 150
     },
     {
       "code": "csas",
@@ -594,13 +600,13 @@
       "code": "dataphin-public",
       "canonical_code": "dataphin-public",
       "version": "2023-06-30",
-      "operations": 406
+      "operations": 461
     },
     {
       "code": "dataworks-public",
       "canonical_code": "dataworks-public",
       "version": "2024-05-18",
-      "operations": 479
+      "operations": 487
     },
     {
       "code": "DBFS",
@@ -672,7 +678,7 @@
       "code": "DlfNext",
       "canonical_code": "dlfnext",
       "version": "2025-03-10",
-      "operations": 83
+      "operations": 87
     },
     {
       "code": "Dm",
@@ -684,7 +690,7 @@
       "code": "Dms",
       "canonical_code": "dms",
       "version": "2025-04-14",
-      "operations": 139
+      "operations": 140
     },
     {
       "code": "dms-dg",
@@ -768,7 +774,7 @@
       "code": "Dyvmsapi",
       "canonical_code": "dyvmsapi",
       "version": "2017-05-25",
-      "operations": 119
+      "operations": 118
     },
     {
       "code": "Dyvmsapi-intl",
@@ -924,7 +930,7 @@
       "code": "Emr",
       "canonical_code": "emr",
       "version": "2021-03-20",
-      "operations": 76
+      "operations": 77
     },
     {
       "code": "emr-serverless-spark",
@@ -972,7 +978,7 @@
       "code": "ESA",
       "canonical_code": "esa",
       "version": "2024-09-10",
-      "operations": 500
+      "operations": 504
     },
     {
       "code": "Ess",
@@ -1140,7 +1146,7 @@
       "code": "IaCService",
       "canonical_code": "iacservice",
       "version": "2021-08-06",
-      "operations": 102
+      "operations": 105
     },
     {
       "code": "ICE",
@@ -1266,7 +1272,7 @@
       "code": "Kvcachestore",
       "canonical_code": "kvcachestore",
       "version": "2026-06-17",
-      "operations": 12
+      "operations": 22
     },
     {
       "code": "LHM",
@@ -1434,7 +1440,7 @@
       "code": "nis",
       "canonical_code": "nis",
       "version": "2021-12-16",
-      "operations": 28
+      "operations": 32
     },
     {
       "code": "Nlb",
@@ -1560,7 +1566,7 @@
       "code": "OssSddp",
       "canonical_code": "osssddp",
       "version": "2024-02-22",
-      "operations": 2
+      "operations": 24
     },
     {
       "code": "OutboundBot",
@@ -1644,7 +1650,7 @@
       "code": "PaiStudio",
       "canonical_code": "paistudio",
       "version": "2022-01-12",
-      "operations": 60
+      "operations": 59
     },
     {
       "code": "Pcdn",
@@ -1698,7 +1704,7 @@
       "code": "Qualitycheck",
       "canonical_code": "qualitycheck",
       "version": "2019-01-15",
-      "operations": 112
+      "operations": 113
     },
     {
       "code": "QuanMiaoLightApp",
@@ -1717,6 +1723,12 @@
       "canonical_code": "quotas",
       "version": "2020-05-10",
       "operations": 31
+    },
+    {
+      "code": "Qwen2BScan",
+      "canonical_code": "qwen2bscan",
+      "version": "2026-11-09",
+      "operations": 3
     },
     {
       "code": "QwenB2BChat",
@@ -1932,7 +1944,7 @@
       "code": "servicemesh",
       "canonical_code": "servicemesh",
       "version": "2020-01-11",
-      "operations": 96
+      "operations": 94
     },
     {
       "code": "sgw",
@@ -1980,7 +1992,7 @@
       "code": "sophonsoar",
       "canonical_code": "sophonsoar",
       "version": "2022-07-28",
-      "operations": 55
+      "operations": 56
     },
     {
       "code": "STAROps",
@@ -2130,19 +2142,19 @@
       "code": "waf-openapi",
       "canonical_code": "waf-openapi",
       "version": "2021-10-01",
-      "operations": 252
+      "operations": 254
     },
     {
       "code": "WebsiteBuild",
       "canonical_code": "websitebuild",
       "version": "2025-04-29",
-      "operations": 209
+      "operations": 211
     },
     {
       "code": "WinNexo",
       "canonical_code": "winnexo",
       "version": "2026-05-12",
-      "operations": 268
+      "operations": 280
     },
     {
       "code": "Workorder",

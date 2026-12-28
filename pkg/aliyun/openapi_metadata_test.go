@@ -372,8 +372,8 @@ func TestCanonicalSnapshotAllProductsLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(catalog) != 364 {
-		t.Fatalf("snapshot products = %d, want 364", len(catalog))
+	if len(catalog) != 366 {
+		t.Fatalf("snapshot products = %d, want 366", len(catalog))
 	}
 	products, err := OpenAPIProducts("en")
 	if err != nil {
@@ -417,8 +417,8 @@ func TestCanonicalSnapshotAllProductsLoad(t *testing.T) {
 			}
 		}
 	}
-	if operationCount != 28078 {
-		t.Fatalf("snapshot operations = %d, want 28078", operationCount)
+	if operationCount != 28272 {
+		t.Fatalf("snapshot operations = %d, want 28272", operationCount)
 	}
 }
 
