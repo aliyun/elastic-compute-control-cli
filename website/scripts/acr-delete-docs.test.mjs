@@ -271,3 +271,86 @@ for (const page of instancePages) {
     );
   });
 }
+
+const eventRulePages = [
+  {
+    lang: 'en',
+    path: 'docs/reference/resources/acr/event-rule.md',
+    summary: 'Delete the ACR rule only by default.',
+    apiHeader: '| API | When called | Purpose |',
+    parameterHeader: '| Parameter | Type | Required | Description |',
+    cleanupRow:
+      "| `--cleanup-eventbridge` | boolean |  | Also delete the verified EventBridge rule. Requires its original name and pre-update fingerprint. Incompatible with --no-wait and --force. Fingerprint verification and delete-by-name are not atomic: DeleteRule has no conditional-delete parameter, so a same-name replacement after the last check cannot be excluded. Use only this run's exclusive dedicated paired rule, with no concurrent edits, recreation, or name reuse (console, CLI, or automation) until joint cleanup is confirmed. |",
+    prosePatterns: [
+      /Use --cleanup-eventbridge with a verified snapshot to remove the paired rule too\./,
+      /Joint cleanup verifies the fingerprint and then deletes the EventBridge rule by name/,
+      /these are separate, non-atomic calls and the server offers no conditional delete/,
+      /Only clean up this run's exclusive dedicated paired rule/,
+      /with no concurrent edits, recreation, or name reuse \(console, CLI, or automation\) until joint cleanup is confirmed/,
+    ],
+  },
+  {
+    lang: 'zh-CN',
+    path: `${zhReferenceDir}/event-rule.md`,
+    summary: '默认仅删除 ACR 规则。',
+    apiHeader: '| API | 调用时机 | 用途 |',
+    parameterHeader: '| 参数 | 类型 | 必填 | 说明 |',
+    cleanupRow:
+      '| `--cleanup-eventbridge` | boolean |  | 同时清理经核验的 EventBridge 配对规则。须提供原名和更新前指纹，不能与 --no-wait 或 --force 合用。指纹核验与按名称删除并非原子操作：DeleteRule 没有条件删除参数，无法排除最后一次核验后的同名替换。仅限本轮独占的专用配对规则；联合清理确认前，不得通过控制台、CLI 或自动化并发编辑、重建或复用其名称。 |',
+    prosePatterns: [
+      /清理 EventBridge 配对规则须提供已核验的快照并显式指定 --cleanup-eventbridge。/,
+      /联合清理先核验指纹再按名称删除 EventBridge 规则/,
+      /两次调用并非原子操作，服务端没有条件删除保障/,
+      /仅限清理本轮独占的专用配对规则/,
+      /联合清理确认前，不得通过控制台、CLI 或自动化并发编辑、重建或复用其名称/,
+    ],
+  },
+];
+
+for (const page of eventRulePages) {
+  test(`acr event-rule delete reference (${page.lang}) documents the non-atomic joint cleanup`, async () => {
+    const content = await readFile(path.join(websiteDir, page.path), 'utf8');
+    const {prose, blocks} = deleteBlocks(
+      content,
+      page.path,
+      'ecctl acr event-rule delete <id> [flags]',
+    );
+
+    assert.ok(
+      prose.startsWith(page.summary),
+      `delete description must keep the short summary in ${page.path}`,
+    );
+    for (const pattern of page.prosePatterns) {
+      assert.match(prose, pattern, `delete prose in ${page.path}`);
+    }
+
+    const apiTable = blocks.find((block) => block.startsWith(page.apiHeader));
+    assert.ok(apiTable, `missing delete API table in ${page.path}`);
+    assert.ok(
+      apiTable
+        .split('\n')
+        .some((line) => line.startsWith('| `DeleteEventCenterRule` |')),
+      `missing DeleteEventCenterRule row in ${page.path}`,
+    );
+
+    const parameterTable = blocks.find((block) =>
+      block.startsWith(page.parameterHeader),
+    );
+    assert.ok(
+      parameterTable,
+      `missing delete parameter table in ${page.path}`,
+    );
+    const cleanupRow = parameterTable
+      .split('\n')
+      .find((line) => line.startsWith('| `--cleanup-eventbridge` |'));
+    assert.ok(
+      cleanupRow,
+      `missing --cleanup-eventbridge parameter row in ${page.path}`,
+    );
+    assert.equal(
+      cleanupRow,
+      page.cleanupRow,
+      `--cleanup-eventbridge parameter row must keep the exact non-atomic joint-cleanup wording in ${page.path}`,
+    );
+  });
+}

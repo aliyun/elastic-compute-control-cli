@@ -49,7 +49,7 @@ Update an event notification rule's name/event type/scope/channel/config, then r
 ecctl acr event-rule delete <id> [flags]
 ```
 
-Delete the ACR rule only by default. Use --cleanup-eventbridge with a verified snapshot to remove the paired rule too.
+Delete the ACR rule only by default. Use --cleanup-eventbridge with a verified snapshot to remove the paired rule too. Joint cleanup verifies the fingerprint and then deletes the EventBridge rule by name; these are separate, non-atomic calls and the server offers no conditional delete. Only clean up this run's exclusive dedicated paired rule, with no concurrent edits, recreation, or name reuse (console, CLI, or automation) until joint cleanup is confirmed.
 
 - Kind: `mutation` · Risk: high
 - Synchronous: waits for `absent` (waiter `absent_after_delete`, timeout `300s`); use `--no-wait` to skip.
@@ -64,7 +64,7 @@ Delete the ACR rule only by default. Use --cleanup-eventbridge with a verified s
 |---|---|---|---|
 | `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
 | `--region` | string | ✓ | Alibaba Cloud region |
-| `--cleanup-eventbridge` | boolean |  | Also delete the verified EventBridge rule. Requires its original name and pre-update fingerprint. Incompatible with --no-wait and --force. |
+| `--cleanup-eventbridge` | boolean |  | Also delete the verified EventBridge rule. Requires its original name and pre-update fingerprint. Incompatible with --no-wait and --force. Fingerprint verification and delete-by-name are not atomic: DeleteRule has no conditional-delete parameter, so a same-name replacement after the last check cannot be excluded. Use only this run's exclusive dedicated paired rule, with no concurrent edits, recreation, or name reuse (console, CLI, or automation) until joint cleanup is confirmed. |
 | `--eventbridge-fingerprint` | string |  | Original pairing fingerprint from get --with-eventbridge |
 | `--eventbridge-rule-name` | string |  | Original default bus rule name recorded before any ACR rename |
 | `--force` | boolean |  | skip the CLI existence preflight and let the delete API decide the result (default: `false`) |
