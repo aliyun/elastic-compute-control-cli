@@ -282,6 +282,37 @@ func readReplayJournal(path string) (report.CleanupJournal, bool, error) {
 	return journal, legacy, nil
 }
 
+// Owned Sandbox cases register the Team before the key and its dependants.
+// Use that durable scope to restore the route without persisting the key.
+func ownedSandboxChild(journal report.CleanupJournal, index int, cfg execpkg.Config) (execpkg.Config, bool, error) {
+	entry := journal.Entries[index]
+	for _, team := range journal.Entries[:index] {
+		if !team.TeamCreateConfirmed || !team.TeamProviderTemplateCleanup || team.Scope != entry.Scope {
+			continue
+		}
+		route, found, err := journalcmd.ParseSandboxDeleteRoute(entry.Teardown)
+		if err != nil {
+			return cfg, true, err
+		}
+		if !found || route.Native {
+			return cfg, true, nil
+		}
+		if journal.Version != 2 || journal.RunID == "" || journal.Surface == "" || journal.ExecutionID == "" ||
+			journal.Region != "cn-hangzhou" || cfg.Region != journal.Region || route.Region != "" && route.Region != journal.Region ||
+			entry.Scope == "" || entry.ExecutionID != journal.ExecutionID || team.ExecutionID != journal.ExecutionID ||
+			entry.RegionRole != "primary" || team.RegionRole != "primary" || entry.Region != journal.Region || team.Region != journal.Region ||
+			journal.EcctlBinSHA256 == "" || cfg.ExpectedBinSHA256 != journal.EcctlBinSHA256 {
+			return cfg, true, fmt.Errorf("missing or inconsistent Sandbox E2B replay binding")
+		}
+		key := journalfile.TemplateEnvironmentValue("E2B_API_KEY", cfg.Env)
+		if strings.TrimSpace(key) == "" {
+			return cfg, true, fmt.Errorf("Sandbox E2B replay requires a key for the owned Team")
+		}
+		return cfg.WithSandboxE2B(key), true, nil
+	}
+	return cfg, false, nil
+}
+
 func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, journal report.CleanupJournal, parent os.FileInfo) (*Result, error) {
 	entries := journal.Entries
 	originalEntries := append([]report.Resource(nil), entries...)
@@ -532,6 +563,10 @@ func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, j
 					bound = ownedBound
 				}
 			}
+		}
+		bound, sandboxChild, err := ownedSandboxChild(journal, i, bound)
+		if err != nil {
+			return result, fmt.Errorf("journal %s: %w", entry.Scope, err)
 		}
 		teamChildCleanupActive := entry.TeamCreateConfirmed && (entry.VolumeTeamBound || entry.TeamProviderTemplateCleanup) && journalfile.IsTeamDeleteCandidate(entry.Teardown) && journalfile.OwnedTeamChildCleanupApplicable(journal, entry, bound)
 		volumeTeamAlreadyAbsent := false
@@ -883,7 +918,7 @@ func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, j
 				volumeBlocked = true
 				continue
 			}
-			if journalfile.IsTemplateCacheDelete(entry.Teardown) || journalfile.IsQuotaDeleteCandidate(entry.Teardown) || entry.VolumeFixtureKind != "" {
+			if sandboxChild || journalfile.IsTemplateCacheDelete(entry.Teardown) || journalfile.IsQuotaDeleteCandidate(entry.Teardown) || entry.VolumeFixtureKind != "" {
 				break
 			}
 			continue

@@ -67,9 +67,7 @@ func (e *sandboxE2B) run(ctx context.Context, c *cleanup, cfg execpkg.Config, cm
 		return fail("missing case-owned API key")
 	}
 	cfg.ExpectedBinSHA256 = c.journalMeta.EcctlBinSHA256
-	cfg.Env = append(slices.Clone(cfg.Env), "E2B_API_URL=", "E2B_DOMAIN=", "ECCTL_SANDBOX_CA_FILE=",
-		"ECCTL_SANDBOX_BACKEND=fc", "E2B_API_KEY="+e.key)
-	return c.runCommand(ctx, cfg, cmd)
+	return c.runCommand(ctx, cfg.WithSandboxE2B(e.key), cmd)
 }
 
 // Even a failed or malformed key response may contain plaintext. Construct

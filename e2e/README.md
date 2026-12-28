@@ -446,9 +446,11 @@ bin/ecctl-e2e run cases/sandbox/sandbox-lifecycle.yaml cases/sandbox/template-li
 
 To stop after verifying snapshot restore and deletion of the restored sandbox, select
 `'cases/sandbox/sandbox-lifecycle.yaml::confirm restored sandbox deletion'`.
-This prefix verifies only the steps it runs. The runner keeps the E2B key in
-memory during teardown. Replaying E2B deletes after process loss requires a
-valid key for that same Team.
+The runner keeps the E2B key in memory during teardown. After process loss,
+set `E2B_API_KEY` to a valid key for the same Team before replaying its E2B
+deletes. Replay uses the Hangzhou Speed Edition endpoint and ignores custom
+E2B addresses and CA files. A failed child delete retains the key and Team
+cleanup entries for the next attempt.
 
 ## Authoring cases
 
