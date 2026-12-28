@@ -87,8 +87,19 @@ func TestACREventRuleClientValidationProducesNoCloudCall(t *testing.T) {
 		{"namespace scope without namespaces", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-scope", "NAMESPACE"}, "MissingParameter"},
 		{"repo scope without repo names", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-scope", "REPO", "--namespaces", "ns-1"}, "MissingParameter"},
 		{"invalid event config json", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-config", `{"notifyMethod":"http",}`}, "InvalidEventConfig"},
+		{"null event config", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-config", `null`}, "InvalidEventConfig"},
+		{"array event config", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-config", `[{"notifyMethod":"http"}]`}, "InvalidEventConfig"},
+		{"string event config", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-config", `"dingding"`}, "InvalidEventConfig"},
+		{"number event config", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-config", `5`}, "InvalidEventConfig"},
+		{"bool event config", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-config", `true`}, "InvalidEventConfig"},
 		{"invalid notify method", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-config", `{"notifyMethod":"ftp"}`}, "InvalidEventNotifyMethod"},
 		{"notify config not object", []string{"acr", "event-rule", "update", "crecr-1", "--instance", "cri-1", "--event-config", `{"notifyMethod":"http","notifyConfig":[]}`}, "InvalidEventConfigField"},
+		{"list event-type filter without records", []string{"acr", "event-rule", "list", "--instance", "cri-1", "--filter", "event-type=cr:Artifact:BuildCompleted"}, "InvalidEventRecordFilter"},
+		{"list rule-id filter without records", []string{"acr", "event-rule", "list", "--instance", "cri-1", "--filter", "rule-id=crecr-1"}, "InvalidEventRecordFilter"},
+		{"list repo-namespace filter without records", []string{"acr", "event-rule", "list", "--instance", "cri-1", "--filter", "repo-namespace=ns-1"}, "InvalidEventRecordFilter"},
+		{"list repo filter without records", []string{"acr", "event-rule", "list", "--instance", "cri-1", "--filter", "repo=repo-1"}, "InvalidEventRecordFilter"},
+		{"get page without with-records", []string{"acr", "event-rule", "get", "crecr-1", "--instance", "cri-1", "--page", "2"}, "InvalidEventRecordPagination"},
+		{"get limit without with-records", []string{"acr", "event-rule", "get", "crecr-1", "--instance", "cri-1", "--limit", "50"}, "InvalidEventRecordPagination"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeSpecCaller{}
@@ -183,6 +194,51 @@ func TestACREventRuleListRecordsFiltersAndPagination(t *testing.T) {
 	if pagination["page"] != float64(2) || pagination["limit"] != float64(1) || pagination["returned"] != float64(1) || pagination["has_more"] != true {
 		t.Fatalf("pagination = %#v", pagination)
 	}
+}
+
+func TestACREventRuleGetPaginationModes(t *testing.T) {
+	t.Parallel()
+	t.Run("explicit defaults without records", func(t *testing.T) {
+		fake := &fakeSpecCaller{responses: []map[string]any{
+			fakeACREventRuleNames(fakeACREventRuleName("crecr-1", "target")),
+		}}
+		runCLI := acrEventRuleCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "event-rule", "get", "crecr-1", "--instance", "cri-1",
+			"--page", "1", "--limit", "100", "--region", "cn-beijing")
+		if code != 0 {
+			t.Fatalf("get exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if len(fake.calls) != 1 || fake.calls[0].operation != "ListEventCenterRuleName" {
+			t.Fatalf("calls = %#v", fake.calls)
+		}
+	})
+	t.Run("non-default pagination with records", func(t *testing.T) {
+		fake := &fakeSpecCaller{responses: []map[string]any{
+			fakeACREventRuleNames(fakeACREventRuleName("crecr-1", "target")),
+			{
+				"RequestId": "req-records", "Code": "success", "IsSuccess": true,
+				"PageNo": 2, "PageSize": 1, "TotalCount": 3,
+				"Records": []any{map[string]any{"RecordId": "crecrr-2", "RuleId": "crecr-1"}},
+			},
+		}}
+		runCLI := acrEventRuleCaller(t, fake)
+		stdout, stderr, code := runCLI("acr", "event-rule", "get", "crecr-1", "--instance", "cri-1",
+			"--with-records", "--page", "2", "--limit", "1", "--region", "cn-beijing")
+		if code != 0 {
+			t.Fatalf("get exit %d stderr=%s stdout=%s", code, stderr, stdout)
+		}
+		if len(fake.calls) != 2 || fake.calls[1].operation != "ListEventCenterRecord" {
+			t.Fatalf("calls = %#v", fake.calls)
+		}
+		if fake.calls[1].request["PageNo"] != 2 || fake.calls[1].request["PageSize"] != 1 {
+			t.Fatalf("history request = %#v", fake.calls[1].request)
+		}
+		doc := decodeObject(t, stdout)
+		rule, _ := doc["event_rule"].(map[string]any)
+		if rule == nil || rule["records_page"] != float64(2) || rule["records_page_size"] != float64(1) {
+			t.Fatalf("event_rule = %#v; stdout=%s", rule, stdout)
+		}
+	})
 }
 
 func TestACREventRuleUpdateReadbackKeepsCleanView(t *testing.T) {

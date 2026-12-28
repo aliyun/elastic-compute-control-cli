@@ -189,6 +189,10 @@ func TestValidateEventRuleUpdateEventConfig(t *testing.T) {
 		{"trailing comma", `{"notifyMethod":"dingding",}`, "InvalidEventConfig"},
 		{"not json", `not-json`, "InvalidEventConfig"},
 		{"json array", `[{"notifyMethod":"http"}]`, "InvalidEventConfig"},
+		{"json null", `null`, "InvalidEventConfig"},
+		{"json string", `"dingding"`, "InvalidEventConfig"},
+		{"json number", `5`, "InvalidEventConfig"},
+		{"json bool", `true`, "InvalidEventConfig"},
 		{"unknown notify method", `{"notifyMethod":"sms"}`, "InvalidEventNotifyMethod"},
 		{"non string notify method", `{"notifyMethod":5}`, "InvalidEventNotifyMethod"},
 		{"notify config not object", `{"notifyConfig":"https://example.com"}`, "InvalidEventConfigField"},
@@ -215,6 +219,52 @@ func TestValidateEventRuleUpdateWithoutEventConfigPasses(t *testing.T) {
 	}
 	if resolved["RuleName"] != "renamed" || len(resolved) != len(request) {
 		t.Fatalf("resolved = %#v", resolved)
+	}
+}
+
+func TestRejectInvalidRecordFilter(t *testing.T) {
+	hook := eventRuleBeforeHook(t, "reject_invalid_record_filter")
+	for _, tc := range []struct {
+		request map[string]any
+		field   string
+	}{
+		{map[string]any{"EventType": "cr:Artifact:BuildCompleted"}, "--filter event-type"},
+		{map[string]any{"RuleId": "crecr-1"}, "--filter rule-id"},
+		{map[string]any{"RepoNamespaceName": "ns-1"}, "--filter repo-namespace"},
+		{map[string]any{"RepoName": "repo-1"}, "--filter repo"},
+		{map[string]any{"RepoName": "repo-1", "EventType": "cr:Artifact:BuildCompleted"}, "--filter event-type"},
+		{map[string]any{}, "--filter"},
+	} {
+		_, err := hook(context.Background(), nil, tc.request)
+		appErr := eventRuleAppError(t, err)
+		if appErr.Payload().Code != "InvalidEventRecordFilter" || appErr.ExitCode() != 1 {
+			t.Fatalf("request %#v: err = %#v, want InvalidEventRecordFilter exit 1", tc.request, appErr.Payload())
+		}
+		if appErr.Payload().Field != tc.field {
+			t.Fatalf("request %#v: field = %q, want %q", tc.request, appErr.Payload().Field, tc.field)
+		}
+	}
+}
+
+func TestRejectInvalidRecordPagination(t *testing.T) {
+	hook := eventRuleBeforeHook(t, "reject_invalid_record_pagination")
+	for _, tc := range []struct {
+		request map[string]any
+		field   string
+	}{
+		{map[string]any{"PageNo": 2, "PageSize": 100}, "--page"},
+		{map[string]any{"PageNo": 1, "PageSize": 50}, "--limit"},
+		{map[string]any{"PageNo": 2, "PageSize": 50}, "--page"},
+		{map[string]any{"PageNo": 1, "PageSize": 100}, "--page/--limit"},
+	} {
+		_, err := hook(context.Background(), nil, tc.request)
+		appErr := eventRuleAppError(t, err)
+		if appErr.Payload().Code != "InvalidEventRecordPagination" || appErr.ExitCode() != 1 {
+			t.Fatalf("request %#v: err = %#v, want InvalidEventRecordPagination exit 1", tc.request, appErr.Payload())
+		}
+		if appErr.Payload().Field != tc.field {
+			t.Fatalf("request %#v: field = %q, want %q", tc.request, appErr.Payload().Field, tc.field)
+		}
 	}
 }
 
@@ -431,6 +481,111 @@ func TestEventRuleListModes(t *testing.T) {
 			caller.requests[0]["RuleId"] != "crecr-1" || caller.requests[0]["EventType"] != "cr:Artifact:BuildCompleted" ||
 			caller.requests[0]["RepoNamespaceName"] != "ns-1" || caller.requests[0]["RepoName"] != "repo-1" {
 			t.Fatalf("records request = %#v", caller.requests[0])
+		}
+	})
+}
+
+func TestEventRuleUpdateRejectsNonObjectEventConfig(t *testing.T) {
+	resource := loadEventRuleSpec(t)
+	for _, config := range []string{`null`, `[{"notifyMethod":"http"}]`, `"dingding"`, `5`, `true`} {
+		caller := &eventRuleCaller{}
+		_, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
+			Action: "update",
+			Input:  map[string]any{"id": "crecr-1", "instance": "cri-1", "event_config": config},
+		})
+		appErr := eventRuleAppError(t, err)
+		if appErr.Payload().Code != "InvalidEventConfig" || appErr.ExitCode() != 1 {
+			t.Fatalf("config %s: err = %#v, want InvalidEventConfig exit 1", config, appErr.Payload())
+		}
+		if len(caller.calls) != 0 {
+			t.Fatalf("config %s reached the cloud: %#v", config, caller.calls)
+		}
+	}
+}
+
+func TestEventRuleListRejectsFilterWithoutRecords(t *testing.T) {
+	resource := loadEventRuleSpec(t)
+	for _, filter := range []map[string]any{
+		{"event_type": "cr:Artifact:BuildCompleted"},
+		{"rule_id": "crecr-1"},
+		{"repo_namespace": "ns-1"},
+		{"repo": "repo-1"},
+	} {
+		caller := &eventRuleCaller{}
+		input := map[string]any{"instance": "cri-1"}
+		for key, value := range filter {
+			input[key] = value
+		}
+		_, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
+			Action: "list",
+			Input:  input,
+		})
+		appErr := eventRuleAppError(t, err)
+		if appErr.Payload().Code != "InvalidEventRecordFilter" || appErr.ExitCode() != 1 {
+			t.Fatalf("filter %#v: err = %#v, want InvalidEventRecordFilter exit 1", filter, appErr.Payload())
+		}
+		if len(caller.calls) != 0 {
+			t.Fatalf("filter %#v reached the cloud: %#v", filter, caller.calls)
+		}
+	}
+}
+
+func TestEventRuleGetRejectsNonDefaultPaginationWithoutRecords(t *testing.T) {
+	resource := loadEventRuleSpec(t)
+	for _, input := range []map[string]any{
+		{"id": "crecr-1", "instance": "cri-1", "page": 2, "limit": 100},
+		{"id": "crecr-1", "instance": "cri-1", "page": 1, "limit": 50},
+		{"id": "crecr-1", "instance": "cri-1", "page": 2, "limit": 50},
+	} {
+		caller := &eventRuleCaller{}
+		_, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
+			Action: "get",
+			Input:  input,
+		})
+		appErr := eventRuleAppError(t, err)
+		if appErr.Payload().Code != "InvalidEventRecordPagination" || appErr.ExitCode() != 1 {
+			t.Fatalf("input %#v: err = %#v, want InvalidEventRecordPagination exit 1", input, appErr.Payload())
+		}
+		if len(caller.calls) != 0 {
+			t.Fatalf("input %#v reached the cloud: %#v", input, caller.calls)
+		}
+	}
+	t.Run("explicit defaults pass", func(t *testing.T) {
+		caller := &eventRuleCaller{steps: []eventRuleStep{
+			{response: eventRuleNamesResponse(eventRuleName("crecr-1", "target"))},
+		}}
+		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
+			Action: "get",
+			Input:  map[string]any{"id": "crecr-1", "instance": "cri-1", "page": 1, "limit": 100},
+		})
+		if err != nil {
+			t.Fatalf("explicit defaults must pass: %v", err)
+		}
+		if result.Item["rule_id"] != "crecr-1" || len(caller.calls) != 1 {
+			t.Fatalf("item = %#v calls = %#v", result.Item, caller.calls)
+		}
+	})
+	t.Run("with records keeps pagination", func(t *testing.T) {
+		caller := &eventRuleCaller{steps: []eventRuleStep{
+			{response: eventRuleNamesResponse(eventRuleName("crecr-1", "target"))},
+			{response: map[string]any{
+				"RequestId": "req-records", "Code": "success", "IsSuccess": true,
+				"PageNo": 2, "PageSize": 1, "TotalCount": 3,
+				"Records": []any{map[string]any{"RecordId": "crecrr-2", "RuleId": "crecr-1"}},
+			}},
+		}}
+		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
+			Action: "get",
+			Input:  map[string]any{"id": "crecr-1", "instance": "cri-1", "with_records": true, "page": 2, "limit": 1},
+		})
+		if err != nil {
+			t.Fatalf("with-records pagination must pass: %v", err)
+		}
+		if result.Item["records_page"] != 2 || result.Item["records_page_size"] != 1 {
+			t.Fatalf("history pagination = %#v", result.Item)
+		}
+		if len(caller.calls) != 2 || caller.requests[1]["PageNo"] != 2 || caller.requests[1]["PageSize"] != 1 {
+			t.Fatalf("calls = %#v requests = %#v", caller.calls, caller.requests)
 		}
 	})
 }

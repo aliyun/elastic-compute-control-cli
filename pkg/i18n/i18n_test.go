@@ -472,3 +472,17 @@ func TestACRRuleErrorPayloadsAreLocalized(t *testing.T) {
 		t.Fatalf("RuleTypeFilterMismatch message = %q", got)
 	}
 }
+
+func TestACREventRecordErrorPayloadsAreLocalized(t *testing.T) {
+	zh := NewLocalizer("zh-CN")
+	recordFilter := ecerrorsPayload("InvalidEventRecordFilter", "fallback")
+	recordFilter.Field = "--filter rule-id"
+	if got := zh.ErrorPayload(recordFilter, false).Message; got != "--filter rule-id 仅在 --records 事件历史模式有效" {
+		t.Fatalf("InvalidEventRecordFilter message = %q", got)
+	}
+	recordPagination := ecerrorsPayload("InvalidEventRecordPagination", "fallback")
+	recordPagination.Field = "--page"
+	if got := zh.ErrorPayload(recordPagination, false).Message; got != "--page 仅在 --with-records 事件历史模式有效" {
+		t.Fatalf("InvalidEventRecordPagination message = %q", got)
+	}
+}

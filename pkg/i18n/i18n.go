@@ -166,6 +166,8 @@ func buildLocalizer(tag string, specs map[string]map[string]string) *Localizer {
 		&i18n.Message{ID: "InvalidEventConfig", Other: "--event-config must be a valid JSON object"},
 		&i18n.Message{ID: "InvalidEventNotifyMethod", Other: "--event-config notifyMethod must be http, https, or dingding"},
 		&i18n.Message{ID: "InvalidEventConfigField", Other: "--event-config {{.Field}} must be a JSON object"},
+		&i18n.Message{ID: "InvalidEventRecordFilter", Other: "{{.Field}} is only valid in --records event history mode"},
+		&i18n.Message{ID: "InvalidEventRecordPagination", Other: "{{.Field}} is only valid in --with-records event history mode"},
 		&i18n.Message{ID: "VolumeInitialWaitFailed", Other: "volume reached failure state {{.State}}"},
 		&i18n.Message{ID: "TeamReadOnly", Other: "the team is read-only and cannot be changed or deleted"},
 		&i18n.Message{ID: "TeamRenameNotAllowed", Other: "the team name cannot be changed"},
@@ -543,6 +545,8 @@ func buildLocalizer(tag string, specs map[string]map[string]string) *Localizer {
 		&i18n.Message{ID: "InvalidEventConfig", Other: "--event-config 须为合法 JSON 对象"},
 		&i18n.Message{ID: "InvalidEventNotifyMethod", Other: "--event-config 的 notifyMethod 须为 http、https 或 dingding"},
 		&i18n.Message{ID: "InvalidEventConfigField", Other: "--event-config 的 {{.Field}} 须为 JSON 对象"},
+		&i18n.Message{ID: "InvalidEventRecordFilter", Other: "{{.Field}} 仅在 --records 事件历史模式有效"},
+		&i18n.Message{ID: "InvalidEventRecordPagination", Other: "{{.Field}} 仅在 --with-records 事件历史模式有效"},
 		&i18n.Message{ID: "VolumeInitialWaitFailed", Other: "存储卷进入失败状态 {{.State}}"},
 		&i18n.Message{ID: "TeamReadOnly", Other: "该团队为只读，不能修改或删除"},
 		&i18n.Message{ID: "TeamRenameNotAllowed", Other: "该团队不允许修改名称"},
@@ -1000,6 +1004,10 @@ func (l *Localizer) ErrorPayload(payload ecerrors.ErrorPayload, hasActions bool)
 	}
 	if (payload.Code == "RuleTypeFieldMismatch" || payload.Code == "RuleTypeFilterMismatch") && payload.Field != "" {
 		payload.Message = l.MessageData(payload.Code, map[string]any{"Field": payload.Field, "RuleType": payload.Detail})
+		return payload
+	}
+	if (payload.Code == "InvalidEventRecordFilter" || payload.Code == "InvalidEventRecordPagination") && payload.Field != "" {
+		payload.Message = l.MessageData(payload.Code, map[string]any{"Field": payload.Field})
 		return payload
 	}
 	// API-shaped input errors carry a catalog message ID and a separate path.

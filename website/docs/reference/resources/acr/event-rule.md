@@ -35,7 +35,7 @@ Update an event notification rule's name/event type/scope/channel/config, then r
 | `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
 | `--region` | string | ✓ | Alibaba Cloud region |
 | `--event-channel` | string |  | event channel (EventChannel); the only documented value is EVENT_BRIDGE |
-| `--event-config` | string |  | event notification configuration as a JSON string (EventConfig); notifyMethod must be http/https/dingding when present |
+| `--event-config` | string |  | event notification configuration as a JSON string (EventConfig); the top level must be a JSON object (null, arrays, and scalars are rejected) and notifyMethod must be http/https/dingding when present |
 | `--event-scope` | string |  | event scope (EventScope); the API defaults to INSTANCE |
 | `--event-type` | string |  | event type (EventType) |
 | `--namespaces` | string |  | namespaces where the rule takes effect (Namespaces, JSON array; required for NAMESPACE/REPO scope) |
@@ -75,7 +75,7 @@ Delete the ACR rule only by default. Use --cleanup-eventbridge with a verified s
 ecctl acr event-rule get <id> [flags]
 ```
 
-Get an event notification rule by exact RuleId match (derived from the rule list); --with-records attaches the rule's event history
+Get an event notification rule by exact RuleId match (derived from the rule list); --with-records attaches the rule's event history and is required for non-default --page/--limit
 
 - Kind: `read` · Risk: low
 
@@ -89,8 +89,8 @@ Get an event notification rule by exact RuleId match (derived from the rule list
 | `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
 | `--region` | string | ✓ | Alibaba Cloud region |
 | `--fields` | string |  | comma-separated resource fields to include |
-| `--limit` | integer |  | maximum event history records to return per page (default: `100`) |
-| `--page` | integer |  | event history results page to return (default: `1`) |
+| `--limit` | integer |  | maximum event history records to return per page; on get, non-default values require --with-records and are rejected otherwise (default: `100`) |
+| `--page` | integer |  | event history results page to return; on get, non-default values require --with-records and are rejected otherwise (default: `1`) |
 | `--with-eventbridge` | boolean |  | Verify the original same-name rule on the default bus before renaming. Return its fingerprint without target secrets. Requires a pinned account. |
 | `--with-records` | boolean |  | attach the rule's event history to the get view |
 
@@ -100,7 +100,7 @@ Get an event notification rule by exact RuleId match (derived from the rule list
 ecctl acr event-rule list [flags]
 ```
 
-List event notification rule summaries, or event history records with --records
+List event notification rule summaries, or event history records with --records; --filter is only valid with --records
 
 - Kind: `read` · Risk: low
 
@@ -114,7 +114,7 @@ List event notification rule summaries, or event history records with --records
 | `--instance` | string | ✓ | ACR Enterprise Edition instance ID (InstanceId) |
 | `--region` | string | ✓ | Alibaba Cloud region |
 | `--fields` | string |  | comma-separated resource fields to include |
-| `--filter` | key_value |  | filter expression key=value for event history (event-type/rule-id/repo-namespace/repo) |
-| `--limit` | integer |  | maximum event history records to return per page (default: `100`) |
-| `--page` | integer |  | event history results page to return (default: `1`) |
+| `--filter` | key_value |  | filter expression key=value for event history (event-type/rule-id/repo-namespace/repo); only valid with --records and rejected in rule-summary mode |
+| `--limit` | integer |  | maximum event history records to return per page; on get, non-default values require --with-records and are rejected otherwise (default: `100`) |
+| `--page` | integer |  | event history results page to return; on get, non-default values require --with-records and are rejected otherwise (default: `1`) |
 | `--records` | boolean |  | list event history records instead of rule summaries |
