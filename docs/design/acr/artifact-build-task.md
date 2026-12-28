@@ -1,6 +1,6 @@
 # acr artifact-build-task
 
-资源：加速镜像构建任务（容器镜像服务 ACR 企业版实例内的制品构建任务）
+资源：加速镜像构建任务（容器镜像服务 ACR 企业版实例内的加速制品构建任务 ArtifactBuildTask；区别于加速镜像构建规则 ArtifactBuildRule 与镜像仓库源码构建记录 RepoBuildRecord）
 
 优先级：P2
 
@@ -11,8 +11,9 @@
 修订记录：
 - R1（2026-12-18）：首版设计。按 Issue #253 覆盖任务详情查询、日志分页查询与有条件取消；明确 `BuildTaskId` 来源限制、取消适用状态、回读与错误语义、E2E 专用测试任务前置与清理边界。
 - R2（2026-12-22）：续办修订，命令契约、spec 字段与实现语义不变。复核 `BuildTaskId` 来源（无公开 create/list/trigger API，事件通知模板不含该字段，自建实例/仓库/镜像/加速规则后仍需控制台读取）；记录 R1 live 仅覆盖基础版/经济版 absence 探针与 `--limit 101` 客户端拒绝；按已批准的资源级 E2E 排除把「验证与验收」更新为获准的 live 实证项，并补充实例与任务前置的两种来源（维护者提供，或另行授权预算后自建）及其预算、轮次与清理边界；明确设计批准不授权新的 live 执行、付费资源或清理操作。按维护者评审意见修正：`cr/2018-12-01` 元数据为 128 个文件（含 `version.json.gz`）、实际 127 个操作，仅 3 个操作携带 `BuildTaskId`；waiter 契约已固化为 `target: terminal`（仅等待视图归一、最终回读保留原值），待实证的是服务端实际 `TaskStatus`；日志两页均显式 `--limit 2` 且任务需至少 3 行；cancel（含终态与不存在 ID）均属写操作，须在对应范围明确授权后执行，缺失 ID 探针先核实隔离与避免误取消，不能确认时不下发；自建方案须先核实可取得真实加速任务 ID 与清理能力。
+- R3（2026-12-28）：按维护者 2026-12-28 补充决定与同日设计评审打回意见修订，命令面（`get`/`logs`/`cancel`）、请求参数映射与输出字段不变。① 复查 `cr/2018-12-01` 全部 127 个公开接口与 `aliyun cr --help-all`（CLI 3.5.4）：`CreateArtifactBuildRule` 响应仅 `BuildRuleId`/`Code`/`IsSuccess`/`RequestId`，`GetArtifactBuildRule` 响应不含任务 ID，`GetArtifactBuildTask`/`CancelArtifactBuildTask`/`ListArtifactBuildTaskLog` 均须先有 `BuildTaskId`；保留显式 `InstanceId + BuildTaskId`，区分加速制品构建任务、加速镜像构建规则与源码构建记录三类对象，修正资源说明、帮助与示例；不虚构 list、不猜 ID、不以 `BuildRecordId` 替代、不依赖浏览器。② 收紧取消后等待归一并消除目标冲突：仅契约终态 `SUCCESS`/`FAILED`（忽略大小写与首尾空白）结束等待，`PENDING`/`BUILDING` 继续等待；空/缺失归一为空串，未知非空状态一律映射为 `observed:<去除首尾空白后的原值>` 诊断令牌——等待引擎与等待器均以 `strings.EqualFold` 比较视图状态与目标 `terminal`（`pkg/engine/engine.go:708`、`pkg/waiter/waiter.go:55`），未知原值直接入视图会让 `terminal`/`TERMINAL`/带空白大小写变体误判成功，诊断令牌与目标恒不案例折叠相等；是否匹配终态与原始观测值分离，未知值保留用于回读与超时诊断；先补覆盖真实 waiter 的失败反例（不能只测 hook）再改实现，不改动其他资源的等待语义；哨兵 get/logs 的 HTTP 200 + `InternalError` 不作 `NotFound`、不放行 cancel，未验证的取消保持未实证。③ 新增购买前检查：真实 `BuildTaskId` 来源须先证实可在活动窗口内获得（优先 ecctl、aliyun CLI 或受支持事件回执核验），获取后先 `get` 核验本轮专属实例、仓库、标签、时间与状态；验证单一稳定 `/32` 出口可承载多连接推送（沿用 ≤5 分钟时限，严禁 `/24` 或扩大 ACL）；#253 原测试范围再次付费已获准，但来源或网络未证实前禁止重购；本阶段仅离线修正与回归，新 live 轮次按原流程核实身份、地域、预算、授权与清理方案，不沿用旧 run、不重放清理、不操作其他资源。④ 明确截至本次修订未核实任何满足活动窗口的真实 `BuildTaskId` 来源：公开接口没有枚举能力不等于已证明控制台能取到，控制台任务页可读性仅为官方文档描述，R4 轮控制台交付未完成。保留五项原验收（`abt-live-pagesize-over-max` 按 2026-12-23 历史范围调整放弃），不降级门禁、不合并、不发版。
 
-API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS）。R1 设计基于固定元数据批次 `aeefa2238d97887bc998f6f446633e61ac87eeef`；R2 复核时（2026-12-22）主干提交为 `91f307b6e1cd5cb62dd65807cfa4189ac1935ec8`，元数据批次为 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`（364 产品 / 28078 操作；`cr/2018-12-01` 下 128 个文件含 `version.json.gz`，实际 127 个操作，仅 3 个携带 `BuildTaskId`），其中三个目标 API 的定义与 R1 批次逐字节一致，本资源不依赖新元数据批次。
+API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS）。R1 设计基于固定元数据批次 `aeefa2238d97887bc998f6f446633e61ac87eeef`；R2 复核时（2026-12-22）主干提交为 `91f307b6e1cd5cb62dd65807cfa4189ac1935ec8`，元数据批次为 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`（364 产品 / 28078 操作；`cr/2018-12-01` 下 128 个文件含 `version.json.gz`，实际 127 个操作，仅 3 个携带 `BuildTaskId`），其中三个目标 API 的定义与 R1 批次逐字节一致，本资源不依赖新元数据批次。R3 复核（2026-12-28）：核验时主干由 `7038b7fe` 前移至 `3fab5fe524fba4819868667f7e6c8b2733fdb148`（仅 `version.txt` 发版 v0.5.0，零业务影响），候选已按常设规则重基到 `3fab5fe`（设计修订提交位于其上，不构成本设计的人工卡点）；元数据批次仍为 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`，127 个操作全量复查与 `aliyun cr --help-all`（CLI 3.5.4）一致，三个目标 API 定义不变。
 
 kind：`regional`；identity.field：`build_task_id`；output_root：one=`build_task`、many=`build_tasks`。
 
@@ -21,6 +22,16 @@ kind：`regional`；identity.field：`build_task_id`；output_root：one=`build_
 ## 设计目标与范围
 
 覆盖已有加速镜像构建任务的查询与控制：`get`（任务详情）、`logs`（构建日志分页查询）、`cancel`（有条件取消）。任务是实例内由加速镜像构建链路产生的执行对象，本资源不创建、不删除任务，也不触发构建。
+
+本资源只覆盖**加速制品构建任务**（ArtifactBuildTask）。`cr/2018-12-01` 中三类「构建」对象必须区分，ID 不可互换（R3 按 127 个公开接口与 `aliyun cr --help-all` 逐项复查）：
+
+| 对象 | API 族 | ID | 归属 |
+| --- | --- | --- | --- |
+| 加速制品构建任务 | `GetArtifactBuildTask` / `CancelArtifactBuildTask` / `ListArtifactBuildTaskLog` | `BuildTaskId`（无稳定前缀，官方示例 `i2a-1yu****` / `i2ei-12****`） | 本资源 `acr.artifact-build-task` |
+| 加速镜像构建规则 | `CreateArtifactBuildRule` / `GetArtifactBuildRule` | `BuildRuleId`（`crabr-` 前缀，官方示例 `crabr-7dfa5qye5****`） | Issue #248 `acr.repository.artifact-build-rule` |
+| 源码构建记录 | `CreateBuildRecordByRule` / `CreateBuildRecordByRecord` / `CancelRepoBuildRecord` / `GetRepoBuildRecord` / `GetRepoBuildRecordStatus` / `ListRepoBuildRecord` / `ListRepoBuildRecordLog` 及 `*RepoBuildRule` | `BuildRecordId` | 镜像仓库 Dockerfile 源码构建，非本资源 |
+
+`CreateArtifactBuildRule` 必填 `InstanceId`/`ScopeType`/`ScopeId`/`ArtifactType`，响应仅 `BuildRuleId`/`Code`/`IsSuccess`/`RequestId`，**不返回 `BuildTaskId`**；`GetArtifactBuildRule` 响应为规则对象（`BuildRuleId`/`ScopeType`/`ScopeId`/`ArtifactType`/`Parameters` 等），同样不含任务 ID。创建规则只是配置加速链路，任务在推送镜像（或控制台手动触发存量镜像转换）后才产生；规则 ID 与源码构建记录 ID 均不可替代任务 ID。资源说明、帮助与示例必须写明该边界（见「兼容性」）。
 
 命令形态：
 
@@ -37,8 +48,8 @@ ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> [--no-w
 - `create` / `delete`：`cr/2018-12-01` 无创建或删除制品构建任务的 API（元数据与官方 API 目录均确认「制品构建」分类只有 `CancelArtifactBuildTask`、`GetArtifactBuildRule`、`GetArtifactBuildTask`、`CreateArtifactBuildRule`、`ListArtifactBuildTaskLog`）。任务由已开通的加速镜像构建链路产生，触发沿用既有链路，不在本资源实现。
 - `list`：无 `ListArtifactBuildTasks` 类 API，`BuildTaskId` 无法经公开 OpenAPI 枚举，不伪造 list。
 - `update`：无修改任务的 API；`Priority` 等字段只读。
-- 加速镜像构建规则 CRUD（`CreateArtifactBuildRule` / `GetArtifactBuildRule`）属关联 Issue #248 `acr.repository.artifact-build-rule`，非本资源硬依赖，不在本资源范围。
-- 镜像仓库构建记录族（`CreateBuildRecordByRule` / `CancelRepoBuildRecord` / `ListRepoBuildRecordLog` 等）是 Dockerfile 构建记录，与制品（加速镜像）构建任务不同 API 族，不在本资源范围。
+- 加速镜像构建规则 CRUD（`CreateArtifactBuildRule` / `GetArtifactBuildRule`）属关联 Issue #248 `acr.repository.artifact-build-rule`，非本资源硬依赖，不在本资源范围；其 `BuildRuleId` 不是 `BuildTaskId`。
+- 镜像仓库构建记录族（`CreateBuildRecordByRule` / `CreateBuildRecordByRecord` / `CancelRepoBuildRecord` / `GetRepoBuildRecord` / `GetRepoBuildRecordStatus` / `ListRepoBuildRecord` / `ListRepoBuildRecordLog` 及 `*RepoBuildRule`）是 Dockerfile 源码构建记录，与制品（加速镜像）构建任务不同 API 族，不在本资源范围；其 `BuildRecordId` 不是 `BuildTaskId`。
 
 ## 任务 ID 来源与触发链路
 
@@ -49,9 +60,10 @@ ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> [--no-w
 - 事件通知模板 `cr:Artifact:BuildCompleted` 的字段为 `RegionId`、`InstanceId`、`InstanceName`、`RepoBuildType`、`RepoId`、`RepoName`、`RepoNamespaceName`、`Tag`、`ImageUpdate`，**不含 `BuildTaskId`**（已核对全文）。
 - 元数据检索确认 `cr/2018-12-01` 中仅上述三个 API 携带 `BuildTaskId`，无任务列表/创建/触发 API。
 - 2026-12-22 复核：固定元数据 `cr/2018-12-01` 下共 128 个文件（含 `version.json.gz`），实际 127 个操作，其中仅 `GetArtifactBuildTask`、`CancelArtifactBuildTask`、`ListArtifactBuildTaskLog` 3 个操作携带 `BuildTaskId`；全量 28078 个操作中其余仅安全中心（sas）镜像修复任务接口出现同名字段（`ivf-` 前缀，与 ACR 无关），无任何接口可创建、枚举或触发 ACR 制品构建任务；官方 CLI 参考「制品构建」分类同样只有 5 个 API（含 `CreateArtifactBuildRule` / `GetArtifactBuildRule`），无 list/create/trigger。
-- 即使自建标准版或高级版实例、仓库、测试镜像并配置加速规则后推送镜像（或由控制台手动触发存量镜像转换），`BuildTaskId` 仍只能从 ACR 控制台读取；推送触发与任务列表均不是 OpenAPI 能力，事件通知模板也不含该字段。镜像仓库构建记录（`BuildRecordId`）属不同 API 族，不能当作 `BuildTaskId`。
+- 2026-12-28 复核（R3）：固定元数据 pin `0ad5159c…` 下 `cr/2018-12-01` 127 个操作全量复查，`BuildTaskId` 仍仅出现于上述 3 个操作的必填请求参数；`CreateArtifactBuildRule` 响应仅 `BuildRuleId`/`Code`/`IsSuccess`/`RequestId`，`GetArtifactBuildRule` 响应字段为 `ArtifactType`/`BuildRuleId`/`Code`/`IsSuccess`/`Parameters`/`RequestId`/`ScopeId`/`ScopeType`，均不含任务 ID；`BuildRecordId` 属独立的 `*RepoBuildRecord*` / `CreateBuildRecordBy*` 操作族。`aliyun cr --help-all`（CLI 3.5.4，版本 2018-12-01）逐项核对一致：无 `ListArtifactBuildTasks`，制品构建分类仅 5 个 API，源码构建记录族独立存在。事件通知模板 `cr:Artifact:BuildCompleted` 字段全文复核仍不含 `BuildTaskId`。官方「按需加载容器镜像」指南复核：完整模式仅标准版/高级版，存量镜像手动触发，金融云/政务云不支持。
+- 即使自建标准版或高级版实例、仓库、测试镜像并配置加速规则后推送镜像（或由控制台手动触发存量镜像转换），公开 OpenAPI/CLI 仍无法取得 `BuildTaskId`；推送触发与任务列表均不是 OpenAPI 能力，事件通知模板也不含该字段。官方文档描述控制台构建/加速任务页可查看任务并执行取消与日志，但**控制台能在活动窗口内读到真实任务 ID 仅为文档描述，不是已核实的能力**（R4 轮控制台交付未完成，见「验证与验收」）。镜像仓库构建记录（`BuildRecordId`）属不同 API 族，不能当作 `BuildTaskId`。
 
-结论：`BuildTaskId` 只能来自控制台或授权方提供的专用测试任务，CLI 不提供枚举或创建路径。因此 `get` / `logs` / `cancel` 均要求调用方显式提供 `InstanceId + BuildTaskId`；live 验证依赖维护者提供的专用测试任务，或经另行授权预算自建实例、仓库、镜像与加速规则后由维护者从控制台读取任务 ID（见「验证与验收」），这是外部输入依赖，不是 CLI 可自建前置。
+结论：CLI 不提供枚举或创建路径，也不依赖浏览器自动化作为命令能力；`get` / `logs` / `cancel` 均要求调用方显式提供 `InstanceId + BuildTaskId`；不虚构 list、不猜测 ID、不以 `BuildRuleId` 或 `BuildRecordId` 替代。**截至本次修订（2026-12-28），未核实任何满足活动窗口的真实 `BuildTaskId` 来源**：公开接口没有枚举能力不等于已证明控制台能取到——控制台任务页可读性仅为官方文档描述，R4 轮安排的控制台交付未完成，活动窗口内读取的可行性未证实。live 验证依赖维护者提供的专用测试任务，或经另行授权预算自建前置后由维护者证实并安排可核验的任务 ID 交付路径（见「验证与验收」的购买前检查）；核验优先 ecctl、aliyun CLI 只读接口或受支持事件回执（当前均已确认不可用），不依赖浏览器。这是外部输入依赖，不是 CLI 可自建前置；来源未证实前禁止购买或重购。
 
 ## 资源身份与键归一
 
@@ -90,15 +102,27 @@ ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> [--no-w
 
 客户端不做状态拦截：与 `ack task cancel` 先例一致，是否允许取消由服务端按任务状态裁定，CLI 不在调用前按 `TaskStatus` 做客户端预检或拒绝，服务端错误原样透传（原始 code/message/request_id 进入 `actions[]`）。理由：状态预检与取消是两次独立调用，存在竞态窗口，且会引入未证实的客户端状态门禁；本资源不新增 `--force`（取消不是删除，无级联依赖）。
 
-回读（同步默认）：`CancelArtifactBuildTask` 成功后经 `GetArtifactBuildTask` 回读，等待任务离开活动态（`PENDING` / `BUILDING`）并输出最新 `build_task` 视图与 `actions[]`。spec 已固化 waiter `terminal_after_cancel`（`probe: wait_status`、`target: terminal`）及 after-probe hook `normalize_artifact_build_task_wait_status`：仅等待视图把非空且非 `PENDING`/`BUILDING` 的状态映射为 `terminal`，最终回读与 `get` 输出保留服务端原始 `TaskStatus`，不臆测未文档化状态名。官方枚举未定义 `CANCELED` 状态，待 live 实证的是取消后服务端实际返回的 `TaskStatus` 与可取消状态集合，不改变上述 waiter 契约。`--no-wait` 跳过等待并回读一次；`--timeout` 覆盖 waiter 超时，等待超时 exit 3。取消成功不代表构建成功，输出如实反映回读到的 `status`，不伪造 `cancelled` 字段。
+回读（同步默认）：`CancelArtifactBuildTask` 成功后经 `GetArtifactBuildTask` 回读，等待任务到达契约终态并输出最新 `build_task` 视图与 `actions[]`。spec waiter `terminal_after_cancel`（`probe: wait_status`、`target: terminal`、`match.state_only`）不变；after-probe hook `normalize_artifact_build_task_wait_status` 的等待视图归一按 R3 收紧：
+
+- 仅契约终态 `SUCCESS` / `FAILED`（忽略大小写与首尾空白）映射为 `terminal`，结束等待。是否匹配终态仅由契约枚举成员判定，与原始观测值分离。
+- `PENDING` / `BUILDING`（忽略大小写与首尾空白）归一为小写活动态，继续等待。
+- 空值/缺失归一为空串，继续等待。
+- 未知非空状态（含官方枚举未定义的 `CANCELED` 等）**一律不映射为 `terminal`**，也**不得把原始值直接放入等待视图**：等待引擎与等待器均以 `strings.EqualFold` 比较视图 `status` 与目标（`pkg/engine/engine.go:708`、`pkg/waiter/waiter.go:55`，主干 `3fab5fe`），未知原值直接入视图时，服务端返回 `terminal`、`TERMINAL` 或带首尾空白的大小写变体会被误判为成功。未知非空状态一律映射为诊断令牌 `observed:<去除首尾空白后的原值>`（固定前缀、不做大小写折叠、不替换内容）：目标 `terminal` 不含该前缀，`EqualFold` 要求等长且逐字符案例折叠相等，诊断令牌与目标恒不相等，结构性消除冲突；原值保留在令牌中用于超时诊断，未经修剪的原始值始终保留在最终回读。
+- 等待超时 exit 3（`WaitTimeout`），错误的 `current_state` 保留最后观察到的状态（未知状态为含原值的 `observed:` 诊断令牌），`actions[]` 保留每次 `GetArtifactBuildTask` 回读的原始 code/message/request_id；不伪造终态、成功视图或 `cancelled` 字段。
+
+最终回读与 `get` 输出始终保留服务端原始 `TaskStatus`，归一仅作用于等待器视图。官方枚举未定义 `CANCELED` 状态；取消后服务端若返回未文档化状态，等待器不提前结束，超时后如实保留该状态作为观察证据。后续如需把新终态纳入等待目标，须先有契约或实测依据并修订设计重新送审，不得凭推测放宽。`--no-wait` 跳过等待并回读一次；`--timeout` 覆盖 waiter 超时。取消成功不代表构建成功，输出如实反映回读到的 `status`。
+
+实施顺序（R3）：先补失败测试再收紧实现，且反例必须覆盖真实 waiter 路径（spec executor → `engine.wait` → `pkg/waiter.Wait`），不能只测 hook——冲突发生在引擎/等待器的 `EqualFold` 比较，仅断言 hook 输出无法捕获。用既有 fake-caller executor 测试基建（`engine.NewExecutor` + `SetTimeScaleForTest`）新增 cancel 等待反例：取消后回读返回 `TERMINAL`、`terminal`、`" terminal "`（目标冲突变体）以及 `CANCELED`、其他未知状态、空串、缺失字段时，断言等待不得成功（超时 exit 3、`current_state` 保留原值、最终回读保留原始 `TaskStatus`）；`SUCCESS`/`FAILED`（含大小写/空白变体）结束等待，`PENDING`/`BUILDING` 继续轮询直至契约终态。确认这些反例在现有实现（hook 把任意非活动态判为 `terminal`）下失败后，再修改 hook 使其通过；hook 单测同步更新（`CANCELED`/未知 → `observed:` 令牌，既有期望 `CANCELED -> terminal` 的旧断言随契约更新）。该收紧只改变本资源等待视图归一，不修改 `pkg/engine`、`pkg/waiter`、spec waiter 定义与其他资源的等待语义，不改变请求参数映射、输出字段与错误透传。
 
 ## 错误与退出码
 
 - 原始 OpenAPI 错误默认透传，`actions[].code` / `message` / `request_id` 保留原始信息；退出码沿用 0/1/2/3/4。
 - `cr/2018-12-01` 大量错误以 HTTP 200 + 业务码返回（既有 ACR 实证）。`Code != success` 或 `IsSuccess=false` 视为调用失败；通用 caller 归一为 `CloudAPIError`（exit 2）。
 - 不存在 `BuildTaskId` / `InstanceId` 的 absence 业务码官方未文档化（三个 API 的错误码章节均只指向错误中心）。live 首轮实测后，按既有 per-product 模式（参考 `pkg/aliyun/acr_custom_domain.go` / `acr_repository.go`）对明确观察到的 not-found 类业务码做显式 `NotFound` 归一（exit 4），未观察到的业务码不做推测性映射。该归一属 Exception 转译，实施时在 `docs/design/cli-design-rules.md` 第 7 节登记并随候选人工 review。
+- **`InternalError` 不是 absence 码（R3 明确）**：基础版/经济版（原单 R1）与高级版（R4 live）上，不存在 `BuildTaskId` 的 `get`/`logs` 均观察为 HTTP 200 + `Code=InternalError`，CLI 透传 `CloudAPIError`（exit 2）。该码不得归一为 `NotFound`，也不得作为哨兵缺失 ID `cancel` 的放行依据；哨兵 `cancel` 仅在观察到经证实的任务级明确缺失码（附 request_id 证据登记）后才可下发，否则保持未实证、零写入。离线回归须断言：哨兵 get/logs 返回 HTTP 200 + `InternalError` 时不透传为 `NotFound`、不触发任何 cancel 写入。
 - 终态任务取消被服务端拒绝时透传服务端错误（exit 2），不臆测状态类错误码；若 live 观察到明确的状态冲突码且需归一，按同上流程登记后再落地。
 - `--limit > 100` 由 spec controls 客户端拒绝（exit 1），避免依赖服务端「报错或截断」的不确定行为。
+- 退出码分流（R3 逐项核对，条件不重叠）：客户端输入错误（如 `--limit > 100`）exit 1，零云调用；HTTP 200 业务失败 / 服务端拒绝（含 `InternalError`、终态取消拒绝）exit 2，透传原始 code/message/request_id；取消后等待超时 exit 3（`WaitTimeout`，保留实际回读状态与回读 actions）；仅经证实并登记的 not-found 类业务码才归一 `NotFound` exit 4。等待超时与调用失败相互独立：回读探针本身报错按 exit 2 透传，不吞错、不伪造终态。
 
 ## RAM 授权
 
@@ -116,7 +140,7 @@ ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> [--no-w
 
 任务查询、日志查询与取消本身不产生新计费；付费前置是企业版实例本身。加速镜像制作（完整模式）要求标准版或高级版实例；基础版按文档仅支持仅索引模式，但 `CreateArtifactBuildRule` 在基础版上已实证返回 `INSTANCE_SPECIFICATION_NOT_SUPPORT`（与参数无关），因此 live 验证需要标准版或高级版实例；金融云/政务云地域不支持。
 
-本资源命令本身不创建实例、不创建构建规则、不推送镜像，不引入新的付费资源。live 验证的实例与任务前置有两种来源：（A）维护者提供的标准版/高级版实例与专用任务，零新增付费资源；（B）经维护者另行授权预算后，本轮自建运行专属标准版实例、仓库、测试镜像与加速规则（预付费，按实例退订契约同轮退订，默认 OSS 桶按归属证据链核验与残留处置）。方案 B 须先核实可取得真实加速任务 ID（公开 API 无法创建/枚举/触发，需确认经授权的控制台读取或维护者提供路径）与清理能力，未核实前不提出购买。设计批准本身不授权购买、创建付费资源、执行新的 live 轮次、取消或清理操作。
+本资源命令本身不创建实例、不创建构建规则、不推送镜像，不引入新的付费资源。live 验证的实例与任务前置有两种来源：（A）维护者提供的标准版/高级版实例与专用任务，零新增付费资源；（B）经维护者另行授权预算后，本轮自建运行专属标准版实例、仓库、测试镜像与加速规则（预付费，按实例退订契约同轮退订，默认 OSS 桶按归属证据链核验与残留处置）。方案 B 须先通过「验证与验收」的购买前检查：确认真实加速任务 ID 来源可在活动窗口内获得（优先 ecctl、aliyun CLI 或受支持事件回执核验；当前无任何已证实来源，控制台可读性仅为文档描述、未核实）、清理与退款可行、单一稳定 `/32` 出口可承载多连接推送（≤5 分钟、严禁 `/24` 或扩大 ACL）。维护者 2026-12-28 已准许 #253 原测试范围再次付费，但**来源或网络未证实前禁止购买或重购**。设计批准本身不授权购买、创建付费资源、执行新的 live 轮次、取消或清理操作。
 
 ## 兼容性
 
@@ -131,9 +155,22 @@ ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> [--no-w
 
 R2（2026-12-22）仅修订本设计文档的验证方案与记录，不改 spec、实现、生成物或既有命令输出；如后续 live 观察到需新增 absence 或状态冲突归一，按 `docs/design/cli-design-rules.md` 第 7 节登记后随候选落地。
 
+R3（2026-12-28）修订设计契约与文案，命令面（`get`/`logs`/`cancel`）、请求参数映射、输出字段与既有 HTTP 200 业务失败透传（`CloudAPIError` exit 2）不变，不新增 `NotFound` 映射（R1 首次交付的「纯新增资源」兼容性结论保持不变；R3 只收紧本资源等待归一与文案）。变更点与兼容性结论：
+
+- **等待归一收紧（行为修正）**：原 hook 把任意非空且非 `PENDING`/`BUILDING` 的状态（含官方枚举未定义的未知状态）判为 `terminal`，会把未知状态误判终态（空/缺失原本归一为空串、不判终态）。R3 改为仅契约终态 `SUCCESS`/`FAILED` 结束等待；`PENDING`/`BUILDING` 继续等待；空/缺失归一为空串；未知非空状态映射为 `observed:<去除首尾空白后的原值>` 诊断令牌，与目标 `terminal` 恒不案例折叠相等（引擎/等待器均以 `strings.EqualFold` 比较，未知原值直接入视图会让 `terminal`/`TERMINAL`/带空白变体误判成功），继续等待直至超时（exit 3），原值保留在诊断令牌与实际回读中。对已文档化终态的成功路径行为不变；对未知状态从「提前结束等待」改为「继续等待并保留实际回读」，属收紧而非放宽，不降级任何门禁。实施于 `specs/acr/artifact_build_task.go`（hook）与 `specs/acr/artifact_build_task_test.go`（先补覆盖真实 waiter 的失败反例，不能只测 hook），spec waiter 定义、`pkg/engine`、`pkg/waiter` 与其他资源的等待语义均不变。
+- **资源说明/帮助/示例修正**：`specs/acr/artifact-build-task.yaml` 的 resource `description`/`help`/`examples`、`get`/`logs`/`cancel` 的 description/help/examples 以及 `no_wait`/`timeout` 控制描述须区分加速制品构建任务/加速镜像构建规则/源码构建记录三类对象，写明 `BuildTaskId` 来源限制（控制台或授权方提供，无公开 list/create/trigger，不以 `BuildRuleId`/`BuildRecordId` 替代）与收紧后的取消等待语义（仅契约终态结束等待，未知/空/缺失继续等待，超时保留实际回读）。中英参考页 `website/docs/reference/resources/acr/artifact-build-task.md` 与 `website/i18n/zh-Hans/docusaurus-plugin-content-docs/current/reference/resources/acr/artifact-build-task.md` 经 `make gen:reference` 重生成；`pkg/spec/catalog_generated.go` 经 `make generate` 重生成。
+- **转译登记更新**：`docs/design/cli-design-rules.md` 第 7 节 `acr artifact-build-task` 条目随候选更新，补充等待归一收紧与「`InternalError` 不作 `NotFound`、不放行哨兵 cancel」语义，随本设计审批人工 review。
+- 不改动其他 acr 资源的 spec、hook、输出与转译条目；`e2e/coverage.yaml` 的资源级排除保留不变。
+
 ## 验证与验收
 
-离线：spec lint、`make generate` 生成物核对、fake-caller 单测覆盖三个 API 的请求参数映射（`InstanceId`/`BuildTaskId`/`Page`/`PageSize`）、`get` 字段与嵌套对象映射、`logs` 分页与 `total`、cancel 的 `actions[]` 与回读视图、`--limit` 上限客户端拒绝、等待状态归一仅作用于等待器视图，以及 HTTP 200 业务失败归一；如 live 观察到需归一的业务码，再按 `docs/design/cli-design-rules.md` 第 7 节登记并补单测。
+离线：spec lint、`make generate` 生成物核对、fake-caller 单测覆盖三个 API 的请求参数映射（`InstanceId`/`BuildTaskId`/`Page`/`PageSize`）、`get` 字段与嵌套对象映射、`logs` 分页与 `total`、cancel 的 `actions[]` 与回读视图、`--limit` 上限客户端拒绝（零云调用）、等待状态归一仅作用于等待器视图，以及 HTTP 200 业务失败归一。R3 新增离线断言（先补失败测试再收紧实现）：
+
+- 等待归一（必须覆盖真实 waiter 路径，不能只测 hook）：`SUCCESS`/`FAILED`（含大小写/首尾空白变体）→ `terminal` 结束等待；`PENDING`/`BUILDING` → 活动态继续等待；`CANCELED`、任意未知状态 → `observed:` 诊断令牌，空串/缺失字段 → 空串，均不得判 `terminal`；executor 级 cancel 等待反例断言服务端返回 `TERMINAL`/`terminal`/`" terminal "` 目标冲突变体时等待不得成功（超时 exit 3、`current_state` 保留原值、最终回读保留原始 `TaskStatus`），且这些反例须先在现有实现下失败；等待超时保留实际状态（exit 3），不伪造终态。
+- 哨兵 absence：`get`/`logs` 返回 HTTP 200 + `InternalError` 时透传 `CloudAPIError`（exit 2），不得归一 `NotFound`、不得触发任何 cancel 写入（零写入断言）；仅经证实并登记的任务级缺失码才放行哨兵 cancel。
+- 文案与生成物：spec description/help/examples 修订后，`make generate` 与 `make gen:reference` 生成物核对一致；断言精确文本的测试显式 `--lang en`。
+
+如 live 观察到需归一的业务码，再按 `docs/design/cli-design-rules.md` 第 7 节登记并补单测。
 
 自动化 E2E 与资源级排除：资源级 E2E 排除已获维护者批准并记录在 `e2e/coverage.yaml` 的 `exclusions`（`acr/artifact-build-task`，含理由与批准来源），本轮保留该排除；本资源不设自动化用例、registry 操作条目或 sweep 接线。下列 live 项按各自获准范围分别取证、分别留存证据，不将 skipped/offline 记为 live-pass；单项受阻或未获授权不停止其他可独立验证项。
 
@@ -141,21 +178,31 @@ live 验证项（均在标准版或高级版实例上执行）：
 
 1. 终态任务详情：`get <terminal-task> --instance <cri-id>` 返回 `build_task.id` / `build_task_id` 与请求一致，`status` 为该任务实际终态（`SUCCESS` 或 `FAILED`），`artifact_build_type`、`source_artifact` / `target_artifact` / `artifact_compression` 字段与嵌套映射正确，无 PascalCase 泄漏，输出不含 `actions`。
 2. 日志分页：在两页均显式 `--limit 2` 且任务含至少 3 行日志（以构成下一页）时，执行 `logs <terminal-task> --page 1 --limit 2` 与 `logs <terminal-task> --page 2 --limit 2`；返回 `logs[].line_number` / `message`、`pagination.page` / `next_page` 与后续页行内容正确，`total` 与 `TotalCount` 一致；原始 call 核对 `Page`/`PageSize` 映射；`--limit 101` 客户端拒绝已实证（`InvalidLimit`，exit 1，零云调用），不重复执行。
-3. 可取消任务取消与回读（写操作，仅对本轮明确获准的专用任务执行）：取消前 `get` 确认 `status` 为 `PENDING`/`BUILDING`；`cancel` 返回 `actions[]`（含 `CancelArtifactBuildTask` 的 request_id）与回读后的 `build_task` 视图，等待器使任务离开活动态；再次 `get` 状态一致。记录实际取消后的 `TaskStatus` 与可取消状态集合；任务无删除 API，回读离开活动态即清理完成。
+3. 可取消任务取消与回读（写操作，仅对本轮明确获准的专用任务执行）：取消前 `get` 确认 `status` 为 `PENDING`/`BUILDING`；`cancel` 返回 `actions[]`（含 `CancelArtifactBuildTask` 的 request_id），等待器仅在回读到契约终态 `SUCCESS`/`FAILED` 时结束并输出 `build_task` 视图；再次 `get` 状态一致。若服务端取消后返回未文档化状态，等待器不提前结束，超时 exit 3 并保留实际 `TaskStatus` 与回读 actions，据实记录为观察证据（不声称 live-pass，也不误判终态）。记录实际取消后的 `TaskStatus` 与可取消状态集合；任务无删除 API，回读确认任务已离开活动态（到达契约终态或经证实的取消后状态）即清理完成。
 4. 终态任务取消（写操作，须在对应范围明确授权后执行）：仅对维护者指定的终态专用任务调用 `cancel`，调用前以只读 `get` 确认目标 `status` 为 `SUCCESS`/`FAILED` 且实例归属与授权一致；服务端拒绝并由 CLI 透传 `CloudAPIError`（exit 2），原始 code/message/request_id 保留在 `actions[]`，任务状态不变；记录实际状态冲突错误码，如需归一先按 `cli-design-rules.md` 第 7 节登记。
-5. 受支持规格 absence 业务码：在标准版/高级版实例上以不存在的 `BuildTaskId` 调用 `get` / `logs`（只读）记录业务码；仅当观察到明确 not-found 类码时按既有 per-product 模式归一 `NotFound`（exit 4）并补单测，未观察到的码不做推测性映射。不存在 ID 的 `cancel` 属写操作，仅在对应范围明确授权后执行：先核对本轮获准实例的归属与隔离（本轮专用、非受保护共享实例），并使用带本轮唯一标识（运行标签+随机后缀）的哨兵任务 ID（从未由控制台发放，无公开 create/trigger API，正常不存在真实任务）；下发前先以只读 `get <sentinel>` 确认返回已观察的 absence 业务码，若返回真实任务数据、响应歧义或无法确认实例归属/隔离，则不下发 `cancel` 并记录原因，其他项照常推进。
-6. `PageSize>100` 服务端行为观察：以原始 API 观察服务端对 `PageSize>100` 的处理（报错或截断）并记录证据；CLI 客户端上限 100 的拒绝保持现状。
+5. 受支持规格 absence 业务码：在标准版/高级版实例上以不存在的 `BuildTaskId` 调用 `get` / `logs`（只读）记录业务码；仅当观察到明确 not-found 类码时按既有 per-product 模式归一 `NotFound`（exit 4）并补单测，未观察到的码不做推测性映射。**HTTP 200 + `InternalError` 不是 not-found 码**（R1 基础版/经济版与 R4 高级版均已观察），不得归一 `NotFound`、不得作为哨兵 cancel 放行依据。不存在 ID 的 `cancel` 属写操作，仅在对应范围明确授权后执行：先核对本轮获准实例的归属与隔离（本轮专用、非受保护共享实例），并使用带本轮唯一标识（运行标签+随机后缀）的哨兵任务 ID（从未由控制台发放，无公开 create/trigger API，正常不存在真实任务）；下发前先以只读 `get <sentinel>` 确认返回**经证实的任务级明确缺失码**（附 request_id 证据登记），若返回 `InternalError`、真实任务数据、响应歧义或无法确认实例归属/隔离，则不下发 `cancel` 并记录原因（保持未实证、零写入），其他项照常推进。
+
+`abt-live-pagesize-over-max`（`PageSize>100` 服务端行为观察）按 2026-12-23 历史范围调整放弃，不再追加、修复或续派；CLI 客户端上限 100 的拒绝保持现状（已 live 实证，零云调用）。本轮 live 验收为上述五项。
 
 live 前置与预算边界：
 
 - 授权执行端、可信 STS 身份 pin、明确地域（私有配置中的 region profile）。
 - 前置来源二选一：
   - 方案 A（零新增付费资源）：维护者提供的企业版标准版或高级版实例与专用测试任务——至少一个**终态任务**（`SUCCESS` 或 `FAILED`，含至少 3 行日志，用于详情、日志与终态不可取消验证）与至少一个**取消时仍处活动态的专用任务**（`PENDING`/`BUILDING`，用于取消与回读验证）——连同 `InstanceId`、地域、任务归属与清理边界；所属实例只读 lookup，不创建、不删除、不变配。
-  - 方案 B（须维护者另行授权预算）：本轮自建运行专属标准版实例、运行专属仓库、测试镜像与加速规则并经推送或控制台触发转换；`BuildTaskId` 仍须由维护者从控制台读取提供（公开 API 无法枚举）。先核实可取得真实加速任务 ID 的路径与清理能力（实例退订回读、默认 OSS 桶归属核验与残留处置），付费前核实最新报价与授权额度；未获预算授权不购买。
+  - 方案 B（须维护者另行授权预算）：本轮自建运行专属标准版实例、运行专属仓库、测试镜像与加速规则并经推送或控制台触发转换；`BuildTaskId` 当前无任何已证实的取得来源（公开 API 无法枚举；控制台可读性仅为文档描述、未核实），须由维护者在下单前证实并安排可核验的交付路径。先核实可取得真实加速任务 ID 的路径与清理能力（实例退订回读、默认 OSS 桶归属核验与残留处置），付费前核实最新报价与授权额度；未获预算授权不购买。
 - cancel 类探针（第 3、4 项及第 5 项的 `cancel`）均为写操作，只能在对应范围的明确授权下执行；未获授权时保持未结并继续其他只读项。
-- 轮次与分类（截至 2026-12-22）：`get` / `logs` / `cancel` 各已用 1 轮（仅基础版/经济版 absence 探针，未覆盖上述实质验收）；每操作上限 3 轮，获准后按剩余轮次执行。仅身份、前置可用性、归属与基线的纯只读核查记 preflight；仅确认清理结果的纯只读回读记 cleanupReadback；实际派发并用于验证功能的调用（含必要依赖与失败尝试）记 live；写入、付费与有副作用调用不得归入只读。
+- 轮次与分类（截至 2026-12-28，按原实际尝试 ID 去重，不因续办/重基/转阶段重置）：`get` 已用 2/3、`logs` 已用 2/3、`cancel` 已用 1/3（原单 R1 基础版/经济版 absence 探针各 1 轮；R4 live 高级版哨兵 get/logs 各 1 轮，cancel 零写入未消耗）；每操作上限 3 轮，获准后按剩余轮次执行（get/logs 各余 1、cancel 余 2）。仅身份、前置可用性、归属与基线的纯只读核查记 preflight；仅确认清理结果的纯只读回读记 cleanupReadback；实际派发并用于验证功能的调用（含必要依赖与失败尝试）记 live；写入、付费与有副作用调用不得归入只读。
 - 设计批准不增加 live、预算、权限或清理授权；需要额外授权时按最终候选汇总已用轮次、证据缺口、最小操作、费用与清理范围，一次性提请维护者决定。
 - 验证过程不配置或修改 ACR 事件通知规则及配对的 EventBridge 规则（事件模板仅用于核对 `BuildTaskId` 不可得）。
+
+购买前检查（R3，方案 B 下单前逐项核实，任一未证实即停止相关付费动作，禁止重购）：
+
+1. **身份/地域/预算**：授权执行端、可信 STS 身份 pin、私有配置明确地域；核对本次或可适用的常设付费授权、最新报价、单次与累计授权余额、并发占用与期限。#253 原测试范围再次付费已获维护者 2026-12-28 准许，但**来源或网络未证实前禁止重购**；下单前在私有运行记录脱敏留存授权来源、范围、上限与余量。
+2. **真实 `BuildTaskId` 来源证实**：优先通过 ecctl、aliyun CLI 只读接口或受支持的事件回执核验真实任务 ID 可在活动窗口内获得，不依赖浏览器。当前双侧核实（固定元数据 127 操作 + `aliyun cr --help-all`）确认无公开 create/list/trigger，事件模板不含该字段；**截至本次修订无任何满足活动窗口的来源已被证实**——公开接口没有枚举能力不等于已证明控制台能取到，控制台任务页可读性仅为官方文档描述，R4 轮控制台交付未完成，活动窗口内读取的可行性未证实。控制台读取与私有交付只是文档描述的候选路径，属未证实假设，须由维护者在下单前证实或确认（含活动窗口时序）；执行端不以浏览器作为核验手段。本项检查当前不满足：来源未证实前禁止下单或重购。
+3. **获取后先 `get` 核验**：拿到任务 ID 后先只读 `get` 核验本轮专属实例、仓库、标签、时间窗与状态（终态 `SUCCESS`/`FAILED` 或活动态 `PENDING`/`BUILDING`）与本轮运行标签及归属声明一致，再进入对应验收；不符即停止该项并记录。
+4. **网络出口验证**：验证单一稳定 `/32` 出口可承载多连接推送（旋转 NAT 下单 `/32` 不可行时停止该步并如实记录，不放宽）；沿用推送窗口 ≤5 分钟时限，推送后即移除临时白名单并回读；**严禁 `/24` 或扩大 ACL**、不关闭 ACL、不依赖平台自动注入条目规避边界。
+5. **清理与退款可行性**：实例退订回读（`INSTANCE_NOT_EXIST` + `QueryAvailableInstances` 空）、默认 OSS 桶归属证据链核验与残留处置、退款逐笔对账（Refund/Paid/InstanceIDs）；清理 journal 本轮专属，中断后只对账不重放。
+6. **新 live 轮次独立授权**：按原流程核实身份、地域、预算、授权与清理方案；不沿用旧轮次（原单 R1 探针轮与 R4 自建 live 轮已消耗，运行标识与原始证据留在私有记录）、不重放清理、不操作其他资源。本阶段（issue_plan）仅离线修正与回归，不派发任何云调用。
 
 R1 live 观察（2026-12-21，仅 `Enterprise_Basic` / `Enterprise_Economy` 规格，不作为受支持规格契约）：
 
@@ -163,34 +210,44 @@ R1 live 观察（2026-12-21，仅 `Enterprise_Basic` / `Enterprise_Economy` 规�
 - `logs --limit 101` 客户端拒绝 `InvalidLimit`（exit 1），无云调用。
 - 受保护实例清单前后一致（零变更），未创建任何云资源。
 
+R4 live 观察（2026-12-25，自建 `Enterprise_Advanced` 实例，运行标识与原始证据留存执行端私有记录）：
+
+- 高级版实例上哨兵 `BuildTaskId` 的 `get`/`logs` 均返回 HTTP 200 `Code=InternalError`，CLI 透传 `CloudAPIError`（exit 2），与基础版/经济版一致——受支持规格上仍无可证实的任务级缺失码，哨兵 cancel 按门禁跳过（零写入）。
+- 终态/活动态真实 `BuildTaskId` 仅控制台可读且未交付，terminal-get / logs-pagination / cancel-active / cancel-terminal 据实记 `not_exercised`；大层推送（活动态窗口）因旋转 NAT 单 `/32` 不可承载多连接推送，按维护者网络边界意见停止，未放宽 ACL。
+- 本轮零 cancel 写入；自建资源逆序清理完成（实例退订回读 `INSTANCE_NOT_EXIST`、默认桶归属链核验后逐版本清理并删除回读 `NoSuchBucket`），退款逐笔对账（净实例敞口约 1.29 CNY，OSS 按量另计）；无关资源未触碰。
+- 该轮已消耗 get/logs 各 1 轮（见轮次台账）；历史证据不代替本轮门禁，五项原验收继续保留。
+
 清理：任务无删除 API，取消后回读离开活动态即完成，其余任务按自然终态；方案 A 不创建/删除实例、仓库、规则或镜像，不修改共享资源；方案 B 的运行专属实例按退订契约同轮退订并回读确认（加速规则无删除 API，随实例退订一并不可达），默认 OSS 桶按归属证据链核验、清理或保留上报；未授权删除的共享资产保留并报告；运行日志记录本轮使用的任务 ID 与实例 ID 作为审计。本轮设计批准不新增清理授权，任何清理须以明确授权范围与归属证据为准。
 
 门禁：先 `make -C e2e lint`；public runner `--ecctl-bin e2e/bin/ecctl-public --surface public`；离线检查整个匹配能力面并拒绝无效条目；live 只跑变更操作（`get`/`logs`/`cancel`）及必要依赖，逐项 `live-pass`、无新增 `offline`/invalid、清理已确认。每个变更操作 live 轮次上限 3（复现、一次诊断、最终公开验证）。
 
 ## 待 live 实证的契约边界
 
-- 取消后服务端实际返回的 `TaskStatus`（官方枚举无 `CANCELED`）与可取消状态集合；waiter 契约已固化为 `target: terminal` 且仅等待视图归一、最终回读保留原值，不属待定项。
+- 取消后服务端实际返回的 `TaskStatus`（官方枚举无 `CANCELED`）与可取消状态集合。waiter 契约已按 R3 收紧：仅契约终态 `SUCCESS`/`FAILED` 结束等待，`PENDING`/`BUILDING` 继续等待，空/缺失归一为空串、未知映射为 `observed:` 诊断令牌（与目标恒不案例折叠相等），均不判终态、原值保留在回读与超时诊断（超时 exit 3）；该归一规则本身不属待定项。待实证的是取消后服务端实际状态：若为未文档化状态，等待器超时并如实保留，作为观察证据；如需把新终态纳入等待目标，须先有契约或实测依据并修订设计重新送审。
+- 真实 `BuildTaskId` 的取得来源（含控制台能否在活动窗口内读取）：当前未核实，属外部前置缺口而非命令契约；来源证实前 live 成功路径无法执行、禁止购买或重购（见购买前检查第 2 项）。
 - 终态取消的服务端错误码（如需归一先登记；终态与缺失 ID 的 cancel 均属写操作，须先获对应范围授权）。
-- 标准版/高级版实例上三个 API 的 absence 业务码与是否归一 `NotFound`（基础版/经济版已观察为 `InternalError`，不作为受支持规格结论）。
-- `PageSize` 超过 100 时服务端实际行为（CLI 已客户端上限 100，不依赖该行为）。
+- 标准版/高级版实例上三个 API 的 absence 业务码与是否归一 `NotFound`：基础版/经济版（R1）与高级版（R4）的 get/logs 均已观察为 HTTP 200 `InternalError`，**该码不作 `NotFound`、不放行哨兵 cancel**；仍待实证的是是否存在经证实的任务级明确缺失码（cancel 探针放行前提）。
+- `PageSize` 超过 100 时服务端实际行为：按 2026-12-23 历史范围调整放弃，不再列入待实证项（CLI 客户端上限 100 不依赖该行为）。
 
 以上均以官方文档 + 版本匹配元数据为契约依据，live 观察结果单独记为观察证据，未观察到的行为不做推测性映射。
 
 ## 暂不进入主命令面的 API
 
 - `CreateArtifactBuildRule` / `GetArtifactBuildRule`：加速镜像构建规则，属 Issue #248 `acr.repository.artifact-build-rule`。
-- `CreateBuildRecordByRule` / `CreateBuildRecordByRecord` / `CancelRepoBuildRecord` / `ListRepoBuildRecordLog` / `*RepoBuildRule`：镜像仓库构建记录族，非制品构建任务。
+- `CreateBuildRecordByRule` / `CreateBuildRecordByRecord` / `CancelRepoBuildRecord` / `GetRepoBuildRecord` / `GetRepoBuildRecordStatus` / `ListRepoBuildRecord` / `ListRepoBuildRecordLog` 及 `*RepoBuildRule`：镜像仓库源码构建记录族，非制品构建任务。
 - 控制台触发转换、事件通知：非 OpenAPI 能力，不进入命令面；事件模板不含 `BuildTaskId`，不作为任务 ID 来源。
 
 ## 来源
 
-- [GetArtifactBuildTask - 获取制品构建任务](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getartifactbuildtask)（请求/响应参数、状态与类型枚举、授权信息，2026-12-18 抓取核实，2026-12-22 复核）
-- [CancelArtifactBuildTask - 取消制品构建任务](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-cancelartifactbuildtask)（请求/响应参数、授权信息；未列可取消状态与错误码，2026-12-18 抓取核实，2026-12-22 复核）
-- [ListArtifactBuildTaskLog - 获取制品构建任务日志](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listartifactbuildtasklog)（Page/PageSize 必填、PageSize 上限 100、BuildTaskLogs/TotalCount、授权信息，2026-12-18 抓取核实，2026-12-22 复核）
-- [容器镜像服务 API 目录](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-overview)（「制品构建」分类仅 5 个 API，无任务 list/create，2026-12-18 抓取核实，2026-12-22 复核）
-- [容器镜像服务 cr CLI 命令参考](https://help.aliyun.com/zh/cli/cr-cli-reference)（「制品构建」分类仅 5 个 API；访问凭证管理含 `GetAuthorizationToken` / `ResetLoginPassword`，2026-12-22 抓取核实）
-- [按需加载容器镜像](https://help.aliyun.com/zh/acr/user-guide/load-resources-of-a-container-image-on-demand)（加速触发链路、实例规格与地域限制、存量镜像手动触发，2026-12-18 抓取核实，2026-12-22 复核）
+- [GetArtifactBuildTask - 获取制品构建任务](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getartifactbuildtask)（请求/响应参数、状态与类型枚举、授权信息，2026-12-18 抓取核实，2026-12-22、2026-12-28 复核）
+- [CancelArtifactBuildTask - 取消制品构建任务](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-cancelartifactbuildtask)（请求/响应参数、授权信息；未列可取消状态与错误码，2026-12-18 抓取核实，2026-12-22、2026-12-28 复核）
+- [ListArtifactBuildTaskLog - 获取制品构建任务日志](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listartifactbuildtasklog)（Page/PageSize 必填、PageSize 上限 100、BuildTaskLogs/TotalCount、授权信息，2026-12-18 抓取核实，2026-12-22、2026-12-28 复核）
+- [CreateArtifactBuildRule - 创建加速镜像构建规则](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-createartifactbuildrule)（必填 `InstanceId`/`ScopeType`/`ScopeId`/`ArtifactType`，响应仅 `BuildRuleId`/`Code`/`IsSuccess`/`RequestId`；仅标准版/高级版可创建，金融云/政务云不支持；2026-12-28 抓取核实）
+- [GetArtifactBuildRule - 获取制品构建规则](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-getartifactbuildrule)（响应为规则对象，含 `BuildRuleId`，不含任务 ID；2026-12-28 抓取核实）
+- [容器镜像服务 API 目录](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-overview)（「制品构建」分类仅 5 个 API，无任务 list/create，2026-12-18 抓取核实，2026-12-22、2026-12-28 复核）
+- [容器镜像服务 cr CLI 命令参考](https://help.aliyun.com/zh/cli/cr-cli-reference)（「制品构建」分类仅 5 个 API；访问凭证管理含 `GetAuthorizationToken` / `ResetLoginPassword`，2026-12-22 抓取核实，2026-12-28 复核）
+- [按需加载容器镜像](https://help.aliyun.com/zh/acr/user-guide/load-resources-of-a-container-image-on-demand)（加速触发链路、实例规格与地域限制、存量镜像手动触发，2026-12-18 抓取核实，2026-12-22、2026-12-28 复核）
 - [在企业版实例上构建镜像](https://help.aliyun.com/zh/acr/user-guide/build-images-on-container-registry-enterprise-edition-instances)（镜像加速仅标准版/高级版、控制台取消与日志入口，2026-12-18 抓取核实，2026-12-22 复核）
-- [事件通知模板](https://help.aliyun.com/zh/acr/user-guide/modify-an-event-notification-template)（`cr:Artifact:BuildCompleted` 字段不含 BuildTaskId，2026-12-18 抓取核实，2026-12-22 复核）
-- 固定元数据批次 `aeefa2238d97887bc998f6f446633e61ac87eeef`（R1，2026-12-18）与 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`（R2，2026-12-22）：`cr/2018-12-01` 三个目标 API 参数必填性与官方文档一致，两批次定义逐字节一致
+- [事件通知模板](https://help.aliyun.com/zh/acr/user-guide/modify-an-event-notification-template)（`cr:Artifact:BuildCompleted` 字段全文不含 `BuildTaskId`，2026-12-18 抓取核实，2026-12-22、2026-12-28 复核）
+- 固定元数据批次 `aeefa2238d97887bc998f6f446633e61ac87eeef`（R1，2026-12-18）与 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`（R2/R3，2026-12-22 / 2026-12-28）：`cr/2018-12-01` 全部 127 个操作、三个目标 API 参数必填性与官方文档一致，批次定义逐字节一致；`aliyun cr --help-all`（CLI 3.5.4，API 版本 2018-12-01）逐项核对一致
 - 既有先例：`docs/design/ack/task.md`（cancel 由服务端裁定、不做客户端拦截）、`specs/ack/operation-plan.yaml`（cancel binding + 回读）、`docs/design/sandbox/sandbox.md` / `template.md`（日志独立 action）、`docs/design/acr/repository-release.md`（ACR 设计结构与 absence 码 live 实证边界）
