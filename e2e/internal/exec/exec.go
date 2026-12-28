@@ -9,6 +9,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -374,6 +375,14 @@ func appendDefaultOption(args []string, key, value string, separator int) []stri
 		return args
 	}
 	return append(args, key, value)
+}
+
+// WithSandboxE2B uses the pinned public CLI's regional default. Never inherit
+// endpoint or trust overrides when handing a case key to a child process.
+func (cfg Config) WithSandboxE2B(key string) Config {
+	cfg.Env = append(slices.Clone(cfg.Env), "E2B_API_URL=", "E2B_DOMAIN=", "ECCTL_SANDBOX_CA_FILE=",
+		"ECCTL_SANDBOX_BACKEND=fc", "E2B_API_KEY="+key)
+	return cfg
 }
 
 // CommandEnvironment keeps every verified E2E subprocess on the executable's

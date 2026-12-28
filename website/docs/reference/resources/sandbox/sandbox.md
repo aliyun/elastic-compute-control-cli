@@ -121,25 +121,6 @@ List E2B sandboxes
 | `--limit` | integer |  | maximum results to return (default: `100`) |
 | `--next-token` | string |  | pagination token |
 
-## fork
-
-```bash
-ecctl sandbox fork <id> [flags]
-```
-
-Fork an E2B sandbox
-
-- Kind: `read` · Risk: low
-
-| API | When called | Purpose |
-|---|---|---|
-| `ForkSandbox` | Every time the command runs. | Read the resource view. |
-
-| Parameter | Type | Required | Description |
-|---|---|---|---|
-| `--count` | integer |  | number of sandbox forks (default: `1`) |
-| `--timeout-seconds` | integer |  | time to live in seconds (default: `300`) |
-
 ## logs
 
 ```bash

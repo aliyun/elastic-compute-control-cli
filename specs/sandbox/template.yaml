@@ -1,7 +1,7 @@
 schema_version: 2
 product: sandbox
 provider: e2b
-api_product: FCSandbox
+api_product: Sandbox
 resource: template
 kind: global
 aliases: [tpl]
@@ -628,3 +628,8 @@ operations:
       - emit:
           fields: {name: $input.name}
           deleted: true
+    output:
+      fields:
+        actions: $result.actions
+        template: $result.item
+        deleted: $result.deleted

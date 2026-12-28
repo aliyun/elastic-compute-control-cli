@@ -1,22 +1,22 @@
 # sandbox api-key
 
 `ecctl sandbox api-key` (alias `ecctl sandbox apikey`, product alias `sbx`)
-manages regional FCSandbox API keys through the `2026-05-09` ROA API. It uses
+manages regional Sandbox API keys through the `2026-08-20` ROA API. It uses
 the selected Aliyun profile's AK/STS credential and the resolved
-`fcsandbox.<region>.aliyuncs.com` endpoint. The managed E2B-compatible API key
+`sandbox.<region>.aliyuncs.com` endpoint. The managed E2B-compatible API key
 is a resource, not an OpenAPI credential: these commands never use it to sign
 requests and never rewrite the user's credential configuration. The default
 `sandbox` resource and E2B template operations remain on their existing routes;
-`api-key` is an explicit FC OpenAPI subresource.
+`api-key` uses the regional Sandbox OpenAPI.
 
 | Command | API and path | Scope and input |
 |---|---|---|
-| `create` | `CreateApiKey`, `POST /pop/2026-05-09/api-keys` | JSON body `apiKeyName`, optional `teamID`, `expireTime`, `ipWhitelist`, `ipBlacklist` |
-| `update` | `UpdateApiKey`, `PUT /pop/2026-05-09/api-keys/{apiKeyID}` | path `apiKeyID`, JSON body name, `status`, `expireTime`, IP rules |
-| `delete` | `DeleteApiKey`, `DELETE /pop/2026-05-09/api-keys/{apiKeyID}` | path `apiKeyID`; an active key is first deactivated with `UpdateApiKey` |
-| `get` | `DescribeApiKey`, `GET /pop/2026-05-09/api-keys/{apiKeyID}` | path `apiKeyID` |
-| `list` | `ListApiKeys`, `GET /pop/2026-05-09/api-keys` | query filters and page pagination |
-| `reset` | `ResetApiKey`, `PUT /pop/2026-05-09/api-keys/{apiKeyID}/reset` | path `apiKeyID` |
+| `create` | `CreateApiKey`, `POST /pop/2026-08-20/api-keys` | JSON body `apiKeyName`, optional `teamID`, `expireTime`, `ipWhitelist`, `ipBlacklist` |
+| `update` | `UpdateApiKey`, `PUT /pop/2026-08-20/api-keys/{apiKeyID}` | path `apiKeyID`, JSON body name, `status`, `expireTime`, IP rules |
+| `delete` | `DeleteApiKey`, `DELETE /pop/2026-08-20/api-keys/{apiKeyID}` | path `apiKeyID`; an active key is first deactivated with `UpdateApiKey` |
+| `get` | `DescribeApiKey`, `GET /pop/2026-08-20/api-keys/{apiKeyID}` | path `apiKeyID` |
+| `list` | `ListApiKeys`, `GET /pop/2026-08-20/api-keys` | query filters and page pagination |
+| `reset` | `ResetApiKey`, `PUT /pop/2026-08-20/api-keys/{apiKeyID}/reset` | path `apiKeyID` |
 
 `apiKeyID` is the resource identity (`id`). Create requires `--name`; `--team-id`
 is optional in the published request schema but should be set when working with
@@ -120,10 +120,10 @@ Offline unit tests cover request construction, page pagination, business errors,
 absence, the delete deactivation branches, and the default-mask / explicit-reveal
 boundary.
 
-Source: [official FCSandbox 2026-05-09 API metadata](https://api.aliyun.com/meta/v1/products/FCSandbox/versions/2026-05-09/api-docs.json),
-[CreateApiKey](https://api.aliyun.com/document/FCSandbox/2026-05-09/CreateApiKey),
-[DescribeApiKey](https://api.aliyun.com/document/FCSandbox/2026-05-09/DescribeApiKey),
-[ListApiKeys](https://api.aliyun.com/document/FCSandbox/2026-05-09/ListApiKeys),
-[UpdateApiKey](https://api.aliyun.com/document/FCSandbox/2026-05-09/UpdateApiKey),
-[DeleteApiKey](https://api.aliyun.com/document/FCSandbox/2026-05-09/DeleteApiKey), and
-[ResetApiKey](https://api.aliyun.com/document/FCSandbox/2026-05-09/ResetApiKey).
+Source: [official Sandbox 2026-08-20 API metadata](https://api.aliyun.com/meta/v1/products/Sandbox/versions/2026-08-20/api-docs.json),
+[CreateApiKey](https://api.aliyun.com/document/Sandbox/2026-08-20/CreateApiKey),
+[DescribeApiKey](https://api.aliyun.com/document/Sandbox/2026-08-20/DescribeApiKey),
+[ListApiKeys](https://api.aliyun.com/document/Sandbox/2026-08-20/ListApiKeys),
+[UpdateApiKey](https://api.aliyun.com/document/Sandbox/2026-08-20/UpdateApiKey),
+[DeleteApiKey](https://api.aliyun.com/document/Sandbox/2026-08-20/DeleteApiKey), and
+[ResetApiKey](https://api.aliyun.com/document/Sandbox/2026-08-20/ResetApiKey).

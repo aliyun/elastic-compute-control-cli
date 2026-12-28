@@ -5,6 +5,14 @@ import * as referenceGenerator from './gen-reference-lib.mjs';
 
 const {apiTable, escCell} = referenceGenerator;
 
+test('only the direct sandbox fork is omitted from reference generation', () => {
+  const actions = ['refresh', 'fork', 'snapshot'];
+  const documented = (schema_id) => referenceGenerator.documentedActions({schema_id, actions});
+  assert.deepEqual(documented('sandbox.sandbox'), ['refresh', 'snapshot']);
+  assert.deepEqual(documented('sandbox.template'), ['refresh', 'fork', 'snapshot']);
+  assert.deepEqual(documented('agentrun.sandbox'), ['refresh', 'fork', 'snapshot']);
+});
+
 const english = {
   apiHeader: '| API | When called | Purpose |\n|---|---|---|',
   repeated: 'repeated',

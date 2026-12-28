@@ -15,6 +15,7 @@ import {fileURLToPath} from 'node:url';
 
 import {
   apiTable,
+  documentedActions,
   escCell,
   generatedFrontMatter,
   productIndexPage,
@@ -195,7 +196,7 @@ function resourcePage(product, resource, t) {
   ];
   if (resource.description) blocks.push(resource.description);
   blocks.push(t.intro(cmd, dotted));
-  for (const name of orderedActions(resource.actions)) {
+  for (const name of orderedActions(documentedActions(resource))) {
     blocks.push(actionSection(schema([`${dotted}.${name}`, '--full'], t._lang), t));
   }
   return blocks.join('\n\n') + '\n';

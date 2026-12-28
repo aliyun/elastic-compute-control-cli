@@ -16,7 +16,7 @@ import (
 )
 
 func (c *OpenAPICaller) isFCTemplate() bool {
-	return c.Resource == "template" && strings.EqualFold(c.Product, "FCSandbox")
+	return c.Resource == "template" && isSandboxProduct(c.Product)
 }
 
 func (c *OpenAPICaller) scrubsTemplate() bool {
@@ -65,7 +65,8 @@ func (c *OpenAPICaller) validateFCTemplateRequest(req *openAPIRequest) error {
 	if req.ApiName != "CreateTemplate" && req.ApiName != "UpdateTemplate" {
 		return nil
 	}
-	product, ok := OpenAPIProductByCode(c.Product, c.Profile.Language)
+	// Legacy regions can resolve a different schema from the resource default.
+	product, ok := OpenAPIProductByCode(req.Product, c.Profile.Language)
 	if !ok {
 		return invalid("body")
 	}

@@ -44,6 +44,7 @@ const exitNotFound = 4
 
 // cleanupItem is one teardown command and whether it has already run.
 type cleanupItem struct {
+	sandboxE2B                  *sandboxE2B // process-local only, never journaled
 	scope                       string
 	cmd                         string
 	role                        string
@@ -1117,7 +1118,9 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 		teamDelete := ownedTeamDeleteCandidate(it.cmd)
 		boundVolume := it.templateBinding != nil && it.templateBinding.Resource == "volume"
 		volumeChildDelete := volumeDelete || boundVolume
-		orderedChildDelete := cacheDelete || quotaDelete || volumeDelete || volumeErr != nil || boundVolume || it.volumeFixtureKind != ""
+		// A failed E2B child must keep its API key and Team available for
+		// the next cleanup pass, including after an interrupted case.
+		orderedChildDelete := it.sandboxE2B != nil || cacheDelete || quotaDelete || volumeDelete || volumeErr != nil || boundVolume || it.volumeFixtureKind != ""
 		if volumeChildFailed && (teamDelete || it.volumeFixtureKind != "") {
 			continue
 		}
@@ -1506,7 +1509,7 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 								return err
 							}
 						}
-						res = c.runCommand(commandCtx, bound, command)
+						res = it.sandboxE2B.run(commandCtx, c, bound, command, nil)
 						if err := journalcmd.ConfirmEventPair(it.cmd, res.Exit, res.JSON); err != nil {
 							cancel()
 							return err
@@ -1646,7 +1649,7 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 								}
 								bound = verified
 							}
-							res = c.runCommand(commandCtx, bound, command)
+							res = it.sandboxE2B.run(commandCtx, c, bound, command, nil)
 						}
 						if commandCtx.Err() != nil {
 							break
@@ -1755,7 +1758,7 @@ func (c *cleanup) runCleanup(scope []*cleanupItem, deferPending bool, pendingWai
 				it.done = false
 				c.mu.Unlock()
 				if !volumeChildDelete {
-					// The remaining entries may be this cache's Template and Team.
+					// The remaining entries may include this child's parents.
 					break
 				}
 				volumeChildFailed = true

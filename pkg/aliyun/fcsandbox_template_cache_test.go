@@ -32,7 +32,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsURLUserinfo(t *testing.T) {
 				{"list", "list", `{"code":"200","templateCaches":[` + cache + `]}`, map[string]any{"team_id": "team-1", "template_id": "tpl-1"}, func(result engine.Result) map[string]any { return result.Items[0] }},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
-					caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
+					caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
 					result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: tc.action, Input: tc.input})
 					if err != nil {
 						t.Fatal(err)
@@ -44,7 +44,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsURLUserinfo(t *testing.T) {
 				})
 			}
 			t.Run("failed create wait", func(t *testing.T) {
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
 					`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"InProgress"}}`,
 					`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"Failed","statusReason":"` + credentialURL + `"}}`,
 				}}}
@@ -111,7 +111,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsURLCredentials(t *testing.T) {
 				{"list", "list", `{"code":"200","templateCaches":[` + cache + `]}`, map[string]any{"team_id": "team-1", "template_id": "tpl-1"}, func(result engine.Result) map[string]any { return result.Items[0] }},
 			} {
 				t.Run(action.name, func(t *testing.T) {
-					caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: action.response}}
+					caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: action.response}}
 					result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: action.action, Input: action.input})
 					if err != nil {
 						t.Fatal(err)
@@ -127,7 +127,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsURLCredentials(t *testing.T) {
 				})
 			}
 			t.Run("failed create wait", func(t *testing.T) {
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
 					`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"InProgress"}}`,
 					`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"Failed","statusReason":"` + credentialURL + `"}}`,
 				}}}
@@ -188,7 +188,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsBareCredentials(t *testing.T) 
 				{"list", "list", `{"code":"200","templateCaches":[` + cache + `]}`, map[string]any{"team_id": "team-1", "template_id": "tpl-1"}, func(result engine.Result) map[string]any { return result.Items[0] }},
 			} {
 				t.Run(action.name, func(t *testing.T) {
-					caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: action.response}}
+					caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: action.response}}
 					result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: action.command, Input: action.input})
 					if err != nil {
 						t.Fatal(err)
@@ -201,7 +201,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsBareCredentials(t *testing.T) 
 				})
 			}
 			t.Run("failed create wait", func(t *testing.T) {
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
 					`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"InProgress"}}`,
 					`{"code":"200","templateCache":` + cache + `}`,
 				}}}
@@ -251,7 +251,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsQuotedAssignments(t *testing.T
 				{"list", "list", `{"code":"200","templateCaches":[` + string(cache) + `]}`, map[string]any{"team_id": "team-1", "template_id": "tpl-1"}, func(result engine.Result) map[string]any { return result.Items[0] }},
 			} {
 				t.Run(action.name, func(t *testing.T) {
-					caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: action.response}}
+					caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: action.response}}
 					result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: action.command, Input: action.input})
 					if err != nil {
 						t.Fatal(err)
@@ -264,7 +264,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsQuotedAssignments(t *testing.T
 				})
 			}
 			t.Run("failed create wait", func(t *testing.T) {
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
 					`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"InProgress"}}`,
 					`{"code":"200","templateCache":` + string(cache) + `}`,
 				}}}
@@ -317,7 +317,7 @@ func TestFCSandboxTemplateCacheBusinessErrorsRedactCredentials(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: string(body)}}
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: string(body)}}
 				_, err = engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: tc.action, Input: tc.input})
 				var app *ecerrors.AppError
 				if !errors.As(err, &app) || app.Payload().Code != "CloudAPIError" {
@@ -368,7 +368,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsCredentials(t *testing.T) {
 				{"list", "list", `{"code":"200","templateCaches":[` + cache + `]}`, map[string]any{"team_id": "team-1", "template_id": "tpl-1"}, func(result engine.Result) map[string]any { return result.Items[0] }},
 			} {
 				t.Run(action.name, func(t *testing.T) {
-					caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: action.response}}
+					caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: action.response}}
 					result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: action.command, Input: action.input})
 					if err != nil {
 						t.Fatal(err)
@@ -381,7 +381,7 @@ func TestFCSandboxTemplateCacheStatusReasonRedactsCredentials(t *testing.T) {
 				})
 			}
 			t.Run("failed create wait", func(t *testing.T) {
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{responses: []string{
 					`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"InProgress"}}`,
 					`{"code":"200","templateCache":` + cache + `}`,
 				}}}
@@ -417,7 +417,7 @@ func TestFCSandboxTemplateCacheCreateResponseDiagnosticsDoNotLeakValues(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			response := strings.ReplaceAll(tc.response, "request-secret", "req-123")
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: response}}
 			_, err := caller.CallRaw(context.Background(), "CreateTemplateCache", map[string]any{"body.templateID": "tpl-1", "body.teamID": "team-1"})
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || app.Payload().Code != "InvalidTemplateCacheResponse" || app.Payload().Field != tc.field || app.Payload().Detail != tc.detail {
@@ -442,7 +442,7 @@ func TestFCSandboxTemplateCacheCreateResponseDiagnosticsDoNotLeakValues(t *testi
 			}
 		})
 	}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"request-secret","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"Success"}}`}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"request-secret","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"Success"}}`}}
 	if response, err := caller.CallRaw(context.Background(), "CreateTemplateCache", map[string]any{"body.templateID": "tpl-1", "body.teamID": "team-1"}); err != nil || response == nil {
 		t.Fatalf("valid create response rejected: response=%v err=%v", response, err)
 	}
@@ -459,7 +459,7 @@ func TestFCSandboxTemplateCacheInvalidResponseRetainsRequestID(t *testing.T) {
 		{"delete", "DeleteTemplateCache", `{"code":200,"requestId":"req-123","message":"message-secret"}`, map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
 			_, err := caller.CallRaw(context.Background(), tc.api, tc.request)
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || app.Payload().Code != "InvalidTemplateCacheResponse" {
@@ -475,22 +475,22 @@ func TestFCSandboxTemplateCacheInvalidResponseRetainsRequestID(t *testing.T) {
 }
 
 func TestFCSandboxTemplateCacheROARequestContract(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
 	for _, tc := range []struct {
 		api, method, path string
 		values            map[string]any
 	}{
-		{"CreateTemplateCache", "POST", "/pop/2026-05-09/template-caches", map[string]any{"body.teamID": "team-1", "body.templateID": "tpl-1"}},
-		{"DescribeTemplateCache", "GET", "/pop/2026-05-09/template-caches/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
-		{"ListTemplateCache", "GET", "/pop/2026-05-09/template-caches", map[string]any{"teamID": "team-1", "templateID": "tpl-1", "status": "InProgress", "maxResults": 2, "nextToken": "opaque-token"}},
-		{"DeleteTemplateCache", "DELETE", "/pop/2026-05-09/template-caches/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
+		{"CreateTemplateCache", "POST", "/pop/2026-08-20/template-caches", map[string]any{"body.teamID": "team-1", "body.templateID": "tpl-1"}},
+		{"DescribeTemplateCache", "GET", "/pop/2026-08-20/template-caches/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
+		{"ListTemplateCache", "GET", "/pop/2026-08-20/template-caches", map[string]any{"teamID": "team-1", "templateID": "tpl-1", "status": "InProgress", "maxResults": 2, "nextToken": "opaque-token"}},
+		{"DeleteTemplateCache", "DELETE", "/pop/2026-08-20/template-caches/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
 	} {
 		t.Run(tc.api, func(t *testing.T) {
 			req, err := caller.commonRequest(tc.api, tc.values)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "fcsandbox.cn-hangzhou.aliyuncs.com" || req.Version != "2026-05-09" {
+			if req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "sandbox.cn-hangzhou.aliyuncs.com" || req.Version != "2026-08-20" {
 				t.Fatalf("ROA request = %+v", req)
 			}
 			if tc.api == "CreateTemplateCache" {
@@ -518,7 +518,7 @@ func TestFCSandboxTemplateCacheScrubsResponseReason(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: string(body)}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: string(body)}}
 			response, err := caller.CallRaw(context.Background(), "DescribeTemplateCache", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
 			if err != nil {
 				t.Fatal(err)
@@ -532,7 +532,7 @@ func TestFCSandboxTemplateCacheScrubsResponseReason(t *testing.T) {
 
 func TestFCSandboxTemplateCacheScrubsBusinessEnvelopeAuthorization(t *testing.T) {
 	response := `{"code":"Authorization=Bearer private-token","message":"provider failed","requestId":"Authorization=Bearer private-token"}`
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: response}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: response}}
 	_, err := caller.CallRaw(context.Background(), "DescribeTemplateCache", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
 	var app *ecerrors.AppError
 	if !errors.As(err, &app) || app.Payload().Code != "CloudAPIError" {
@@ -563,7 +563,7 @@ func TestFCSandboxTemplateCacheRejectsInvalidResponses(t *testing.T) {
 		{"template absent is not cache absent", "DescribeTemplateCache", `{"code":"TemplateNotFound","message":"template gone","requestId":"req-1"}`, "CloudAPIError", "service"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.body}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.body}}
 			request := map[string]any{"templateID": "tpl-1", "teamID": "team-1"}
 			if tc.api == "CreateTemplateCache" {
 				request = map[string]any{"body.templateID": "tpl-1", "body.teamID": "team-1"}
@@ -579,13 +579,13 @@ func TestFCSandboxTemplateCacheRejectsInvalidResponses(t *testing.T) {
 
 func TestFCSandboxTemplateCacheAcceptsStatesAndTokenPage(t *testing.T) {
 	for _, status := range []string{"InProgress", "Success", "Failed", "Deleting", "Evicted"} {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"req-1","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"` + status + `","progress":50,"imageSizeMB":512}}`}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"req-1","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"` + status + `","progress":50,"imageSizeMB":512}}`}}
 		response, err := caller.CallRaw(context.Background(), "DescribeTemplateCache", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
 		if err != nil || response["templateCache"].(map[string]any)["status"] != status {
 			t.Fatalf("status %q lost: %#v %v", status, response, err)
 		}
 	}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"req-1","templateCaches":[{"templateID":"tpl-1","teamID":"team-1","status":"Success"}],"nextToken":"opaque-token","maxResults":2}`}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"req-1","templateCaches":[{"templateID":"tpl-1","teamID":"team-1","status":"Success"}],"nextToken":"opaque-token","maxResults":2}`}}
 	response, err := caller.CallRaw(context.Background(), "ListTemplateCache", map[string]any{"teamID": "team-1", "maxResults": 2})
 	if err != nil || response["nextToken"] != "opaque-token" {
 		t.Fatalf("page token lost: %#v %v", response, err)
@@ -610,7 +610,7 @@ func TestFCSandboxTemplateCacheNormalizesProviderReady(t *testing.T) {
 		{"create no wait", "create", `{"code":"200","templateCache":` + cache + `}`, map[string]any{"template_id": "tpl-1", "team_id": "team-1", "no_wait": true}, func(result engine.Result) map[string]any { return result.Item }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
 			result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: tc.action, Input: tc.input})
 			if err != nil {
 				t.Fatal(err)
@@ -625,7 +625,7 @@ func TestFCSandboxTemplateCacheNormalizesProviderReady(t *testing.T) {
 			`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"InProgress"}}`,
 			`{"code":"200","templateCache":` + cache + `}`,
 		}}
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: fake}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: fake}
 		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "create", Input: map[string]any{"template_id": "tpl-1", "team_id": "team-1"}})
 		if err != nil || result.Item["status"] != "Success" {
 			t.Fatalf("provider ready was not reported as a completed create: result=%+v err=%v", result, err)
@@ -645,7 +645,7 @@ func TestFCSandboxTemplateCacheNormalizesObservedCreatePending(t *testing.T) {
 	}
 	create := `{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"creating"}}`
 	t.Run("no wait", func(t *testing.T) {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: create}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: create}}
 		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "create", Input: map[string]any{"template_id": "tpl-1", "team_id": "team-1", "no_wait": true}})
 		if err != nil || result.Item["status"] != "InProgress" {
 			t.Fatal("create response was not normalized to the pending cache state")
@@ -657,14 +657,14 @@ func TestFCSandboxTemplateCacheNormalizesObservedCreatePending(t *testing.T) {
 			`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"creating"}}`,
 			`{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"Success"}}`,
 		}}
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: fake}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: fake}
 		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "create", Input: map[string]any{"template_id": "tpl-1", "team_id": "team-1"}})
 		if err != nil || result.Item["status"] != "Success" || len(fake.requests) != 3 || fake.requests[1].ApiName != "DescribeTemplateCache" || fake.requests[2].ApiName != "DescribeTemplateCache" {
 			t.Fatalf("create waiter did not keep Describe creating pending until Success: result=%+v err=%v calls=%d", result, err, len(fake.requests))
 		}
 	})
 	t.Run("get", func(t *testing.T) {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: create}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: create}}
 		result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "get", Input: map[string]any{"id": "tpl-1", "team_id": "team-1"}})
 		if err != nil || result.Item["status"] != "InProgress" {
 			t.Fatal("Describe creating was not reported as pending by get")
@@ -677,7 +677,7 @@ func TestFCSandboxTemplateCacheNormalizesObservedCreatePending(t *testing.T) {
 		{"create near miss remains strict", "CreateTemplateCache", `{"code":"200","templateCache":{"templateID":"tpl-1","teamID":"team-1","status":"Creating"}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			_, err := caller.CallRaw(context.Background(), tc.api, map[string]any{"templateID": "tpl-1", "teamID": "team-1", "body.templateID": "tpl-1", "body.teamID": "team-1"})
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || app.Payload().Code != "InvalidTemplateCacheResponse" || app.Payload().Detail != "invalid_enum" {
@@ -703,7 +703,7 @@ func TestFCSandboxTemplateCacheRejectsInvalidInputBeforeAPI(t *testing.T) {
 	} {
 		t.Run(tc.api, func(t *testing.T) {
 			fake := &fakeOpenAPIExecutor{response: `{"code":"200","templateCaches":[]}`}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: fake}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: fake}
 			_, err := caller.CallRaw(context.Background(), tc.api, tc.request)
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || app.Payload().Code != "InvalidTemplateCacheInput" || len(fake.requests) != 0 {
@@ -721,7 +721,7 @@ func TestFCSandboxTemplateCacheRejectsOutOfFilterListItems(t *testing.T) {
 		{"status", `{"templateID":"tpl-1","teamID":"team-1","status":"Failed"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","templateCaches":[` + tc.item + `]}`}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","templateCaches":[` + tc.item + `]}`}}
 			_, err := caller.CallRaw(context.Background(), "ListTemplateCache", map[string]any{"teamID": "team-1", "templateID": "tpl-1", "status": "Success"})
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || app.Payload().Code != "InvalidTemplateCacheResponse" {
@@ -732,7 +732,7 @@ func TestFCSandboxTemplateCacheRejectsOutOfFilterListItems(t *testing.T) {
 }
 
 func TestFCSandboxTemplateCacheRejectsPageOverRequestedLimitWithoutEcho(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","templateCaches":[{"templateID":"tpl-1","teamID":"team-1","status":"Success"},{"templateID":"tpl-2","teamID":"team-1","status":"Success"}]}`}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template-cache", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","templateCaches":[{"templateID":"tpl-1","teamID":"team-1","status":"Success"},{"templateID":"tpl-2","teamID":"team-1","status":"Success"}]}`}}
 	_, err := caller.CallRaw(context.Background(), "ListTemplateCache", map[string]any{"teamID": "team-1", "maxResults": 1})
 	var app *ecerrors.AppError
 	if !errors.As(err, &app) || app.Payload().Code != "InvalidTemplateCacheResponse" {

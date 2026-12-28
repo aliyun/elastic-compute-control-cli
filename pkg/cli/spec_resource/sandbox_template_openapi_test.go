@@ -18,7 +18,7 @@ func nativeTemplate(state string) map[string]any {
 func nativeTemplateCLI(t *testing.T, fake *fakeSpecCaller) func(...string) (string, string, int) {
 	t.Helper()
 	return withCaller(func(_, _ string, resource spec.ResourceSpec, region string, _ func(string) string) (engine.Caller, error) {
-		if resource.Provider != "aliyun" || resource.APIProduct != "FCSandbox" || resource.Kind != "regional" || region != "cn-hangzhou" {
+		if resource.Provider != "aliyun" || resource.APIProduct != "Sandbox" || resource.Kind != "regional" || region != "cn-hangzhou" {
 			t.Fatalf("native transport/region = %#v %q", resource, region)
 		}
 		return fake, nil

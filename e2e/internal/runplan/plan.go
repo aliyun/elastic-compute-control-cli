@@ -61,13 +61,13 @@ func SuiteUsesSandbox(suite *scenario.Suite) bool {
 	return false
 }
 
-// SuiteUsesRegionalSandbox excludes the global E2B sandbox lifecycle from
-// the product's Hangzhou-only test selection.
+// SuiteUsesRegionalSandbox selects Hangzhou for owned Speed Edition fixtures
+// while allowing independent E2B cases to use their own endpoint.
 func SuiteUsesRegionalSandbox(suite *scenario.Suite) bool {
 	regional := func(resource string) bool {
 		return strings.HasPrefix(resource, "sandbox/") && resource != "sandbox/sandbox" && resource != "sandbox/template"
 	}
-	if regional(suite.Resource) {
+	if suite.SandboxE2B || regional(suite.Resource) {
 		return true
 	}
 	for _, covered := range suite.Covers {

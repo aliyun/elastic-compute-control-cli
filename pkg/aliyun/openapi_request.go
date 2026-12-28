@@ -63,7 +63,7 @@ func (r *openAPIRequest) BodyValue() any {
 	decoder := json.NewDecoder(bytes.NewReader(r.content))
 	// Volume IDs in nested configuration can exceed float64's exact integer
 	// range. Other ROA body consumers retain their established float64 shape.
-	if r.Product == "FCSandbox" && r.ApiName == "CreateVolume" {
+	if isSandboxProduct(r.Product) && r.ApiName == "CreateVolume" {
 		decoder.UseNumber()
 	}
 	if err := decoder.Decode(&decoded); err == nil {

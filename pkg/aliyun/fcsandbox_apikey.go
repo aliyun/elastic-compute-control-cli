@@ -10,7 +10,7 @@ import (
 )
 
 func (c *OpenAPICaller) isFCSandboxAPIKey() bool {
-	return c.Resource == "api-key" && strings.EqualFold(c.Product, "FCSandbox")
+	return c.Resource == "api-key" && isSandboxProduct(c.Product)
 }
 
 func apiKeyAbsenceCode(code string) bool {

@@ -19,7 +19,7 @@ func TestApiKeySpecContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resource.Provider != "aliyun" || resource.APIProduct != "FCSandbox" || resource.Kind != "regional" {
+	if resource.Provider != "aliyun" || resource.APIProduct != "Sandbox" || resource.Kind != "regional" {
 		t.Fatalf("wrong FC route: %+v", resource)
 	}
 	if len(resource.Operations) != 6 {

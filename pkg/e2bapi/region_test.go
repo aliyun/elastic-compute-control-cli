@@ -13,7 +13,7 @@ import (
 func fcRegionMetadata(regions ...string) string {
 	endpoints := []map[string]string{}
 	for _, region := range regions {
-		endpoints = append(endpoints, map[string]string{"regionId": region, "public": "fcsandbox." + region + ".aliyuncs.com"})
+		endpoints = append(endpoints, map[string]string{"regionId": region, "public": "sandbox." + region + ".aliyuncs.com"})
 	}
 	raw, _ := json.Marshal(map[string]any{"code": 0, "data": map[string]any{"type": "regional", "endpoints": endpoints}})
 	return string(raw)
@@ -36,7 +36,7 @@ func TestFCRegionDiscoveryFallback(t *testing.T) {
 		{name: "invalid JSON", body: `{`},
 		{name: "trailing JSON", body: valid + `{}`},
 		{name: "wrong metadata type", body: strings.Replace(valid, `"regional"`, `"global"`, 1)},
-		{name: "wrong endpoint", body: strings.Replace(valid, "fcsandbox.cn-beijing.aliyuncs.com", "attacker.example", 1)},
+		{name: "wrong endpoint", body: strings.Replace(valid, "sandbox.cn-beijing.aliyuncs.com", "attacker.example", 1)},
 		{name: "oversized response", body: valid + strings.Repeat(" ", maxFCRegionBodyLen)},
 		{name: "redirect", status: http.StatusFound, body: valid},
 	} {
@@ -46,7 +46,7 @@ func TestFCRegionDiscoveryFallback(t *testing.T) {
 			calls := 0
 			http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
 				calls++
-				if r.URL.String() != fcSandboxEndpointsURL {
+				if r.URL.String() != "https://api.aliyun.com/meta/v1/products/Sandbox/endpoints.json" {
 					t.Fatalf("discovery followed redirect to %s", r.URL)
 				}
 				deadline, ok := r.Context().Deadline()

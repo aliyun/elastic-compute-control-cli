@@ -7,28 +7,32 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/aliyun/elastic-compute-control-cli/pkg/aliyun"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/config"
 )
 
 const (
-	fcSandboxEndpointsURL = "https://api.aliyun.com/meta/v1/products/FCSandbox/endpoints.json"
+	sandboxEndpointsURL   = "https://api.aliyun.com/meta/v1/products/Sandbox/endpoints.json"
 	fcRegionLookupTimeout = 2 * time.Second
 	maxFCRegionBodyLen    = 1 << 20
 )
 
-// The OpenAPI Portal publishes FCSandbox region metadata without authentication.
+// The OpenAPI Portal publishes Sandbox region metadata without authentication.
 // Its endpoints are the OpenAPI control plane, not the E2B data plane: only use
 // the region membership, and construct the E2B hostname locally.
 func defaultFCDomain(ctx context.Context, region string) string {
 	if !config.ValidRegion(region) || region == "cn-hangzhou" {
 		return defaultDomain
 	}
+	if aliyun.LegacySandboxRegion(region) {
+		return region + "." + fcDomain
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	ctx, cancel := context.WithTimeout(ctx, fcRegionLookupTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fcSandboxEndpointsURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sandboxEndpointsURL, nil)
 	if err != nil {
 		return defaultDomain
 	}
@@ -66,8 +70,8 @@ func defaultFCDomain(ctx context.Context, region string) string {
 		return defaultDomain
 	}
 	for _, endpoint := range result.Data.Endpoints {
-		if endpoint.RegionID == region && endpoint.Public == "fcsandbox."+region+".aliyuncs.com" {
-			return region + "." + fcDomain
+		if endpoint.RegionID == region && endpoint.Public == "sandbox."+region+".aliyuncs.com" {
+			return region + "." + sandboxDomain
 		}
 	}
 	return defaultDomain

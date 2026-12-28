@@ -139,7 +139,7 @@ func TestFCSandboxTeamListAllPreservesFailingPagePublicActions(t *testing.T) {
 func teamCaller(t *testing.T, fake *fakeSpecCaller) func(...string) (string, string, int) {
 	t.Helper()
 	return withCaller(func(_, _ string, resource spec.ResourceSpec, region string, _ func(string) string) (engine.Caller, error) {
-		if resource.Product != "sandbox" || resource.APIProduct != "FCSandbox" || resource.Resource != "team" || region != "cn-hangzhou" {
+		if resource.Product != "sandbox" || resource.APIProduct != "Sandbox" || resource.Resource != "team" || region != "cn-hangzhou" {
 			t.Fatalf("unexpected resource/region: %#v %s", resource, region)
 		}
 		return fake, nil

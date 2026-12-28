@@ -1,6 +1,6 @@
 # 使用 ecctl 管理 Sandbox 和模板
 
-本文面向 Sandbox 功能试用者，适用于附带本文的分支试用包。后端兼容范围核对于 2026-09-07，具体提交号、构建时间和平台见包内 `BUILD-INFO.json`，也可运行 `./ecctl --version` 查看。正式版安装渠道可能尚未包含这些功能。
+本文面向 Sandbox 功能试用者，适用于附带本文的分支试用包。原试用记录来自 2026-09-07，极速版接入点与实测结果于 2026-12-28 更新。具体提交号、构建时间和平台见包内 `BUILD-INFO.json`，也可运行 `./ecctl --version` 查看。正式版安装渠道可能尚未包含这些功能。
 
 > **时效声明（2026-12-02）**：本文保留 2026-09-07 试用包口径与历史实测记录，其中 FC 的 snapshot、pause/resume、metrics、logs、network 等表述已落后于当前官方文档与 main 分支行为，不再作为当前能力口径。容器版（ACS Agent Sandbox）与极速版（FC 云沙箱）的当前完整示例与能力差异见 [Sandbox 版本指南](https://aliyun.github.io/elastic-compute-control-cli/zh-Hans/docs/user-guide/sandbox-editions)；FC 能力边界以官方 [E2B 兼容说明](https://help.aliyun.com/zh/functioncompute/e2b-compatibility-explanation) 为准。
 
@@ -28,7 +28,7 @@ cd "ecctl_${PACKAGE_VERSION}_darwin_arm64"
 
 ## 2. 选择后端并配置连接
 
-Sandbox 命令使用环境变量 `E2B_API_KEY` 鉴权，不使用阿里云 AK 或 kubeconfig 登录。未显式指定端点时，会只读 ecctl / Aliyun CLI 配置中的地域，用于选择 FC 云沙箱地址。
+沙箱实例和默认模板命令使用环境变量 `E2B_API_KEY` 鉴权。未显式指定端点时，会只读 ecctl / Aliyun CLI 配置中的地域，用于选择极速版地址。Team、API Key、配额、存储卷、模板缓存及带 `--openapi` 的模板命令使用阿里云 profile 和地域，默认调用 `Sandbox/2026-08-20`。
 
 | 环境变量 | 用途 |
 | --- | --- |
@@ -38,9 +38,9 @@ Sandbox 命令使用环境变量 `E2B_API_KEY` 鉴权，不使用阿里云 AK �
 | `E2B_DOMAIN` | 未指定 API URL 时，拼出 `https://api.<domain>`。两者均未配置时按下述地域规则生成 FC 地址。 |
 | `ECCTL_SANDBOX_CA_FILE` | 可选的 PEM CA 文件，追加到系统信任池，仍校验域名。 |
 
-未设置 `E2B_API_URL` / `E2B_DOMAIN` 时，默认地址为 `https://api.<region>.e2b.fc.aliyuncs.com`。地域按 ecctl 现有优先级读取：`--region` → `ECCTL_REGION` → 当前或 `--profile` 指定的 profile（ecctl 的 `region_id` 优先于同名 Aliyun CLI profile）→ 阿里云地域环境变量。设置 `ALIBABA_CLOUD_IGNORE_PROFILE=true` 或 `ALIBABACLOUD_IGNORE_PROFILE=true` 时跳过 profile。缺少地域、配置读取失败、地域查询失败或地域不受云沙箱支持时，回退 `https://api.cn-hangzhou.e2b.fc.aliyuncs.com`。
+未设置 `E2B_API_URL` / `E2B_DOMAIN` 时，默认地址为 `https://api.<region>.sandbox.aliyuncs.com`。地域按 ecctl 现有优先级读取：`--region` → `ECCTL_REGION` → 当前或 `--profile` 指定的 profile（ecctl 的 `region_id` 优先于同名 Aliyun CLI profile）→ 阿里云地域环境变量。设置 `ALIBABA_CLOUD_IGNORE_PROFILE=true` 或 `ALIBABACLOUD_IGNORE_PROFILE=true` 时跳过 profile。缺少地域、配置读取失败、地域查询失败或地域不受云沙箱支持时，回退 `https://api.cn-hangzhou.sandbox.aliyuncs.com`。
 
-支持地域通过 [FCSandbox 公共端点元数据](https://api.aliyun.com/meta/v1/products/FCSandbox/endpoints.json) 动态获取，不需要额外的阿里云凭据。查询最长等待 2 秒；缺少有效地域、地域已是杭州或已显式配置 E2B 地址时跳过。接口返回的是 OpenAPI 地址，ecctl 仅据此确认地域，再拼接 E2B 地址。2026-09-09 查询返回北京、杭州、上海、深圳、香港、新加坡、弗吉尼亚和硅谷，与 [FC 云沙箱使用约束](https://help.aliyun.com/zh/functioncompute/usage-constraints-of-fc-agent-sandbox) 一致。
+支持地域通过 [Sandbox 公共端点元数据](https://api.aliyun.com/meta/v1/products/Sandbox/endpoints.json) 动态获取，不需要额外的阿里云凭据。查询最长等待 2 秒；缺少有效地域、地域已是杭州或已显式配置 E2B 地址时跳过。接口返回的是 OpenAPI 地址，ecctl 仅据此确认地域，再拼接 E2B 地址。仅旧版发布的地域保留原来的 FC 接入点。
 
 先在 Bash 中交互输入密钥，避免把真实密钥写进命令历史或共享文件：
 
@@ -67,8 +67,8 @@ unset ECCTL_SANDBOX_CA_FILE
 
 ```bash
 export ECCTL_SANDBOX_BACKEND=fc
-export E2B_DOMAIN=cn-beijing.e2b.fc.aliyuncs.com
-export E2B_API_URL=https://api.cn-beijing.e2b.fc.aliyuncs.com
+export E2B_DOMAIN=cn-beijing.sandbox.aliyuncs.com
+export E2B_API_URL=https://api.cn-beijing.sandbox.aliyuncs.com
 unset ECCTL_SANDBOX_CA_FILE
 ```
 
@@ -124,7 +124,7 @@ SBX_ID=$(jq -er '.sandbox.id' sandbox-created.json)
 
 ```bash
 ./ecctl sbx update "$SBX_ID" --timeout-seconds 600
-# FC 账号需已开通暂停/恢复白名单；ACS 需集群具备对应能力。
+# 极速版一代需暂停/恢复白名单，二代默认支持。ACS 需集群具备对应能力。
 ./ecctl sbx pause "$SBX_ID"
 ./ecctl sbx get "$SBX_ID"
 ./ecctl sbx resume "$SBX_ID" --timeout-seconds 600
@@ -194,7 +194,7 @@ BUILD_ID='<template get 返回的 builds[].build_id>'
 
 ### FC：从符合要求的镜像创建模板
 
-FC 官方支持模板构建、标签和别名，但本分支未完成这些操作的完整 FC 实测。下面是 ecctl 已实现的镜像构建入口，试用时先选目标地域支持的镜像：
+请选择目标地域支持的镜像并显式指定内存。杭州实测使用 2 核和 2048 MiB 构建成功，2 核和 1024 MiB 会被服务端拒绝。
 
 ```bash
 FC_IMAGE='<目标地域可拉取、符合 FC 要求的镜像地址>'
@@ -241,26 +241,26 @@ RESTORED_ID=$(jq -er '.sandbox.id' restored.json)
 
 ## 5. 后端操作范围速查
 
-“已实现”指 ecctl 已具备命令和协议映射，不等于该账号实测通过。ACS 的“实测”限于 sandbox-manager v0.6.6 的测试环境，不覆盖所有可选参数。FC 的平台边界依据 [FC E2B 兼容说明](https://help.aliyun.com/zh/functioncompute/e2b-compatibility-explanation)。
+“已实现”指 ecctl 已具备命令和协议映射。ACS 实测限于 sandbox-manager v0.6.6 的测试环境。极速版在杭州使用临时 Team、同地域镜像和二代运行时实测，平台范围见 [E2B 兼容说明](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)。
 
 | 操作或参数 | 原生 E2B / 自托管 E2B | FC | ACS 兼容模式 |
 | --- | --- | --- | --- |
-| Sandbox create/get/list/delete | 已实现，账号实测待完成 | 官方支持，本版未做完整 FC 回归 | 已实测 |
-| `update --timeout-seconds` | 已实现 | 官方支持 | 已实测 |
-| `pause` / `resume` | 已实现，受服务能力限制 | 需账号白名单 | 已实测，依赖集群能力 |
-| `snapshot` / 从快照创建 | 已实现，受服务能力限制 | 官方暂不兼容 | 已实测管理服务入口，公网恢复受 ALB 超时限制 |
-| `refresh` / `fork` | 已实现，需对应 API | 未确认支持，勿作为试用前提 | CLI 提前拒绝 |
-| `logs` | 已实现 | 官方说明返回空数组 | CLI 提前拒绝 |
+| Sandbox create/get/list/delete | 已实现，账号实测待完成 | 已实测，创建后列表可见性有短暂延迟 | 已实测 |
+| `update --timeout-seconds` | 已实现 | 已实测 | 已实测 |
+| `pause` / `resume` | 已实现，受服务能力限制 | 二代实测通过 | 已实测，依赖集群能力 |
+| `snapshot` / 从快照创建 | 已实现，受服务能力限制 | 二代实测通过，受账号权限限制 | 已实测管理服务入口，公网恢复受 ALB 超时限制 |
+| `refresh` | 已实现，需对应 API | 已实测 | CLI 提前拒绝 |
+| `logs` | 已实现 | 实测接口返回数组，未校验日志内容 | CLI 提前拒绝 |
 | `metrics` | 已实现 | CPU/内存可用，磁盘/页缓存占位值不能用作真实指标 | CLI 提前拒绝 |
 | `update --network` | 已实现，需服务支持 | 官方说明成功响应不产生实际变更 | CLI 提前拒绝，包括 TTL 与 network 混合更新 |
 | `create --network` | 已实现，需服务支持 | 未逐项确认 | CLI 提前拒绝 |
 | `create --volume-mounts` | 已实现，依赖服务与存储配置 | Volume 暂不兼容 | CLI 提前拒绝 |
 | template get/list | 已实现，原生服务端分页 | 列表已适配兼容路径及本地分页 | 已实测，列表本地分页 |
-| template create | 已实现，镜像或已有模板构建 | 官方支持镜像构建，本版完整链路待实测，扩展 Header 未接入 | CLI 拒绝，基础模板通过 SandboxSet 创建 |
+| template create | 已实现，镜像或已有模板构建 | 同地域镜像构建实测通过 | CLI 拒绝，基础模板通过 SandboxSet 创建 |
 | template delete | 已实现 | 官方支持自建模板管理，权限由服务端判断 | 快照删除已实测，不能删除 SandboxSet 模板 |
-| template update/publish/unpublish | 已实现 | 本版可调用，具体可见性语义待实测 | CLI 提前拒绝 |
-| template build-status/build-logs | 已实现 | 官方支持模板构建，本版待完整实测 | CLI 提前拒绝 |
-| template tag-list/tag-assign/tag-delete | 已实现 | 官方支持标签，本版待完整实测 | CLI 提前拒绝 |
+| template update/publish/unpublish | 已实现 | 实测通过并回读可见性 | CLI 提前拒绝 |
+| template build-status/build-logs | 已实现 | 已实测 | CLI 提前拒绝 |
+| template tag-list/tag-assign/tag-delete | 已实现 | 已实测 | CLI 提前拒绝 |
 
 FC 的限制目前没有像 ACS 一样全部做本地拦截。命令存在、HTTP 200 或空数组不能证明功能生效，尤其不要把 FC 网络更新当作已应用的网络策略。FC 的 `--from-template` 和各类构建步骤也未逐项验证。
 

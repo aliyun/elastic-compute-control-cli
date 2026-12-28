@@ -10,8 +10,23 @@ import (
 	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
 )
 
+func isSandboxProduct(code string) bool {
+	return strings.EqualFold(code, "Sandbox") || strings.EqualFold(code, "FCSandbox")
+}
+
+// LegacySandboxRegion keeps existing teams in regions published only by
+// FCSandbox on their original endpoints. Decide before sending any request.
+func LegacySandboxRegion(region string) bool {
+	current, ok := OpenAPIProductByCode("Sandbox", "en")
+	if !ok || current.Endpoints[region].Public != "" {
+		return false
+	}
+	legacy, ok := OpenAPIProductByCode("FCSandbox", "en")
+	return ok && legacy.Endpoints[region].Public != ""
+}
+
 func (c *OpenAPICaller) isFCSandboxTeam() bool {
-	return c.Resource == "team" && strings.EqualFold(c.Product, "FCSandbox")
+	return c.Resource == "team" && isSandboxProduct(c.Product)
 }
 
 func teamAbsenceCode(code string) bool {

@@ -3,14 +3,13 @@ package aliyun
 import (
 	"errors"
 	"math"
-	"strings"
 
 	ecerrors "github.com/aliyun/elastic-compute-control-cli/pkg/errors"
 	"github.com/aliyun/elastic-compute-control-cli/pkg/i18n"
 )
 
 func (c *OpenAPICaller) isFCSandboxQuota() bool {
-	return c.Resource == "quota" && strings.EqualFold(c.Product, "FCSandbox")
+	return c.Resource == "quota" && isSandboxProduct(c.Product)
 }
 
 func quotaAbsenceCode(code string) bool {

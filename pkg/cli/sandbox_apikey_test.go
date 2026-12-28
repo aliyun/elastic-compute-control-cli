@@ -53,7 +53,7 @@ func TestFCSandboxApiKeyUsesAliyunProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	fc, ok := caller.(*aliyun.OpenAPICaller)
-	if !ok || fc.Product != "FCSandbox" || fc.Resource != "api-key" || fc.Region != "cn-hangzhou" || fc.Profile.Mode != "AK" {
+	if !ok || fc.Product != "Sandbox" || fc.Resource != "api-key" || fc.Region != "cn-hangzhou" || fc.Profile.Mode != "AK" {
 		t.Fatalf("api-key route must ignore E2B overrides: %T %+v", caller, resource)
 	}
 }

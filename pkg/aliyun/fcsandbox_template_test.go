@@ -28,7 +28,7 @@ func TestFCSandboxTemplateRejectsBusinessFailureAndInvalidSuccess(t *testing.T) 
 		{"DeleteTemplate", `{"code":"409","message":"busy"}`, "CloudAPIError"},
 	} {
 		t.Run(tc.operation+tc.body, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.body}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.body}}
 			request := map[string]any{"templateID": "tpl-1", "teamID": "team-1"}
 			if tc.operation == "CreateTemplate" {
 				request["body.name"] = "native"
@@ -46,23 +46,23 @@ func TestFCSandboxTemplateRejectsBusinessFailureAndInvalidSuccess(t *testing.T) 
 }
 
 func TestFCSandboxTemplateROARequestContract(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
 	for _, tc := range []struct {
 		name, method, path string
 		values             map[string]any
 	}{
-		{"CreateTemplate", "POST", "/pop/2026-05-09/templates", map[string]any{"body.name": "native", "body.teamID": "team-1", "body.runtimeConfig": map[string]any{"cpu": 0.5, "memorySize": float64(1024), "internetAccess": false}}},
-		{"GetTemplate", "GET", "/pop/2026-05-09/templates/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
-		{"ListTemplates", "GET", "/pop/2026-05-09/templates", map[string]any{"teamID": "team-1", "maxResults": 2, "nextToken": "next"}},
-		{"UpdateTemplate", "PUT", "/pop/2026-05-09/templates/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1", "body.buildConfig": map[string]any{"envdInject": map[string]any{"enabled": false}}, "body.runtimeConfig": map[string]any{"cpu": 0.5}}},
-		{"DeleteTemplate", "DELETE", "/pop/2026-05-09/templates/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
+		{"CreateTemplate", "POST", "/pop/2026-08-20/templates", map[string]any{"body.name": "native", "body.teamID": "team-1", "body.runtimeConfig": map[string]any{"cpu": 0.5, "memorySize": float64(1024), "internetAccess": false}}},
+		{"GetTemplate", "GET", "/pop/2026-08-20/templates/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
+		{"ListTemplates", "GET", "/pop/2026-08-20/templates", map[string]any{"teamID": "team-1", "maxResults": 2, "nextToken": "next"}},
+		{"UpdateTemplate", "PUT", "/pop/2026-08-20/templates/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1", "body.buildConfig": map[string]any{"envdInject": map[string]any{"enabled": false}}, "body.runtimeConfig": map[string]any{"cpu": 0.5}}},
+		{"DeleteTemplate", "DELETE", "/pop/2026-08-20/templates/tpl-1", map[string]any{"templateID": "tpl-1", "teamID": "team-1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req, err := caller.commonRequest(tc.name, tc.values)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if req.Version != "2026-05-09" || req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "fcsandbox.cn-hangzhou.aliyuncs.com" {
+			if req.Version != "2026-08-20" || req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "sandbox.cn-hangzhou.aliyuncs.com" {
 				t.Fatalf("ROA=%+v", req)
 			}
 			if tc.name == "CreateTemplate" {
@@ -84,7 +84,7 @@ func TestFCSandboxTemplateROARequestContract(t *testing.T) {
 
 func TestFCSandboxTemplateScrubsSecretsInResponsesAndLaterErrors(t *testing.T) {
 	response := `{"code":"200","requestId":"req","templateID":"tpl-1","teamID":"team-1","runtimeConfig":{"cpu":0.5,"internetAccess":false,"sandboxConfig":{"registryConfig":{"authConfig":{"password":"private-password","userName":"private-user"}}}},"status":{"state":"failed","reason":{"message":"password=private-password"}}}`
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
 	resp, err := caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1", "teamID": "team-1"})
 	if err != nil {
 		t.Fatal(err)
@@ -108,7 +108,7 @@ func TestFCSandboxTemplateScrubsSecretsInResponsesAndLaterErrors(t *testing.T) {
 func TestNativeTemplateErrorPathsSanitizeCredentialURLsBeforeScrub(t *testing.T) {
 	credentialURL := "https://alice:supersecret178@example.com/x"
 	newCaller := func(response string) *OpenAPICaller {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
 		caller.rememberTemplateSecrets(map[string]any{"authConfig": map[string]any{"password": "https://alice"}}, false)
 		return caller
 	}
@@ -165,7 +165,7 @@ func TestNativeTemplateErrorPathsSanitizeCredentialURLsBeforeScrub(t *testing.T)
 func TestNativeTemplateDisplayPathsSanitizeCredentialURLsBeforeScrub(t *testing.T) {
 	credentialURL := "https://alice:supersecret@example.com/x"
 	newCaller := func(response string) *OpenAPICaller {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
 		caller.rememberTemplateSecrets(map[string]any{"authConfig": map[string]any{"password": "https://alice"}}, false)
 		return caller
 	}
@@ -219,7 +219,7 @@ func TestFCSandboxTemplateRejectsInvalidReferencedConfigBeforeAPI(t *testing.T) 
 		{"CreateTemplate", map[string]any{"memorySize": 1.5}, nil},
 		{"CreateTemplate", map[string]any{"internetAccess": "false"}, nil},
 		{"CreateTemplate", map[string]any{"vpcConfig": map[string]any{"vSwitchIds": []any{float64(1)}}}, nil},
-		{"UpdateTemplate", map[string]any{"sandboxConfig": map[string]any{"steps": []any{map[string]any{"type": "RUN", "args": []any{"true"}}}}}, nil},
+		{"UpdateTemplate", map[string]any{"sandboxConfig": map[string]any{"steps": []any{map[string]any{"type": "RUN", "args": []any{true}}}}}, nil},
 		{"UpdateTemplate", nil, map[string]any{"envdInject": map[string]any{"enabled": "false"}}},
 		{"CreateTemplate", map[string]any{"sandboxConfig.image": "example/image:v1"}, nil},
 		{"UpdateTemplate", map[string]any{"sandboxConfig.image": "example/image:v1"}, nil},
@@ -229,7 +229,7 @@ func TestFCSandboxTemplateRejectsInvalidReferencedConfigBeforeAPI(t *testing.T) 
 	} {
 		t.Run(tc.operation, func(t *testing.T) {
 			fake := &fakeOpenAPIExecutor{response: `{"code":"200","templateID":"tpl-1"}`}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
 			req := map[string]any{"templateID": "tpl-1", "body.name": "native"}
 			if tc.operation == "UpdateTemplate" {
 				delete(req, "body.name")
@@ -248,13 +248,34 @@ func TestFCSandboxTemplateRejectsInvalidReferencedConfigBeforeAPI(t *testing.T) 
 	}
 }
 
+func TestSandboxTemplateValidatesRoutedUpdateSchema(t *testing.T) {
+	fake := &fakeOpenAPIExecutor{response: `{"code":"200","templateID":"tpl-1"}`}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "us-east-1", executor: fake}
+	request := map[string]any{
+		"templateID": "tpl-1",
+		"body.runtimeConfig": map[string]any{
+			"sandboxConfig": map[string]any{"steps": []any{map[string]any{"type": "RUN", "args": []any{"true"}}}},
+		},
+	}
+	if _, err := caller.CallRaw(context.Background(), "UpdateTemplate", request); err == nil || len(fake.requests) != 0 {
+		t.Fatalf("legacy UpdateTemplate should reject steps before dispatch: %v, calls=%d", err, len(fake.requests))
+	}
+	request["body.runtimeConfig"] = map[string]any{"internetAccess": false}
+	if _, err := caller.CallRaw(context.Background(), "UpdateTemplate", request); err != nil || len(fake.requests) != 1 || fake.requests[0].Product != "FCSandbox" {
+		t.Fatalf("legacy UpdateTemplate configuration failed: %v, requests=%+v", err, fake.requests)
+	}
+}
+
 func TestFCSandboxTemplateAcceptsLiteralNestedConfig(t *testing.T) {
 	for _, operation := range []string{"CreateTemplate", "UpdateTemplate"} {
 		fake := &fakeOpenAPIExecutor{response: `{"code":"200","templateID":"tpl-1"}`}
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
 		request := map[string]any{"templateID": "tpl-1", "body.runtimeConfig": map[string]any{"sandboxConfig": map[string]any{"image": "example/image:v1"}, "vpcConfig": map[string]any{"vSwitchIds": []any{"vsw-1"}}, "internetAccess": false}, "body.buildConfig": map[string]any{"envdInject": map[string]any{"enabled": false}}}
 		if operation == "CreateTemplate" {
 			request["body.name"] = "native"
+		} else {
+			// The 2026-08-20 update schema also supports build steps.
+			request["body.runtimeConfig"].(map[string]any)["sandboxConfig"].(map[string]any)["steps"] = []any{map[string]any{"type": "RUN", "args": []any{"true"}}}
 		}
 		if _, err := caller.CallRaw(context.Background(), operation, request); err != nil || len(fake.requests) != 1 {
 			t.Fatalf("valid nested %s config rejected: %v %+v", operation, err, fake.requests)
@@ -279,7 +300,7 @@ func TestFCSandboxTemplateBuildFailurePreservesSanitizedReason(t *testing.T) {
 		`{"code":"200","requestId":"req-create","templateID":"tpl-1"}`,
 		`{"code":"200","requestId":"req-get","templateID":"tpl-1","teamID":"team-1","status":{"state":"failed","reason":{"message":"pull failed with echoed-secret","step":"build"}}}`,
 	}}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
 	_, err = engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "create", Input: map[string]any{"openapi": true, "name": "native", "team_id": "team-1", "runtime_config": map[string]any{"sandboxConfig": map[string]any{"registryConfig": map[string]any{"authConfig": map[string]any{"password": "echoed-secret"}}}}}})
 	var app *ecerrors.AppError
 	if !errors.As(err, &app) || app.Payload().Code != "FCTemplateBuildFailed" {

@@ -431,6 +431,27 @@ while named roles still follow their declared constraints. Exit codes follow
 pytest: `0` ok, `1` cases failed, `2` interrupted, `4` usage error, `5` no
 cases selected (`--exit-zero` forces `0`).
 
+### Speed Edition Sandbox and Template
+
+Run these cases with the dedicated test profile on daily after `make lint`.
+Each case creates its own Team, API key and templates in Hangzhou. The
+runner uses the regional E2B endpoint and ignores ambient E2B credentials
+and endpoint overrides for these cases.
+
+```bash
+bin/ecctl-e2e run cases/sandbox/sandbox-lifecycle.yaml cases/sandbox/template-lifecycle.yaml \
+  --region cn-hangzhou --surface public --ecctl-bin bin/ecctl-public \
+  --validate-binary --report-dir reports/speed
+```
+
+To stop after verifying snapshot restore and deletion of the restored sandbox, select
+`'cases/sandbox/sandbox-lifecycle.yaml::confirm restored sandbox deletion'`.
+The runner keeps the E2B key in memory during teardown. After process loss,
+set `E2B_API_KEY` to a valid key for the same Team before replaying its E2B
+deletes. Replay uses the Hangzhou Speed Edition endpoint and ignores custom
+E2B addresses and CA files. A failed child delete retains the key and Team
+cleanup entries for the next attempt.
+
 ## Authoring cases
 
 A legacy case is an ordered list of steps. Each step declares exactly one full

@@ -18,6 +18,27 @@ type fcTemplateTransport func(*http.Request) (*http.Response, error)
 
 func (f fcTemplateTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestPublicSandboxTemplateTagDeleteResult(t *testing.T) {
+	t.Setenv("ECCTL_SPEC_DIR", "")
+	client := &http.Client{Transport: fcTemplateTransport(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodDelete || r.URL.Path != "/templates/tags" {
+			t.Fatalf("unexpected request %s %s", r.Method, r.URL)
+		}
+		return &http.Response{StatusCode: http.StatusNoContent, Header: http.Header{}, Body: http.NoBody}, nil
+	})}
+	ctx := cli.WithResourceCallerFactory(context.Background(), func(_ string, _ string, _ spec.ResourceSpec, _ string, _ func(string) string) (engine.Caller, error) {
+		return e2bapi.NewCallerWithClient("https://api.cn-hangzhou.sandbox.aliyuncs.com", "test-key", client)
+	})
+	var stdout, stderr bytes.Buffer
+	if code := cli.Run(ctx, []string{"--lang", "en", "sbx", "tpl", "tag-delete", "--name", "example", "--tag", "dev"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("code=%d stdout=%s stderr=%s", code, &stdout, &stderr)
+	}
+	result := decodeObject(t, stdout.String())
+	if result["deleted"] != true || result["template"].(map[string]any)["name"] != "example" || len(result["actions"].([]any)) != 1 {
+		t.Fatalf("unexpected deletion result: %s", &stdout)
+	}
+}
+
 func TestPublicFCTemplateListPagination(t *testing.T) {
 	t.Setenv("ECCTL_SPEC_DIR", "")
 	calls := 0

@@ -26,25 +26,25 @@ func TestSandboxDefaultEndpointFromRegion(t *testing.T) {
 		wantHost            string
 		metadataUnavailable bool
 	}{
-		{name: "no config", wantHost: "api.cn-hangzhou.e2b.fc.aliyuncs.com"},
-		{name: "Aliyun current profile without AK", aliyun: aliyunConfig, wantHost: "api.cn-beijing.e2b.fc.aliyuncs.com"},
-		{name: "ecctl overrides same Aliyun profile without OAuth login", ecctl: ecctlConfig, aliyun: aliyunConfig, wantHost: "api.cn-shanghai.e2b.fc.aliyuncs.com"},
+		{name: "no config", wantHost: "api.cn-hangzhou.sandbox.aliyuncs.com"},
+		{name: "Aliyun current profile without AK", aliyun: aliyunConfig, wantHost: "api.cn-beijing.sandbox.aliyuncs.com"},
+		{name: "ecctl overrides same Aliyun profile without OAuth login", ecctl: ecctlConfig, aliyun: aliyunConfig, wantHost: "api.cn-shanghai.sandbox.aliyuncs.com"},
 		{name: "explicit profile", ecctl: ecctlConfig, aliyun: aliyunConfig, args: []string{"--profile", "other"}, wantHost: "api.us-west-1.e2b.fc.aliyuncs.com"},
 		{name: "environment profile", aliyun: aliyunConfig, env: map[string]string{"ALIBABA_CLOUD_PROFILE": "other"}, wantHost: "api.us-west-1.e2b.fc.aliyuncs.com"},
-		{name: "explicit region", ecctl: ecctlConfig, args: []string{"--region", "cn-shenzhen"}, env: map[string]string{"ECCTL_REGION": "cn-beijing"}, wantHost: "api.cn-shenzhen.e2b.fc.aliyuncs.com"},
-		{name: "ecctl environment region", ecctl: ecctlConfig, env: map[string]string{"ECCTL_REGION": "cn-hongkong"}, wantHost: "api.cn-hongkong.e2b.fc.aliyuncs.com"},
-		{name: "Alibaba environment region", env: map[string]string{"ALIBABA_CLOUD_REGION_ID": "ap-southeast-1"}, wantHost: "api.ap-southeast-1.e2b.fc.aliyuncs.com"},
-		{name: "profile precedes Alibaba environment", aliyun: aliyunConfig, env: map[string]string{"ALIBABA_CLOUD_REGION_ID": "us-east-1"}, wantHost: "api.cn-beijing.e2b.fc.aliyuncs.com"},
-		{name: "ignore profile", ecctl: ecctlConfig, aliyun: aliyunConfig, env: map[string]string{"ALIBABA_CLOUD_IGNORE_PROFILE": "true"}, wantHost: "api.cn-hangzhou.e2b.fc.aliyuncs.com"},
-		{name: "unsupported profile region", aliyun: strings.ReplaceAll(aliyunConfig, "cn-beijing", "cn-qingdao"), wantHost: "api.cn-hangzhou.e2b.fc.aliyuncs.com"},
-		{name: "invalid profile region", aliyun: strings.ReplaceAll(aliyunConfig, "cn-beijing", "../bad"), wantHost: "api.cn-hangzhou.e2b.fc.aliyuncs.com"},
-		{name: "missing profile region", ecctl: `{"current":"work","profiles":[{"name":"work"}]}`, wantHost: "api.cn-hangzhou.e2b.fc.aliyuncs.com"},
-		{name: "unreadable config content", ecctl: `{`, wantHost: "api.cn-hangzhou.e2b.fc.aliyuncs.com"},
+		{name: "explicit region", ecctl: ecctlConfig, args: []string{"--region", "cn-shenzhen"}, env: map[string]string{"ECCTL_REGION": "cn-beijing"}, wantHost: "api.cn-shenzhen.sandbox.aliyuncs.com"},
+		{name: "ecctl environment region", ecctl: ecctlConfig, env: map[string]string{"ECCTL_REGION": "cn-hongkong"}, wantHost: "api.cn-hongkong.sandbox.aliyuncs.com"},
+		{name: "Alibaba environment region", env: map[string]string{"ALIBABA_CLOUD_REGION_ID": "ap-southeast-1"}, wantHost: "api.ap-southeast-1.sandbox.aliyuncs.com"},
+		{name: "profile precedes Alibaba environment", aliyun: aliyunConfig, env: map[string]string{"ALIBABA_CLOUD_REGION_ID": "us-east-1"}, wantHost: "api.cn-beijing.sandbox.aliyuncs.com"},
+		{name: "ignore profile", ecctl: ecctlConfig, aliyun: aliyunConfig, env: map[string]string{"ALIBABA_CLOUD_IGNORE_PROFILE": "true"}, wantHost: "api.cn-hangzhou.sandbox.aliyuncs.com"},
+		{name: "unsupported profile region", aliyun: strings.ReplaceAll(aliyunConfig, "cn-beijing", "cn-qingdao"), wantHost: "api.cn-hangzhou.sandbox.aliyuncs.com"},
+		{name: "invalid profile region", aliyun: strings.ReplaceAll(aliyunConfig, "cn-beijing", "../bad"), wantHost: "api.cn-hangzhou.sandbox.aliyuncs.com"},
+		{name: "missing profile region", ecctl: `{"current":"work","profiles":[{"name":"work"}]}`, wantHost: "api.cn-hangzhou.sandbox.aliyuncs.com"},
+		{name: "unreadable config content", ecctl: `{`, wantHost: "api.cn-hangzhou.sandbox.aliyuncs.com"},
 		{name: "domain overrides region", ecctl: ecctlConfig, env: map[string]string{"E2B_DOMAIN": "custom.example"}, wantHost: "api.custom.example"},
 		{name: "URL overrides domain and region", ecctl: ecctlConfig, env: map[string]string{"E2B_DOMAIN": "custom.example", "E2B_API_URL": "https://api.e2b.app"}, wantHost: "api.e2b.app"},
 		{name: "explicit endpoint with invalid config", ecctl: `{`, env: map[string]string{"E2B_API_URL": "https://api.e2b.app"}, wantHost: "api.e2b.app"},
-		{name: "new region from metadata", args: []string{"--region", "cn-future-1"}, wantHost: "api.cn-future-1.e2b.fc.aliyuncs.com"},
-		{name: "metadata unavailable", aliyun: aliyunConfig, metadataUnavailable: true, wantHost: "api.cn-hangzhou.e2b.fc.aliyuncs.com"},
+		{name: "new region from metadata", args: []string{"--region", "cn-future-1"}, wantHost: "api.cn-future-1.sandbox.aliyuncs.com"},
+		{name: "metadata unavailable", aliyun: aliyunConfig, metadataUnavailable: true, wantHost: "api.cn-hangzhou.sandbox.aliyuncs.com"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, key := range []string{
@@ -76,7 +76,7 @@ func TestSandboxDefaultEndpointFromRegion(t *testing.T) {
 			calls := 0
 			metadataCalls := 0
 			http.DefaultTransport = sandboxRegionTransport(func(r *http.Request) (*http.Response, error) {
-				if r.URL.String() == "https://api.aliyun.com/meta/v1/products/FCSandbox/endpoints.json" {
+				if r.URL.String() == "https://api.aliyun.com/meta/v1/products/Sandbox/endpoints.json" {
 					metadataCalls++
 					if r.Header.Get("X-API-Key") != "" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
 						t.Fatal("metadata lookup sent credentials")
@@ -85,8 +85,8 @@ func TestSandboxDefaultEndpointFromRegion(t *testing.T) {
 						return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`))}, nil
 					}
 					endpoints := []map[string]string{}
-					for _, region := range []string{"cn-beijing", "cn-hangzhou", "cn-shanghai", "cn-shenzhen", "cn-hongkong", "ap-southeast-1", "us-east-1", "us-west-1", "cn-future-1"} {
-						endpoints = append(endpoints, map[string]string{"regionId": region, "public": "fcsandbox." + region + ".aliyuncs.com"})
+					for _, region := range []string{"cn-beijing", "cn-hangzhou", "cn-shanghai", "cn-shenzhen", "cn-hongkong", "ap-southeast-1", "ap-northeast-1", "cn-chengdu", "cn-future-1"} {
+						endpoints = append(endpoints, map[string]string{"regionId": region, "public": "sandbox." + region + ".aliyuncs.com"})
 					}
 					raw, _ := json.Marshal(map[string]any{"code": 0, "data": map[string]any{"type": "regional", "endpoints": endpoints}})
 					return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(string(raw)))}, nil

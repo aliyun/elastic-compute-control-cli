@@ -56,7 +56,7 @@ func runTemplateCacheCLIWithLang(t *testing.T, caller engine.Caller, lang string
 	t.Setenv("ECCTL_ALIYUN_CONFIG_PATH", filepath.Join(dir, "missing-aliyun.json"))
 	t.Setenv("ECCTL_PROFILE", "")
 	ctx := cli.WithResourceCallerFactory(context.Background(), func(_, _ string, resource spec.ResourceSpec, region string, _ func(string) string) (engine.Caller, error) {
-		if resource.Product != "sandbox" || resource.Resource != "template-cache" || resource.Provider != "aliyun" || resource.APIProduct != "FCSandbox" || region != "cn-hangzhou" {
+		if resource.Product != "sandbox" || resource.Resource != "template-cache" || resource.Provider != "aliyun" || resource.APIProduct != "Sandbox" || region != "cn-hangzhou" {
 			t.Fatalf("cache command routed incorrectly: %+v region=%q", resource, region)
 		}
 		return caller, nil

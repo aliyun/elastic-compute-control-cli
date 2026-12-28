@@ -29,6 +29,25 @@ type teamSuccessHTTPSequence struct {
 	calls  int
 }
 
+func TestSandboxRegionalTeamRoute(t *testing.T) {
+	for _, tc := range []struct {
+		region, product, version string
+	}{
+		{"cn-hangzhou", "Sandbox", "2026-08-20"},
+		{"cn-chengdu", "Sandbox", "2026-08-20"},
+		{"us-west-1", "FCSandbox", "2026-05-09"},
+	} {
+		c := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: tc.region}
+		req, err := c.commonRequest("ListTeams", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if req.Product != tc.product || req.Version != tc.version || req.Domain != strings.ToLower(tc.product)+"."+tc.region+".aliyuncs.com" || req.BuildPath() != "/pop/"+tc.version+"/teams" {
+			t.Errorf("%s: unexpected route %+v", tc.region, req)
+		}
+	}
+}
+
 func TestFCSandboxTeamRejectsUnsafeSuccessfulIdentity(t *testing.T) {
 	for _, id := range []string{"foreign-team --region cn-beijing", "foreign-team --profile victim", "foreign-team extra", "foreign-team\n--region cn-beijing", "--region", "team/a", `team"quote`, "团队"} {
 		t.Run(id, func(t *testing.T) {
@@ -42,7 +61,7 @@ func TestFCSandboxTeamRejectsUnsafeSuccessfulIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			executor.client.HttpClient = sdkErrorHTTPClient{status: 200, body: string(body)}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: executor}
 			response, err := caller.CallRaw(context.Background(), "CreateTeam", map[string]any{"body.teamName": "dev"})
 			var appErr *ecerrors.AppError
 			if !errors.As(err, &appErr) || appErr.Payload().Code != "InvalidTeamResponse" || response != nil {
@@ -62,7 +81,7 @@ func TestFCSandboxTeamSuccessfulIdentityAndAbsenceCompatibility(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: string(encoded)}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: string(encoded)}}
 			response, err := caller.CallRaw(context.Background(), "CreateTeam", map[string]any{"body.teamName": "dev"})
 			if err != nil || response["team"].(map[string]any)["teamID"] != id {
 				t.Fatalf("ordinary successful identity rejected: %+v %v", response, err)
@@ -81,7 +100,7 @@ func TestFCSandboxTeamSuccessfulIdentityAndAbsenceCompatibility(t *testing.T) {
 				t.Fatal(err)
 			}
 			executor.client.HttpClient = sdkErrorHTTPClient{status: 200, body: string(encoded)}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: executor}
 			_, err = caller.CallRaw(context.Background(), "GetTeam", map[string]any{"teamID": "team-1"})
 			var appErr *ecerrors.AppError
 			if !errors.As(err, &appErr) || appErr.Payload().Kind != "not_found" || appErr.Payload().Code != "NotFound" || appErr.Payload().Message != i18n.NewLocalizer("en").Message("TeamNotFound") {
@@ -121,7 +140,7 @@ func TestFCSandboxTeamAbsenceProofRejectsContradictoryEnvelope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var caller *OpenAPICaller
 			if tc.status == 200 {
-				caller = &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.body}}
+				caller = &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.body}}
 			} else {
 				profile := testResolvedOpenAPIProfile(t, "cn-hangzhou")
 				executor, err := newDarabonbaExecutor(profile, testCredentialSnapshot(t, profile.Acquirer))
@@ -129,7 +148,7 @@ func TestFCSandboxTeamAbsenceProofRejectsContradictoryEnvelope(t *testing.T) {
 					t.Fatal(err)
 				}
 				executor.client.HttpClient = sdkErrorHTTPClient{status: tc.status, body: tc.body}
-				caller = &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: profile, executor: executor}
+				caller = &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: profile, executor: executor}
 			}
 			_, err := caller.CallRaw(context.Background(), "GetTeam", map[string]any{"teamID": "team-1"})
 			var app *ecerrors.AppError
@@ -150,7 +169,7 @@ func TeamSDKErrorCallerForTest(t *testing.T, status int, body string) *OpenAPICa
 		t.Fatal(err)
 	}
 	executor.client.HttpClient = sdkErrorHTTPClient{status: status, body: body}
-	return &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: profile, executor: executor}
+	return &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: profile, executor: executor}
 }
 
 func (s *teamSuccessHTTPSequence) Call(_ *http.Request, _ *http.Transport) (*http.Response, error) {
@@ -184,7 +203,7 @@ func TestFCSandboxTeamCreateRejectionProvenance(t *testing.T) {
 				t.Fatal(err)
 			}
 			executor.client.HttpClient = sdkErrorHTTPClient{status: tc.status, body: tc.body}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: profile, executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: profile, executor: executor}
 			_, err = caller.CallRaw(context.Background(), "CreateTeam", map[string]any{"body.teamName": "dev"})
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) {
@@ -196,12 +215,12 @@ func TestFCSandboxTeamCreateRejectionProvenance(t *testing.T) {
 			}
 		})
 	}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: errors.New("ErrorCode: NoPermission\nRequestId: req-rejected")}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: errors.New("ErrorCode: NoPermission\nRequestId: req-rejected")}}
 	_, err := caller.CallRaw(context.Background(), "CreateTeam", map[string]any{"body.teamName": "dev"})
 	if ecerrors.ActionFromError("CreateTeam", err).ProviderVerified {
 		t.Fatal("diagnostic text proved a CreateTeam rejection")
 	}
-	caller = &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: context.DeadlineExceeded}}
+	caller = &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: context.DeadlineExceeded}}
 	_, err = caller.CallRaw(context.Background(), "CreateTeam", map[string]any{"body.teamName": "dev"})
 	if err == nil || ecerrors.ActionFromError("CreateTeam", err).ProviderVerified {
 		t.Fatalf("timeout proved a CreateTeam rejection: %v", err)
@@ -212,7 +231,7 @@ func TestFCSandboxTeamCreateRejectionProvenance(t *testing.T) {
 		t.Fatal(err)
 	}
 	executor.client.HttpClient = sdkErrorHTTPClient{status: 403, body: `{"code":`}
-	caller = &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: profile, executor: executor}
+	caller = &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: profile, executor: executor}
 	_, err = caller.CallRaw(context.Background(), "CreateTeam", map[string]any{"body.teamName": "dev"})
 	if err == nil || ecerrors.ActionFromError("CreateTeam", err).ProviderVerified {
 		t.Fatalf("malformed provider body proved a CreateTeam rejection: %v", err)
@@ -247,7 +266,7 @@ func TestFCSandboxTeamCreateRejectionOutputContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			executor.client.HttpClient = sdkErrorHTTPClient{status: tc.status, body: tc.body}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
 			_, err = engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "create", Input: map[string]any{"name": "dev"}})
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || app.Payload().Kind != "service" || app.Payload().Code != "CloudAPIError" || len(app.Actions()) != 1 || app.Actions()[0].ProviderVerified != tc.verified {
@@ -323,7 +342,7 @@ func TestFCSandboxTeamRequestIDTypesCannotReachPublicActions(t *testing.T) {
 					t.Fatal(err)
 				}
 				executor.client.HttpClient = sequence
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
 				result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: action, Input: input})
 				var appErr *ecerrors.AppError
 				public := map[string]any{"team": result.Item, "actions": result.Actions}
@@ -385,7 +404,7 @@ func TestFCSandboxTeamCreateStringRequestIDCompatibility(t *testing.T) {
 			}
 			sequence := &teamSuccessHTTPSequence{bodies: []string{string(encoded)}}
 			executor.client.HttpClient = sequence
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
 			result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "create", Input: map[string]any{"name": "dev"}})
 			if err != nil || result.ID != "team-1" || len(result.Actions) != 1 || result.Actions[0].RequestID != tc.want || sequence.calls != 1 {
 				t.Fatalf("valid metadata compatibility changed: %+v %v", result, err)
@@ -441,7 +460,7 @@ func TestFCSandboxTeamSuccessRequestIDPublicErrors(t *testing.T) {
 					t.Fatal(err)
 				}
 				executor.client.HttpClient = sequence
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
 				_, err = engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: tc.action, Input: tc.input})
 				var appErr *ecerrors.AppError
 				if !errors.As(err, &appErr) || appErr.Payload().Code != tc.code {
@@ -505,7 +524,7 @@ func TestFCSandboxTeamBusinessErrorFieldsAreSanitized(t *testing.T) {
 				t.Fatal(err)
 			}
 			executor.client.HttpClient = sdkErrorHTTPClient{status: 200, body: string(encoded)}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: executor}
 			_, err = engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "list", Input: map[string]any{"limit": 1, "page": 1}})
 			var appErr *ecerrors.AppError
 			if !errors.As(err, &appErr) {
@@ -570,7 +589,7 @@ func TestFCSandboxTeamBusinessErrorsAndInvalidSuccess(t *testing.T) {
 		{"other missing dependency", "GetTeam", `{"code":"ResourceGroupNotFound","message":"resource group missing","requestId":"req-business"}`, "service"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			request := map[string]any{}
 			if tc.api != "ListTeams" {
 				request["teamID"] = "team-1"
@@ -600,12 +619,12 @@ func TestFCSandboxTeamSuccessAndGenericCompatibility(t *testing.T) {
 		{"ListTeams", `{"code":"200","teams":[],"total":0,"pageNumber":1,"pageSize":50}`},
 		{"DeleteTeam", `{"code":"200","message":"success"}`},
 	} {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 		if _, err := caller.Call(context.Background(), tc.api, map[string]any{"teamID": "team-1"}); err != nil {
 			t.Fatalf("valid %s response rejected: %v", tc.api, err)
 		}
 	}
-	caller := &OpenAPICaller{Product: "FCSandbox", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"409","message":"provider failure"}`}}
+	caller := &OpenAPICaller{Product: "Sandbox", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"409","message":"provider failure"}`}}
 	if response, err := caller.Call(context.Background(), "DeleteTeam", map[string]any{"teamID": "team-1"}); err != nil || response["code"] != "409" {
 		t.Fatalf("generic raw response changed: %#v %v", response, err)
 	}
@@ -614,7 +633,7 @@ func TestFCSandboxTeamSuccessAndGenericCompatibility(t *testing.T) {
 func TestFCSandboxTeamHTTPAbsenceIsScopedToTeam(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ code, kind string }{{"TeamNotFound", "not_found"}, {"404", "not_found"}, {"ResourceGroupNotFound", "service"}} {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: errors.New("SDK.ServerError\nErrorCode: " + tc.code + "\nMessage: missing\nRequestId: req-missing")}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: errors.New("SDK.ServerError\nErrorCode: " + tc.code + "\nMessage: missing\nRequestId: req-missing")}}
 		_, err := caller.Call(context.Background(), "GetTeam", map[string]any{"teamID": "team-1"})
 		var appErr *ecerrors.AppError
 		if !errors.As(err, &appErr) || appErr.Payload().Kind != tc.kind || ecerrors.ActionFromError("GetTeam", err).RequestID != "req-missing" {
@@ -624,7 +643,7 @@ func TestFCSandboxTeamHTTPAbsenceIsScopedToTeam(t *testing.T) {
 }
 
 func TestFCSandboxTeamBusinessFailureTelemetry(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"409","message":"team has API keys","requestId":"req-business"}`}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"409","message":"team has API keys","requestId":"req-business"}`}}
 	exporter := tracetest.NewInMemoryExporter()
 	ctx, session := telemetry.Start(telemetry.WithExporterForTest(context.Background(), exporter), telemetry.Options{
 		Enabled: true, Surface: "public", Version: "test", ConfigPath: filepath.Join(t.TempDir(), "config.json"),
@@ -646,22 +665,22 @@ func TestFCSandboxTeamBusinessFailureTelemetry(t *testing.T) {
 
 func TestFCSandboxTeamROARequests(t *testing.T) {
 	t.Parallel()
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "team", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
 	for _, tc := range []struct {
 		api, method, path string
 		input             map[string]any
 	}{
-		{"CreateTeam", "POST", "/pop/2026-05-09/teams", map[string]any{"body.teamName": "dev", "body.description": "description", "body.resourceGroupID": "rg-test", "body.plan": "eco"}},
-		{"GetTeam", "GET", "/pop/2026-05-09/teams/team-1", map[string]any{"teamID": "team-1"}},
-		{"UpdateTeam", "PUT", "/pop/2026-05-09/teams/team-1", map[string]any{"teamID": "team-1", "body.description": "updated", "body.teamName": "new", "body.resourceGroupID": "rg-other", "body.plan": "std"}},
-		{"DeleteTeam", "DELETE", "/pop/2026-05-09/teams/team-1", map[string]any{"teamID": "team-1"}},
-		{"ListTeams", "GET", "/pop/2026-05-09/teams", map[string]any{"pageNumber": 2, "pageSize": 50, "teamName": "dev", "resourceGroupID": "rg-test", "plan": "eco"}},
+		{"CreateTeam", "POST", "/pop/2026-08-20/teams", map[string]any{"body.teamName": "dev", "body.description": "description", "body.resourceGroupID": "rg-test", "body.plan": "eco"}},
+		{"GetTeam", "GET", "/pop/2026-08-20/teams/team-1", map[string]any{"teamID": "team-1"}},
+		{"UpdateTeam", "PUT", "/pop/2026-08-20/teams/team-1", map[string]any{"teamID": "team-1", "body.description": "updated", "body.teamName": "new", "body.resourceGroupID": "rg-other", "body.plan": "std"}},
+		{"DeleteTeam", "DELETE", "/pop/2026-08-20/teams/team-1", map[string]any{"teamID": "team-1"}},
+		{"ListTeams", "GET", "/pop/2026-08-20/teams", map[string]any{"pageNumber": 2, "pageSize": 50, "teamName": "dev", "resourceGroupID": "rg-test", "plan": "eco"}},
 	} {
 		req, err := caller.commonRequest(tc.api, tc.input)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if req.Version != "2026-05-09" || req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "fcsandbox.cn-hangzhou.aliyuncs.com" {
+		if req.Version != "2026-08-20" || req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "sandbox.cn-hangzhou.aliyuncs.com" {
 			t.Fatalf("%s request = %#v", tc.api, req)
 		}
 		if tc.api == "ListTeams" && (req.QueryParams["pageNumber"] != "2" || req.QueryParams["pageSize"] != "50" || req.QueryParams["teamName"] != "dev" || req.QueryParams["resourceGroupID"] != "rg-test" || req.QueryParams["plan"] != "eco") {

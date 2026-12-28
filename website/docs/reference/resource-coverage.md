@@ -5,19 +5,15 @@ description: Public products, resources, and actions exposed by ecctl.
 
 # Resource Coverage
 
-This page reflects the public command surface listed by:
+This page summarizes the resources and actions documented on the `main` branch.
+To see the full command list for your installed version, run
 
 ```bash
 ecctl schema --list
 ecctl capabilities --output json
 ```
 
-The sections below list resources and actions by product. Run the command at
-the beginning of a section to reproduce the corresponding list.
-
-This page tracks the `main` branch. An installed release may expose a different
-surface; run `ecctl schema --list <product>` with your installed ecctl to see the
-resources and actions it actually supports.
+Each section includes a command to list that product's resources and actions.
 
 ## ACK
 
@@ -164,7 +160,7 @@ ecctl schema --list sandbox
 
 | Resource | Actions |
 |---|---|
-| `sandbox` | `list`, `get`, `create`, `update`, `delete`, `fork`, `logs`, `metrics`, `pause`, `refresh`, `resume`, `snapshot` |
+| `sandbox` | `list`, `get`, `create`, `update`, `delete`, `logs`, `metrics`, `pause`, `refresh`, `resume`, `snapshot` |
 | `team` | `list`, `get`, `create`, `update`, `delete` |
 | `quota` | `list`, `get`, `update`, `delete` |
 | `template` | `list`, `get`, `create`, `update`, `delete`, `build-logs`, `build-status`, `publish`, `tag-assign`, `tag-delete`, `tag-list`, `unpublish` |
@@ -172,7 +168,7 @@ ecctl schema --list sandbox
 | `template-cache` | `list`, `get`, `create`, `delete` |
 | `volume` | `list`, `get`, `create`, `update`, `delete` |
 
-`sandbox team`, `sandbox quota`, and their `sbx` aliases use regional FCSandbox OpenAPI with Aliyun profile AK/STS. Quota maps a Team ID to CPU cores and memory GB; it supports get, token-paged list, update, and delete of the quota configuration. Template `create`, `get`, `list`, `update`, and `delete` also support native FCSandbox with explicit `--openapi` and a region; the default template route and sandbox operations retain E2B API-key and endpoint semantics. Native template create/update accept runtime/build configuration and wait for build readiness unless `--no-wait` is supplied.
+`sandbox team`, `sandbox quota`, and their `sbx` aliases use regional Sandbox OpenAPI with Aliyun profile AK/STS. Quota maps a Team ID to CPU cores and memory GB; it supports get, token-paged list, update, and delete of the quota configuration. Template `create`, `get`, `list`, `update`, and `delete` also support native Sandbox with explicit `--openapi` and a region; the default template route and sandbox operations retain E2B API-key and endpoint semantics. Native template create/update accept runtime/build configuration and wait for build readiness unless `--no-wait` is supplied.
 
 ## Tag
 

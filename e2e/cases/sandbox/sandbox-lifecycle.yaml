@@ -1,23 +1,55 @@
-# Requires E2B_API_KEY. The fixture template, sandbox, fork, and snapshot are
-# all run-scoped and have explicit cleanup commands.
+# Speed Edition uses a private API key under this case's owned Hangzhou Team.
 resource: sandbox/sandbox
 serial: true
+sandbox_e2b: true
+cleanup_provider_templates: true
 timeout: 30m
 
 steps:
+  - name: create owned Team
+    run: >
+      ecctl sandbox team create --name {{.team_name}}
+      --description "{{.team_owner}}" --output=json
+    at: $.team
+    expect:
+      id: {type: string, min_len: 1}
+      status: {eq: active}
+    capture:
+      team_id: id
+    teardown: ecctl sandbox team delete {{.team_id}} --timeout 5m --output=json
+
+  - name: create private E2B key
+    run: >
+      ecctl sandbox api-key create --name {{.resource_prefix}}-e2b-key
+      --team-id {{.team_id}} --output=json
+    at: $.api_key
+    expect:
+      id: {type: string, min_len: 1}
+      team_id: {eq: "{{.team_id}}"}
+      status: {eq: active}
+      api_key_value: {exists: false}
+    capture:
+      api_key_id: id
+    teardown: ecctl sandbox api-key delete {{.api_key_id}} --timeout 5m --output=json
+
+  # The native runtime supports pause, resume and persistent snapshots.
   - name: create template fixture
     run: >
-      ecctl sandbox template create
+      ecctl sandbox template create --openapi --team-id {{.team_id}}
       --name {{.resource_prefix}}-sandbox-fixture
-      --from-image e2bdev/base:ubuntu
+      --runtime-config '{"internetAccess":false,"sandboxConfig":{"image":"fc-e2b-registry.cn-hangzhou.cr.aliyuncs.com/runtime/code-interpreter-v1:v0.0.53","generation":2}}'
       --timeout 20m
     at: $.template
     expect:
       id: {type: string, min_len: 1}
+      name: {type: string, min_len: 1}
+      team_id: {eq: "{{.team_id}}"}
       build_status: {eq: ready}
+      runtime_config.sandboxConfig.generation: {eq: 2}
     capture:
       sandbox_template_id: id
-    teardown: ecctl sandbox template delete {{.sandbox_template_id}}
+      sandbox_template_name: name
+    teardown: ecctl sandbox template delete {{.sandbox_template_id}} --openapi --team-id {{.team_id}}
 
   - name: create
     run: >
@@ -30,7 +62,8 @@ steps:
     expect:
       id: {type: string, min_len: 1}
       state: {eq: running}
-      template: {eq: "{{.sandbox_template_id}}"}
+      template: {eq: "{{.sandbox_template_name}}"}
+      metadata.ecctl_run_id: {eq: "{{.run_id}}"}
     capture:
       sandbox_id: id
     teardown: ecctl sandbox delete {{.sandbox_id}}
@@ -43,9 +76,10 @@ steps:
       state: {eq: running}
 
   - name: list
-    run: ecctl sandbox list --filter state=running --filter metadata.ecctl_run_id={{.run_id}} --limit 100
+    run: ecctl sandbox list --filter metadata.ecctl_run_id={{.run_id}} --limit 100
+    poll: {interval: 3s, timeout: 60s}
     assert:
-      - len($.sandboxes) >= 1
+      - 'len($.sandboxes[?(@.id == "{{.sandbox_id}}" && @.state == "running")]) == 1'
 
   - name: logs
     run: ecctl sandbox logs {{.sandbox_id}} --limit 100
@@ -96,11 +130,35 @@ steps:
       snapshot_template_id: snapshot_template
     teardown: ecctl sandbox template delete {{.snapshot_template_id}}
 
+  - name: restore snapshot
+    run: >
+      ecctl sandbox create --template {{.snapshot_template_id}}
+      --timeout-seconds 600 --timeout 10m
+    at: $.sandbox
+    expect:
+      id: {type: string, min_len: 1, ne: "{{.sandbox_id}}"}
+      state: {eq: running}
+    capture:
+      restored_sandbox_id: id
+    teardown: ecctl sandbox delete {{.restored_sandbox_id}}
+
+  - name: delete restored sandbox
+    run: ecctl sandbox delete {{.restored_sandbox_id}}
+    expect:
+      $.deleted: {eq: true}
+
+  - name: confirm restored sandbox deletion
+    run: ecctl sandbox list --limit 100
+    poll: {interval: 3s, timeout: 60s}
+    assert:
+      - 'len($.sandboxes[?(@.id == "{{.restored_sandbox_id}}")]) == 0'
+      - 'len($.sandboxes[?(@.id == "{{.sandbox_id}}")]) == 1'
+
   - name: fork
     run: ecctl sandbox fork {{.sandbox_id}} --count 1 --timeout-seconds 600
     at: $.sandboxes[0]
     expect:
-      id: {type: string, min_len: 1}
+      id: {type: string, min_len: 1, ne: "{{.sandbox_id}}"}
     capture:
       forked_sandbox_id: id
     teardown: ecctl sandbox delete {{.forked_sandbox_id}}
@@ -121,6 +179,18 @@ steps:
       $.deleted: {eq: true}
 
   - name: delete template fixture
-    run: ecctl sandbox template delete {{.sandbox_template_id}}
+    run: ecctl sandbox template delete {{.sandbox_template_id}} --openapi --team-id {{.team_id}}
     expect:
       $.deleted: {eq: true}
+
+  - name: delete private E2B key
+    run: ecctl sandbox api-key delete {{.api_key_id}} --timeout 5m --output=json
+    expect:
+      $.deleted: {eq: true}
+
+  - name: confirm key deletion
+    run: ecctl sandbox api-key get {{.api_key_id}} --output=json
+    exit: 4
+    expect:
+      $.error.kind: {eq: not_found}
+      $.actions[0].action_name: {eq: DescribeApiKey}

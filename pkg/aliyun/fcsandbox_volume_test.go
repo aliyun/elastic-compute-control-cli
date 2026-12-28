@@ -19,7 +19,7 @@ import (
 )
 
 func TestFCSandboxVolumeROARequests(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
 	oss := map[string]any{"bucketName": "dedicated-test-bucket", "bucketPath": "/run-1", "readOnly": true}
 	fs := map[string]any{"serverAddr": "test.example:/", "userID": 1000, "groupID": 1000}
 	bucket := map[string]any{"agenticBucket": "owned-bucket", "bucketName": "space", "readOnly": false}
@@ -28,17 +28,17 @@ func TestFCSandboxVolumeROARequests(t *testing.T) {
 		api, method, path string
 		values            map[string]any
 	}{
-		{"CreateVolume", "POST", "/pop/2026-05-09/volumes", map[string]any{"body.volumeName": "workspace", "body.teamID": "team-1", "body.ossVolumeConfig": oss, "body.agenticFSVolumeConfig": fs, "body.agenticBucketVolumeConfig": bucket, "body.mountConfig": mount}},
-		{"GetVolume", "GET", "/pop/2026-05-09/volumes/vol-1", map[string]any{"volumeID": "vol-1", "teamID": "team-1"}},
-		{"ListVolumes", "GET", "/pop/2026-05-09/volumes", map[string]any{"volumeName": "workspace", "status": "AVAILABLE", "teamID": "team-1", "resourceGroupID": "rg-test", "userID": "user-1", "maxResults": 1, "nextToken": "opaque-2"}},
-		{"DeleteVolume", "DELETE", "/pop/2026-05-09/volumes/vol-1", map[string]any{"volumeID": "vol-1", "teamID": "team-1"}},
+		{"CreateVolume", "POST", "/pop/2026-08-20/volumes", map[string]any{"body.volumeName": "workspace", "body.teamID": "team-1", "body.ossVolumeConfig": oss, "body.agenticFSVolumeConfig": fs, "body.agenticBucketVolumeConfig": bucket, "body.mountConfig": mount}},
+		{"GetVolume", "GET", "/pop/2026-08-20/volumes/vol-1", map[string]any{"volumeID": "vol-1", "teamID": "team-1"}},
+		{"ListVolumes", "GET", "/pop/2026-08-20/volumes", map[string]any{"volumeName": "workspace", "status": "AVAILABLE", "teamID": "team-1", "resourceGroupID": "rg-test", "userID": "user-1", "maxResults": 1, "nextToken": "opaque-2"}},
+		{"DeleteVolume", "DELETE", "/pop/2026-08-20/volumes/vol-1", map[string]any{"volumeID": "vol-1", "teamID": "team-1"}},
 	} {
 		t.Run(tc.api, func(t *testing.T) {
 			req, err := caller.commonRequest(tc.api, tc.values)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if req.Version != "2026-05-09" || req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "fcsandbox.cn-hangzhou.aliyuncs.com" || req.Scheme != "https" || req.Style != "restful" {
+			if req.Version != "2026-08-20" || req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "sandbox.cn-hangzhou.aliyuncs.com" || req.Scheme != "https" || req.Style != "restful" {
 				t.Fatalf("wrong Volume route: %+v", req)
 			}
 			switch tc.api {
@@ -83,7 +83,7 @@ func TestVolumeCredentialLeaseRequiresEffectiveSignedSnapshot(t *testing.T) {
 		{name: "mixed", snapshot: credentialSnapshot{AccessKeyID: "id", AccessKeySecret: "secret", BearerToken: "token", Type: "bearer"}, mode: "AK"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{
 				Mode: tc.mode, AuthType: "AK", RegionID: "cn-hangzhou", Acquirer: &staticCredentialAcquirer{snapshot: tc.snapshot},
 			}}
 			lease, err := caller.acquireCredentialLease(context.Background())
@@ -95,7 +95,7 @@ func TestVolumeCredentialLeaseRequiresEffectiveSignedSnapshot(t *testing.T) {
 }
 
 func TestVolumeCreatePreservesSignedInt32BoundaryInRequestBody(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
 	const id = "2147483647"
 	req, err := caller.commonRequest("CreateVolume", map[string]any{
 		"body.volumeName":            "workspace",
@@ -133,7 +133,7 @@ func TestNativeVolumeResponsePreservesLargeProviderIntegerWithoutRounding(t *tes
 			t.Fatalf("%s userID changed: %#v", api, config["userID"])
 		}
 		if api == "ListVolumes" {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou"}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou"}
 			req, err := caller.commonRequest(api, map[string]any{"maxResults": 1})
 			if err != nil || caller.fcVolumeResponseError(req, response) != nil {
 				t.Fatalf("ListVolumes response with lossless page size was rejected: %v", err)
@@ -143,7 +143,7 @@ func TestNativeVolumeResponsePreservesLargeProviderIntegerWithoutRounding(t *tes
 }
 
 func TestVolumeListRejectsPageLargerThanOutboundLimit(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou"}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou"}
 	req, err := caller.commonRequest("ListVolumes", map[string]any{"maxResults": 1})
 	if err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestVolumeCreateAcceptanceRequiresCoherentRequestAndResponseTuple(t *testin
 		{name: "response conflicting code alias", changeResponse: func(response, _ map[string]any) { response["Code"] = "409" }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
 			req, err := caller.commonRequest("CreateVolume", map[string]any{"body.volumeName": "workspace", "body.teamID": "team-1"})
 			if err != nil {
 				t.Fatal(err)
@@ -230,7 +230,7 @@ func TestFCSandboxVolumePositiveResponseRequiresScopedPageAndMutation(t *testing
 		{"invalid code type", "DeleteVolume", `{"code":200,"requestId":"req-1"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			request := map[string]any{"volumeID": "vol-1", "teamID": "team-1"}
 			switch tc.api {
 			case "CreateVolume":
@@ -289,7 +289,7 @@ func TestVolumeRequestAndProofGuardsRejectAmbiguousCreateInput(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := newOpenAPIRequest()
-			req.Product, req.ApiName = "FCSandbox", "CreateVolume"
+			req.Product, req.ApiName = "Sandbox", "CreateVolume"
 			req.SetContent([]byte(tc.body))
 			var app *ecerrors.AppError
 			if err := (&OpenAPICaller{}).validateVolumeRequest(req); !errors.As(err, &app) || app.Payload().Code != "InvalidVolumeInput" || app.Payload().Field != tc.field {
@@ -297,7 +297,7 @@ func TestVolumeRequestAndProofGuardsRejectAmbiguousCreateInput(t *testing.T) {
 			}
 		})
 	}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
 	req, err := caller.commonRequest("CreateVolume", map[string]any{"body.volumeName": "workspace", "body.teamID": "team-1"})
 	if err != nil {
 		t.Fatal(err)
@@ -318,7 +318,7 @@ func TestVolumeRequestAndProofGuardsRejectAmbiguousCreateInput(t *testing.T) {
 
 func TestCreateVolumeNeverRetriesAnAmbiguousThrottle(t *testing.T) {
 	fake := &fakeOpenAPIExecutor{callErrors: []error{errors.New("SDK.ServerError\nErrorCode: Throttling.User\nMessage: flow control")}, response: `{"code":"200","volume":{"volumeID":"vol-later"}}`}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: fake, retryMaxAttempts: 4, sleepFn: func(context.Context, time.Duration) error { return nil }}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: fake, retryMaxAttempts: 4, sleepFn: func(context.Context, time.Duration) error { return nil }}
 	_, err := caller.Call(context.Background(), "CreateVolume", map[string]any{"body.volumeName": "workspace", "body.teamID": "team-1"})
 	if err == nil || len(fake.requests) != 1 {
 		t.Fatalf("CreateVolume attempts = %d, error = %v; accepted a second allocation attempt", len(fake.requests), err)
@@ -347,7 +347,7 @@ func TestFCSandboxVolumeBusinessResponses(t *testing.T) {
 		{"unrelated missing", "GetVolume", `{"code":"ResourceGroupNotFound","message":"group gone","requestId":"req-business"}`, "service"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			request := map[string]any{}
 			if tc.api == "GetVolume" || tc.api == "DeleteVolume" {
 				request["volumeID"], request["teamID"] = "vol-1", "team-1"
@@ -369,7 +369,7 @@ func TestFCSandboxVolumeBusinessResponses(t *testing.T) {
 		{"DeleteVolume", `{"code":"200","message":"success"}`},
 	} {
 		t.Run("success "+tc.api, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			request := map[string]any{}
 			switch tc.api {
 			case "CreateVolume":
@@ -401,7 +401,7 @@ func TestFCSandboxVolumeUpdateProof(t *testing.T) {
 		{"business error", map[string]any{"volumeID": "vol-1", "teamID": "team-1", "body.ossVolumeConfig": ossConfig}, `{"code":"403","message":"denied","requestId":"req-update"}`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			_, err := caller.Call(context.Background(), "UpdateVolume", tc.request)
 			if tc.wantErr && err == nil || !tc.wantErr && err != nil {
 				t.Fatalf("UpdateVolume %s: err=%v wantErr=%t", tc.name, err, tc.wantErr)
@@ -418,7 +418,7 @@ func TestFCSandboxVolumeUpdateProof(t *testing.T) {
 		{"missing body", "body", map[string]any{"volumeID": "vol-1", "teamID": "team-1"}},
 	} {
 		t.Run("invalid "+tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200"}`}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200"}`}}
 			_, err := caller.Call(context.Background(), "UpdateVolume", tc.request)
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || app.Payload().Code != "InvalidVolumeInput" || app.Payload().Field != tc.field {
@@ -451,7 +451,7 @@ func TestFCSandboxVolumeCreateHTTPStatusRequiresAcceptedIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			executor.client.HttpClient = sdkErrorHTTPClient{status: tc.status, body: tc.body}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
 			response, err := caller.CallRaw(context.Background(), "CreateVolume", request)
 			if tc.accept {
 				if err != nil {
@@ -473,7 +473,7 @@ func TestFCSandboxVolumeCreateHTTPStatusRequiresAcceptedIdentity(t *testing.T) {
 			t.Fatal(err)
 		}
 		executor.client.HttpClient = sdkErrorHTTPClient{status: 201, body: `{"code":"200","requestId":"req-get","volume":{"volumeID":"vol-1","teamID":"team-1","status":"AVAILABLE"}}`}
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
 		if _, err := caller.CallRaw(context.Background(), "GetVolume", map[string]any{"volumeID": "vol-1", "teamID": "team-1"}); err == nil {
 			t.Fatal("GetVolume accepted HTTP 201")
 		}
@@ -482,7 +482,7 @@ func TestFCSandboxVolumeCreateHTTPStatusRequiresAcceptedIdentity(t *testing.T) {
 
 func TestCreateVolumeRetainsAcceptedIdentityWhenOptionalOutputIsMalformed(t *testing.T) {
 	for _, withTeam := range []bool{false, true} {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"req-create","volume":{"volumeID":"vol-1","volumeName":"workspace","teamID":"team-1","status":"CREATING","resourceGroupID":42}}`}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"req-create","volume":{"volumeID":"vol-1","volumeName":"workspace","teamID":"team-1","status":"CREATING","resourceGroupID":42}}`}}
 		request := map[string]any{"body.volumeName": "workspace"}
 		if withTeam {
 			request["body.teamID"] = "team-1"
@@ -498,7 +498,7 @@ func TestCreateVolumeRetainsAcceptedIdentityWhenOptionalOutputIsMalformed(t *tes
 
 func TestVolumeSuccessfulMutationRejectsUnsolicitedDryRunBeforeEngineReceipt(t *testing.T) {
 	response := `{"code":"200","requestId":"req-create","DryRun":true,"volume":{"volumeID":"vol-1","volumeName":"workspace","teamID":"team-1","status":"CREATING"}}`
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: response}}
 	resource, err := spec.LoadResource("../../specs", "sandbox", "volume")
 	if err != nil {
 		t.Fatal(err)
@@ -510,7 +510,7 @@ func TestVolumeSuccessfulMutationRejectsUnsolicitedDryRunBeforeEngineReceipt(t *
 		t.Fatalf("contradictory Volume response lost accepted allocation: result=%+v accepted=%+v err=%v", result, accepted, err)
 	}
 	for _, operation := range []string{"DeleteVolume"} {
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","DryRun":true,"requestId":"req-mutate","volume":{"volumeID":"vol-1","teamID":"team-1","status":"AVAILABLE"}}`}}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","DryRun":true,"requestId":"req-mutate","volume":{"volumeID":"vol-1","teamID":"team-1","status":"AVAILABLE"}}`}}
 		request := map[string]any{"volumeID": "vol-1", "teamID": "team-1"}
 		if _, err := caller.CallRaw(context.Background(), operation, request); !errors.As(err, &app) || app.Payload().Code != "InvalidVolumeResponse" {
 			t.Fatalf("%s accepted unsolicited DryRun: %v", operation, err)
@@ -530,7 +530,7 @@ func TestVolumePositiveEnvelopeRejectsContradictoryMutationEvidence(t *testing.T
 		{"delete resource", "DeleteVolume", `{"code":"200","volume":{"volumeID":"vol-1"}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			request := map[string]any{"volumeID": "vol-1", "teamID": "team-1", "body.teamID": "team-1"}
 			if tc.api == "CreateVolume" {
 				request = map[string]any{"body.volumeName": "workspace", "body.teamID": "team-1"}
@@ -550,7 +550,7 @@ func TestVolumePositiveEnvelopeRejectsContradictoryMutationEvidence(t *testing.T
 func TestVolumeRejectsConflictingBusinessCodeAliases(t *testing.T) {
 	for _, operation := range []string{"CreateVolume", "GetVolume", "ListVolumes", "DeleteVolume"} {
 		t.Run(operation, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume"}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume"}
 			req := &openAPIRequest{ApiName: operation}
 			response := map[string]any{"code": "200", "Code": "409"}
 			if err := caller.fcVolumeResponseError(req, response); err == nil {
@@ -561,7 +561,7 @@ func TestVolumeRejectsConflictingBusinessCodeAliases(t *testing.T) {
 }
 
 func TestVolumeStatusReasonIsScrubbedBeforeReturn(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"req-read","volume":{"volumeID":"vol-1","teamID":"team-1","status":"ERROR","statusReason":"token=reviewer-canary"}}`}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200","requestId":"req-read","volume":{"volumeID":"vol-1","teamID":"team-1","status":"ERROR","statusReason":"token=reviewer-canary"}}`}}
 	response, err := caller.CallRaw(context.Background(), "GetVolume", map[string]any{"volumeID": "vol-1", "teamID": "team-1"})
 	if err != nil {
 		t.Fatal(err)
@@ -582,7 +582,7 @@ func TestFCSandboxVolumeBusinessRejectionCarriesExactProviderProof(t *testing.T)
 		{"DeleteVolume", "Forbidden", `{"code":"Forbidden","hostId":42,"requestId":"req-delete"}`, false},
 	} {
 		t.Run(tc.api+"/"+tc.response, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			request := map[string]any{"volumeID": "vol-1", "teamID": "team-1", "body.teamID": "team-2"}
 			_, err := caller.Call(context.Background(), tc.api, request)
 			action := ecerrors.ActionFromError(tc.api, err)
@@ -601,7 +601,7 @@ func TestFCSandboxVolumeGeneric404IsService(t *testing.T) {
 	}{
 		{
 			name:   "HTTP 200 business code 404",
-			caller: &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"404","message":"route missing","requestId":"req-generic"}`}},
+			caller: &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"404","message":"route missing","requestId":"req-generic"}`}},
 		},
 		{
 			name: "HTTP 404 transport response",
@@ -612,7 +612,7 @@ func TestFCSandboxVolumeGeneric404IsService(t *testing.T) {
 					t.Fatal(err)
 				}
 				executor.client.HttpClient = sdkErrorHTTPClient{status: 404, body: `{"code":"404","message":"route missing","requestId":"req-generic"}`}
-				return &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
+				return &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
 			}(),
 		},
 	} {
@@ -641,7 +641,7 @@ func TestFCSandboxVolumeConflictIsVerifiedOnlyFromStructuredCreateResponse(t *te
 		{"contradictory volume", `{"code":"VolumeConflict","message":"name exists","requestId":"req-conflict","volume":{"volumeID":"vol-other"}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.response}}
 			_, err := caller.Call(context.Background(), "CreateVolume", request)
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || ecerrors.ActionFromError("CreateVolume", err).ProviderVerified != tc.verified {
@@ -649,7 +649,7 @@ func TestFCSandboxVolumeConflictIsVerifiedOnlyFromStructuredCreateResponse(t *te
 			}
 		})
 	}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: errors.New("VolumeConflict requestId=req-conflict")}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: errors.New("VolumeConflict requestId=req-conflict")}}
 	_, err := caller.CallRaw(context.Background(), "CreateVolume", request)
 	if ecerrors.ActionFromError("CreateVolume", err).ProviderVerified {
 		t.Fatal("untyped diagnostic text proved a create rejection")
@@ -672,7 +672,7 @@ func TestFCSandboxVolumeConflictIsVerifiedOnlyFromStructuredCreateResponse(t *te
 				t.Fatal(err)
 			}
 			executor.client.HttpClient = sdkErrorHTTPClient{status: tc.status, body: tc.body}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
 			_, err = caller.CallRaw(context.Background(), "CreateVolume", request)
 			if ecerrors.ActionFromError("CreateVolume", err).ProviderVerified != tc.verified {
 				t.Fatalf("HTTP %d conflict proof = %v, want %v", tc.status, err, tc.verified)
@@ -693,7 +693,7 @@ func TestFCSandboxVolumeTransportAbsenceRequiresStructuredCode(t *testing.T) {
 				}
 				executor.client.DisableSDKError = &disableSDKError
 				executor.client.HttpClient = sdkErrorHTTPClient{status: status, body: `{"code":"VolumeNotFound","message":"gone","requestId":"req-specific"}`}
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
 				_, err = caller.CallRaw(context.Background(), "GetVolume", request)
 				var app *ecerrors.AppError
 				if !errors.As(err, &app) || app.Payload().Kind != "not_found" || ecerrors.ActionFromError("GetVolume", err).Code != "VolumeNotFound" || !ecerrors.ActionFromError("GetVolume", err).ProviderVerified {
@@ -702,7 +702,7 @@ func TestFCSandboxVolumeTransportAbsenceRequiresStructuredCode(t *testing.T) {
 			})
 		}
 	}
-	untyped := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: errors.New("SDK.ServerError\nErrorCode: VolumeNotFound\nMessage: notfound route text\nRequestId: req-plain")}}
+	untyped := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{callError: errors.New("SDK.ServerError\nErrorCode: VolumeNotFound\nMessage: notfound route text\nRequestId: req-plain")}}
 	_, err := untyped.CallRaw(context.Background(), "GetVolume", request)
 	var app *ecerrors.AppError
 	if !errors.As(err, &app) || app.Payload().Kind != "service" || ecerrors.ActionFromError("GetVolume", err).Code != "VolumeNotFound" {
@@ -731,7 +731,7 @@ func VolumeSDKErrorCallerForTest(t *testing.T, status int, body string) *OpenAPI
 		t.Fatal(err)
 	}
 	executor.client.HttpClient = sdkErrorHTTPClient{status: status, body: body}
-	return &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
+	return &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
 }
 
 func TestFCSandboxVolumeAbsenceRejectsContradictoryProviderResponses(t *testing.T) {
@@ -783,7 +783,7 @@ func TestFCSandboxVolumeAbsenceRejectsContradictoryProviderResponses(t *testing.
 			for _, disableSDKError := range []bool{false, true} {
 				var caller *OpenAPICaller
 				if tc.business {
-					caller = &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.body}}
+					caller = &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: tc.body}}
 				} else {
 					profile := testResolvedOpenAPIProfile(t, "cn-hangzhou")
 					executor, err := newDarabonbaExecutor(profile, testCredentialSnapshot(t, profile.Acquirer))
@@ -792,7 +792,7 @@ func TestFCSandboxVolumeAbsenceRejectsContradictoryProviderResponses(t *testing.
 					}
 					executor.client.DisableSDKError = &disableSDKError
 					executor.client.HttpClient = sdkErrorHTTPClient{status: tc.status, body: tc.body}
-					caller = &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
+					caller = &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
 				}
 				_, err := caller.CallRaw(context.Background(), "GetVolume", request)
 				var app *ecerrors.AppError
@@ -826,7 +826,7 @@ func TestFCSandboxVolumeTypedConflictRejectsAllocationPayload(t *testing.T) {
 				}
 				executor.client.DisableSDKError = &disableSDKError
 				executor.client.HttpClient = sdkErrorHTTPClient{status: 409, body: tc.body}
-				caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
+				caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", Profile: profile, executor: executor}
 				_, err = caller.CallRaw(context.Background(), "CreateVolume", request)
 				if got := ecerrors.ActionFromError("CreateVolume", err).ProviderVerified; got != tc.verified {
 					t.Fatalf("disable SDK error=%v: conflict proof=%v, err=%v", disableSDKError, got, err)
@@ -837,7 +837,7 @@ func TestFCSandboxVolumeTypedConflictRejectsAllocationPayload(t *testing.T) {
 }
 
 func TestFCSandboxVolumeRequestRejectsPathInjection(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200"}`}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "volume", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200"}`}}
 	for _, input := range []map[string]any{{"volumeID": "other/path"}, {"volumeID": "../other"}, {"volumeID": "vol-1", "teamID": "team/other"}} {
 		_, err := caller.Call(context.Background(), "GetVolume", input)
 		var app *ecerrors.AppError

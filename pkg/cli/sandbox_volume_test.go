@@ -49,7 +49,7 @@ func TestFCSandboxVolumePublicAndUsesAliyunProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	fc, ok := caller.(*aliyun.OpenAPICaller)
-	if !ok || fc.Product != "FCSandbox" || fc.Resource != "volume" || fc.Region != "cn-hangzhou" || fc.Profile.Mode != "AK" {
+	if !ok || fc.Product != "Sandbox" || fc.Resource != "volume" || fc.Region != "cn-hangzhou" || fc.Profile.Mode != "AK" {
 		t.Fatalf("Volume route must ignore E2B overrides: %T %+v", caller, resource)
 	}
 }

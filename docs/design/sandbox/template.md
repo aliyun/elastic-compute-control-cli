@@ -1,6 +1,6 @@
 # sandbox template
 
-资源：sandbox template（默认 E2B；`--openapi` 选择原生 FC OpenAPI）。
+资源：sandbox template（默认 E2B，`--openapi` 选择原生 Sandbox OpenAPI）。
 
 优先级：P1
 
@@ -8,27 +8,27 @@
 `tpl`。该资源与 `sandbox/sandbox` 使用相同的全局端点、
 `E2B_API_KEY` 和安全策略。
 
-同一产品下的 `ecctl sandbox team`（`sbx team`）使用独立的 FCSandbox
-OpenAPI AK/STS 凭证及目标地域；模板的原生 FC 模式使用同样的凭证与地域规则，
+同一产品下的 `ecctl sandbox team`（`sbx team`）使用独立的 Sandbox
+OpenAPI AK/STS 凭证及目标地域。模板的原生模式使用同样的凭证与地域规则，
 未指定 `--openapi` 时继续使用上述 E2B 路由和凭证。
 详见 [Team 路由说明](team.md)。
 
-## 原生 FC OpenAPI
+## 原生 Sandbox OpenAPI
 
 五个共有操作可显式指定 `--openapi`。该选择不取决于 E2B 密钥、URL、
 DNS、profile 或地域，也不改变 `ECCTL_SANDBOX_BACKEND=fc` 的既有
 E2B 兼容含义。没有 HTTP 错误后的自动跨 API 回退。
 
-| 操作 | FCSandbox 2026-05-09 ROA | 团队作用域 |
+| 操作 | Sandbox 2026-08-20 ROA | 团队作用域 |
 |---|---|---|
-| `create` | `POST /pop/2026-05-09/templates`，CreateTemplate | `body.teamID` |
-| `get` | `GET /pop/2026-05-09/templates/{templateID}`，GetTemplate | `query.teamID` |
-| `list` | `GET /pop/2026-05-09/templates`，ListTemplates | `query.teamID` |
-| `update` | `PUT /pop/2026-05-09/templates/{templateID}`，UpdateTemplate | `query.teamID` |
-| `delete` | `DELETE /pop/2026-05-09/templates/{templateID}`，DeleteTemplate | `query.teamID` |
+| `create` | `POST /pop/2026-08-20/templates`，CreateTemplate | `body.teamID` |
+| `get` | `GET /pop/2026-08-20/templates/{templateID}`，GetTemplate | `query.teamID` |
+| `list` | `GET /pop/2026-08-20/templates`，ListTemplates | `query.teamID` |
+| `update` | `PUT /pop/2026-08-20/templates/{templateID}`，UpdateTemplate | `query.teamID` |
+| `delete` | `DELETE /pop/2026-08-20/templates/{templateID}`，DeleteTemplate | `query.teamID` |
 
 原生模式必须从 flag、环境或 profile 解析目标地域，使用对应的
-`fcsandbox.<region>.aliyuncs.com` 端点和 Aliyun profile AK/STS。
+`sandbox.<region>.aliyuncs.com` 端点和 Aliyun profile AK/STS。
 E2B 的 Key、URL、domain、后端和 CA 配置不影响它，也不能替代 Aliyun 凭证。
 `sandbox` 默认资源和未指定 `--openapi` 的模板保持全局 E2B 语义。
 
@@ -50,14 +50,12 @@ JSON 的 camelCase 键、数值、布尔和数组类型，支持 JSON 或 `@file
 Team 的列表可能包含服务内置模板；验证创建结果应按模板 ID 和 `team_id`
 匹配，不能假定列表只有一条结果或固定顺序。
 仓库密码和用户名等认证配置应通过私有 `@file` 输入，不进入 shell history。
-当前内嵌的 `aliyun/aliyun-openapi-meta` 快照（revision
-`3c5b9bdc7d9f06fe06b5793713845820121f1f17`）不含 `installStorageClients`。
-这是内嵌快照的验证范围，不代表官方 API 版本未提供该字段；未覆盖的字段仍
-明确拒绝，需随内嵌快照更新后再开放。
+嵌套参数按对应接口的内嵌 OpenAPI 元数据校验。
 
 更新严格使用 API 实际引用的 `PublicUpdateTemplateInput`，仅接受
-`runtimeConfig` / `buildConfig`，至少提供一项；不发送 `name`、`public`
-或仅创建支持的 `sandboxConfig.steps`。显式混用两个 API 的参数会在读取
+`runtimeConfig` / `buildConfig`，至少提供一项；不发送 `name`、`public`。
+`Sandbox/2026-08-20` 的创建和更新均支持 `sandboxConfig.steps`。仅在旧版提供服务的地域，
+按实际接入点校验参数，旧版更新不接受该字段。显式混用两个 API 的参数会在读取
 凭证或发请求前报错。E2B 专用构建、标签、公开/私有操作没有原生路由。
 
 创建和更新默认通过保持团队作用域的 GetTemplate 回读，2 秒间隔、默认
@@ -85,12 +83,12 @@ E2B 兼容 FC 的本地游标。原生 Get 不接受 E2B builds 的分页参数�
 自由文本中出现敏感赋值时，整个文本值会脱敏，避免保留边界不明确的密码后缀；
 API 代码、请求 ID 等结构化证据仍可用于定位，已验证的分页 token 原样保留。
 
-依据：[官方元数据](https://api.aliyun.com/meta/v1/products/FCSandbox/versions/2026-05-09/api-docs.json)，
-[CreateTemplate](https://api.aliyun.com/document/FCSandbox/2026-05-09/CreateTemplate)、
-[GetTemplate](https://api.aliyun.com/document/FCSandbox/2026-05-09/GetTemplate)、
-[ListTemplates](https://api.aliyun.com/document/FCSandbox/2026-05-09/ListTemplates)、
-[UpdateTemplate](https://api.aliyun.com/document/FCSandbox/2026-05-09/UpdateTemplate)、
-[DeleteTemplate](https://api.aliyun.com/document/FCSandbox/2026-05-09/DeleteTemplate)。
+依据：[官方元数据](https://api.aliyun.com/meta/v1/products/Sandbox/versions/2026-08-20/api-docs.json)，
+[CreateTemplate](https://api.aliyun.com/document/Sandbox/2026-08-20/CreateTemplate)、
+[GetTemplate](https://api.aliyun.com/document/Sandbox/2026-08-20/GetTemplate)、
+[ListTemplates](https://api.aliyun.com/document/Sandbox/2026-08-20/ListTemplates)、
+[UpdateTemplate](https://api.aliyun.com/document/Sandbox/2026-08-20/UpdateTemplate)、
+[DeleteTemplate](https://api.aliyun.com/document/Sandbox/2026-08-20/DeleteTemplate)。
 
 原生 E2E 位于 `e2e/cases/sandbox/team-lifecycle.yaml`，创建
 run-specific Team 和 Template，清理顺序为 Template 后 Team；需要目标地域
@@ -151,6 +149,9 @@ COPY/ADD 的 Dockerfile 可等价表达为 `--from-image` 加若干 `--step`。
 
 创建 template 并启动 build；默认等待 build 进入 `ready`。
 
+在极速版上，建议显式指定匹配的 CPU 和内存。杭州实测使用
+`--cpu-count 2 --memory-mb 2048` 构建成功，使用 2 核和 1024 MiB 会被服务端拒绝。
+
 ## `ecctl sandbox template update`
 
 显式更新 template 的 public 可见性。
@@ -176,21 +177,21 @@ FC 的 E2B 兼容接口使用 `GET /templates` 返回完整模板数组，原生
 
 端点沿用现有配置：优先使用 `E2B_API_URL`；未配置时使用
 `https://api.${E2B_DOMAIN}`；两者均未设置时，按 [Sandbox 地域解析规则](sandbox.md)
-读取当前或指定 profile 等配置中的地域，生成 `https://api.<region>.e2b.fc.aliyuncs.com`。
-支持地域从 FCSandbox 公共端点元数据动态查询；缺少地域、配置读取失败、
+读取当前或指定 profile 等配置中的地域，生成 `https://api.<region>.sandbox.aliyuncs.com`。
+支持地域从 Sandbox 公共端点元数据动态查询；缺少地域、配置读取失败、
 地域查询失败或地域不受支持时回退杭州。
 例如北京地域的 FC 端点可配置为：
 
 ```bash
-export E2B_API_URL="https://api.cn-beijing.e2b.fc.aliyuncs.com"
-export E2B_DOMAIN="cn-beijing.e2b.fc.aliyuncs.com"
+export E2B_API_URL="https://api.cn-beijing.sandbox.aliyuncs.com"
+export E2B_DOMAIN="cn-beijing.sandbox.aliyuncs.com"
 # E2B_API_KEY 使用对应 FC 项目的 API Key。
 ecctl sbx template list --limit 20
 ```
 
 识别依据是最终生效的 **API URL 主机名**，`E2B_DOMAIN` 不会覆盖一个已明确
 配置的 API URL。主机名忽略大小写和末尾的点；主机名本身，或者从该主机名
-出发的连续 CNAME 链中，出现 `e2b.fc.aliyuncs.com` 或其子域名时，模板列表
+出发的连续 CNAME 链中，出现 `sandbox.aliyuncs.com`、`e2b.fc.aliyuncs.com` 或其子域名时，模板列表
 走 FC 路径。匹配要求完整 DNS 标签边界，不匹配相似字符串或无关 DNS 记录。
 
 [FC 自定义域名](https://help.aliyun.com/zh/functioncompute/custom-domain-name)

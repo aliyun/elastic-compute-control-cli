@@ -37,7 +37,7 @@ var reaffirmVolumeTeamRetirementJournal = reaffirmRunnerJournal
 func ownedTeamDeleteCandidate(command string) bool {
 	path, err := commandAction(command)
 	if err == nil {
-		return len(path) == 3 && ((path[0] == "sandbox" || path[0] == "sbx") && path[1] == "team" && (path[2] == "delete" || path[2] == "rm" || path[2] == "remove") || path[0] == "call" && strings.EqualFold(strings.TrimSpace(path[1]), "fcsandbox") && strings.EqualFold(strings.TrimSpace(path[2]), "DeleteTeam"))
+		return len(path) == 3 && ((path[0] == "sandbox" || path[0] == "sbx") && path[1] == "team" && (path[2] == "delete" || path[2] == "rm" || path[2] == "remove") || path[0] == "call" && journalfile.IsSandboxAPIProduct(path[1]) && strings.EqualFold(strings.TrimSpace(path[2]), "DeleteTeam"))
 	}
 	if unclassifiedSandboxFamily(command, "team") {
 		return true
@@ -63,7 +63,7 @@ func possibleRawTeamDelete(args []string) bool {
 				part++
 			}
 		case 1:
-			if strings.EqualFold(strings.TrimSpace(arg), "fcsandbox") {
+			if journalfile.IsSandboxAPIProduct(arg) {
 				part++
 			}
 		case 2:
@@ -78,9 +78,13 @@ func possibleRawTeamDelete(args []string) bool {
 // The generic raw caller intentionally returns business errors in response.
 // This owned-delete path must confirm request acceptance independently of the
 // subprocess exit code. Acceptance does not establish Team absence.
-func acceptedRawTeamDelete(result execpkg.Result, region string) error {
+func acceptedRawTeamDelete(result execpkg.Result, region, command string) error {
+	path, err := commandAction(command)
+	if err != nil || len(path) != 3 || !journalfile.IsSandboxAPIProduct(path[1]) {
+		return fmt.Errorf("invalid raw Team delete product")
+	}
 	root, ok := result.JSON.(map[string]any)
-	if !ok || root["product"] != "fcsandbox" || root["operation"] != "DeleteTeam" || root["region"] != region {
+	if !ok || root["product"] != strings.ToLower(strings.TrimSpace(path[1])) || root["operation"] != "DeleteTeam" || root["region"] != region {
 		return fmt.Errorf("raw Team delete lacks a matching response envelope")
 	}
 	response, ok := root["response"].(map[string]any)
@@ -151,7 +155,7 @@ func (c *cleanup) repairTeamBeforeCleanupBinding(role, command string) (bool, er
 func rawTeamDeleteCandidate(command string) bool {
 	path, err := commandAction(command)
 	if err == nil {
-		return len(path) == 3 && path[0] == "call" && strings.EqualFold(strings.TrimSpace(path[1]), "fcsandbox") && strings.EqualFold(strings.TrimSpace(path[2]), "DeleteTeam")
+		return len(path) == 3 && path[0] == "call" && journalfile.IsSandboxAPIProduct(path[1]) && strings.EqualFold(strings.TrimSpace(path[2]), "DeleteTeam")
 	}
 	args, splitErr := shlex.Split(command)
 	if splitErr != nil {

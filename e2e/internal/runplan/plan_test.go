@@ -17,6 +17,11 @@ func profile(id string, bundles ...string) fixtureconfig.RegionProfile {
 }
 
 func TestSuiteUsesRegionalSandboxExcludesGlobalE2B(t *testing.T) {
+	for _, resource := range []string{"sandbox/template", "sandbox/sandbox"} {
+		if !SuiteUsesRegionalSandbox(&scenario.Suite{Resource: resource, SandboxE2B: true}) {
+			t.Fatalf("Speed Edition %s must use Hangzhou", resource)
+		}
+	}
 	if SuiteUsesRegionalSandbox(&scenario.Suite{Resource: "sandbox/sandbox"}) {
 		t.Fatal("global E2B sandbox was assigned a product region")
 	}
