@@ -16,16 +16,32 @@ kind：`regional`；identity.field：`id`；identity.prefix：`crecr-`（RuleId 
 
 ## 本轮续办范围（2026-12-23 · 仅离线 · 续办单 29cf1512）
 
-本资源的设计与验收已在原单 978ca409 获维护者批准（批准稿 sha256 `a15b13c79e20…`，2026-12-21），并已完成实现、离线门禁与实测：run `249live2`（cn-beijing / public，13/13 步通过，ACR 与 EventBridge 双端清理已核实，清理日记 0 项）即为该资源生命周期与配对清理的实测证据。本节把**历史已交付实施**与**本轮待办**分开，下文各操作契约、校验与清理语义均为已批准且已实测的内容，本轮不改契约。
+本资源的设计与验收已在原单 978ca409 获维护者批准（批准稿 sha256 `a15b13c79e20…`，2026-12-21），并已完成实现、离线门禁与实测：run `249live2`（cn-beijing / public，13/13 步通过，ACR 与 EventBridge 双端清理已核实，清理日记 0 项）即为该资源生命周期与配对清理的实测证据。本节把**历史已交付实施**与**该轮待办**分开，下文各操作契约、校验与清理语义均为已批准且已实测的内容，该轮不改契约。
 
-本轮（续办单 29cf1512，维护者 2026-12-23 18:59 回复 `fc1cf67a` 授权）仅承接**一轮离线修复与证据复用**，沿用唯一草稿 PR #318，不新建工单/PR：
+该轮（续办单 29cf1512，维护者 2026-12-23 18:59 回复 `fc1cf67a` 授权）仅承接**一轮离线修复与证据复用**，沿用唯一草稿 PR #318，不新建工单/PR：
 
 - 备份原候选 head `89c4f296`（base `f1824345` / tree `afb0e13`）后同步最新 origin/main `97f1511`，解决冲突并保留主干有效变更，按仓库要求重建生成物（`make generate`）。
 - 排查并修复 CodeQL High #6（`go/weak-sensitive-data-hashing`）与 PR #318 未结审查意见，定位 `specs/acr/event-pair.go:166`（配对指纹 `sha256.Sum256(raw)`）。修复须**保持配对指纹协议、双端清理保护与全部行为一致**（规范化 JSON 内容、摘要、校验分支、错误码、调用序列不变），不得以关闭告警/压制扫描/削弱校验代替修复。
 - 补充分支与等价性离线回归，合并为一个修复批次，按新候选完成正式离线验证（`make review-final`）。
 - 直接复用 `249live2` 的 13 步实测与双端清理证据：核验原始报告（sha256 `495c9e3b…`）、清理记录（sha256 `64366f60…`）与新候选等价性，保留原时间/轮次/清理并明确标注复用。
 
-**本轮准入边界**：本设计批准**不授权**任何新增 live 运行、云调用、实测、购买、资源变更、清理重放、额外预算，也不授权推送/合并/发布。下文「验证与清理（E2E）」描述的 live 方案为**历史 249live2 实测**的记录，本轮仅复用其证据、零云调用；配对证据复用仍须在承接 live 节点取得绑定该节点与新候选的 `approve_acr_event_pair` 结构化批准（零云复用绑定卡）。等价性须离线证明：重基与 CodeQL 修复不改变 249live2 所验证的消费面行为（指纹黄金向量、错误分支、调用序列逐一对照）；无法证明时保留阻塞并说明精确缺口，不以复用伪装重跑。
+**该轮准入边界**：该轮设计批准**不授权**任何新增 live 运行、云调用、实测、购买、资源变更、清理重放、额外预算，也不授权推送/合并/发布。下文「验证与清理（E2E）」描述的 live 方案为**历史 249live2 实测**的记录，该轮仅复用其证据、零云调用；配对证据复用仍须在承接 live 节点取得绑定该节点与新候选的 `approve_acr_event_pair` 结构化批准（零云复用绑定卡）。等价性须离线证明：重基与 CodeQL 修复不改变 249live2 所验证的消费面行为（指纹黄金向量、错误分支、调用序列逐一对照）；无法证明时保留阻塞并说明精确缺口，不以复用伪装重跑。
+
+## 本轮续办范围（2026-12-28 · 仅离线 · 续办单 3fe1647d）
+
+上一轮（29cf1512）已随 PR #318 合并 main（merge commit `f2f873f`，即本轮候选基线，与核验时 origin/main 一致）。本轮承接维护者经 Issue #249 验收回填评论 8143870831 派发的三项**客户端校验收紧**（ACR-ER-01/02/03），属 resource_update 的兼容性修复：只拒绝此前被静默忽略的非法/误用输入，合法路径行为不变。本轮**仅离线**：客户端校验、回归测试与必要文档，零云调用、零实测、零新增授权；本设计批准不授权任何 live、云调用、购买、资源变更、清理重放、额外预算，也不授权推送/合并/发布。下文「验证与清理（E2E）」为历史记录，本轮不派发实测。
+
+三项收紧与落点（错误码均为客户端 exit 1、0 云调用）：
+
+- **ACR-ER-01 · update 非对象 event-config**：`--event-config` 顶层须为 JSON 对象，`null`/数组/标量一律客户端拒绝，码 `InvalidEventConfig`（沿用现有 i18n「--event-config 须为合法 JSON 对象」）。根因：`validate_event_rule_update` 用 `json.Unmarshal` 到 `map[string]any`，Go 对 `null` 不报错（得 nil map）而穿透；数组/标量已被 unmarshal 错误拒绝。修复：在该 before hook 解析成功后补 `config == nil` 判定。合法对象与嵌套 `notifyMethod`/`notifyConfig`/`notifyFilter` 校验不变。
+- **ACR-ER-02 · list 非 records 模式的 --filter**：`list` 未带 `--records` 时任何 `--filter` 客户端拒绝，新增码 `InvalidEventRecordFilter`。根因：`--filter` 经 `applyFilterInput` 映射为输入字段后，非 records 模式 `rule_names` probe 仅消费 InstanceId，过滤被静默忽略并照常云调用。spec schema 无「模式缺席时禁用参数」的表达力，按 `acr.rule` `reject_invalid_list_filter` 先例新增 `client_reject: true` binding + before hook，作为 list workflow 首步，`when` 门控「非 records 且任一过滤字段存在」。带 `--records` 的 event-type/rule-id/repo-namespace/repo 过滤保持正常。
+- **ACR-ER-03 · get 非 with-records 模式的分页**：`get` 未带 `--with-records` 时非默认 `--page`/`--limit`（默认 1/100）客户端拒绝，新增码 `InvalidEventRecordPagination`。根因：`--page`/`--limit` 仅被 `with_records` 门控的 `rule_records` probe 消费，非历史模式静默忽略。同按 `client_reject` binding + before hook 先例作为 get workflow 首步，`when` 门控「非 with_records 且 page≠1 或 limit≠100」。带 `--with-records` 的分页保持正常；显式传默认值（`--page 1` / `--limit 100`）不视为非默认、不拒绝。
+
+新增错误码文案一律落在 `pkg/i18n`（中英双语），调用方只引用消息 ID。必要文档＝更新 `specs/acr/event-rule.yaml` 描述并 `make generate`（中英参考文档）；英文措辞遵守 event-rule help 的 create 子串守卫（用 recreation，不用 recreate）。
+
+**兼容性结论**：三项均为对非法/误用输入的显式拒绝——此前这些输入被静默忽略（01 穿透到云调用、02/03 丢弃参数后照常云调用）；合法对象、records 过滤、with-records 分页等有效路径逐一保持不变。属低风险 bug-fix 收紧，不破坏有效契约。
+
+**离线验证方案**：逐项补回归测试并以计数 caller 断言 0 云调用——01 在现有 `TestValidateEventRuleUpdateEventConfig` 增 null/标量/数组用例（断言 `InvalidEventConfig`、exit 1），并加 engine 级 update 用例证明 null 时 0 调用；02/03 各加 hook 级与 engine 级用例（非法组合断言对应码、exit 1、`len(caller.calls)==0`；合法模式断言正常调用序列），并覆盖「显式默认值不拒绝」「records/with-records 模式不受影响」。拒绝路径不触发任何 probe/binding 云调用。
 
 ## 设计目标与范围
 
@@ -94,7 +110,7 @@ EventBridge 按名称删除，没有按版本条件删除的参数。预检无�
 | `--event-config` | EventConfig | JSON 字符串，客户端结构校验（见下） |
 
 - **场景触发的条件必填**（按事件范围语义，留 live 核实服务端是否强制）：`--event-scope NAMESPACE` ⇒ `--namespaces` 必填；`--event-scope REPO` ⇒ `--namespaces` 与 `--repo-names` 必填（`require_when`）。`INSTANCE` 范围不需要命名空间/仓库。客户端缺省 exit 1，不产生云调用。
-- **事件渠道与配置结构校验**（验收「更新按实际事件渠道和配置结构校验」）：`--event-config` 须为合法 JSON（客户端解析失败 exit 1；官方文档示例含尾随逗号属非法 JSON，CLI 拒绝并不照搬该示例）。解析成功后校验顶层 `notifyMethod`（若提供）属枚举 `http`/`https`/`dingding`；`notifyConfig`/`notifyFilter` 为对象。各通知方式 `notifyConfig` 的必需键（钉钉 Webhook+加签密钥、http/https 的 Url 等）官方仅给示例无完整 schema，**不做推测性强制键校验**，按 JSON 结构 + notifyMethod 枚举校验后透传服务端，实际服务端拒绝码留 live 观察。
+- **事件渠道与配置结构校验**（验收「更新按实际事件渠道和配置结构校验」）：`--event-config` 须为合法 JSON **对象**（顶层须为 object；解析失败或顶层为 `null`/数组/标量均客户端 exit 1、码 `InvalidEventConfig`、0 云调用，其中 null 拒绝为本轮 ACR-ER-01 收紧；官方文档示例含尾随逗号属非法 JSON，CLI 拒绝并不照搬该示例）。解析成功后校验顶层 `notifyMethod`（若提供）属枚举 `http`/`https`/`dingding`；`notifyConfig`/`notifyFilter` 为对象。各通知方式 `notifyConfig` 的必需键（钉钉 Webhook+加签密钥、http/https 的 Url 等）官方仅给示例无完整 schema，**不做推测性强制键校验**，按 JSON 结构 + notifyMethod 枚举校验后透传服务端，实际服务端拒绝码留 live 观察。
 - 数组参数 `--namespaces`/`--repo-names` 锁内 `param_style=json`：spec 整体绑定数组，由共享 caller（`pkg/aliyun/caller.go`）按锁内元数据 `param_style=json` 编码为单个 JSON 数组字符串（与 `acr.instance.endpoint` 先例同一线上契约），不下发重复点键。
 - update 是同步接口，响应 `Code`（integer，成功值 200）、`RequestId`、`RuleId`。**回读能力边界**：ListEventCenterRuleName 只返回 `RuleId`/`RuleName`，`find_event_rule` 亦只产出 `rule_id`/`rule_name`，故默认回读只确认规则仍存在且名称与提交一致（present_after_update waiter，同步默认）；事件类型/范围/渠道/事件配置不被任何公开读接口返回，**不声称可回读**。这些字段的提交正确性由离线请求断言（参数编码、条件必填、枚举、event-config JSON 校验）与 UpdateEventCenterRule 的 API 结果分别判定。支持 `--no-wait`/`--timeout`。
 - 至少提供一个可修改字段（纯定位无变更字段）客户端 exit 1，避免空更新。
@@ -115,7 +131,7 @@ EventBridge 按名称删除，没有按版本条件删除的参数。预检无�
 
 - 派生语义：命中即返回该规则视图（`rule_id`/`rule_name`）；遍历耗尽仍缺失归一项目通用 NotFound（exit 4）。查询失败（`Code != success` 或 `IsSuccess=false`，含 HTTP200 业务码形态）按失败透传，不得因 HTTP200 视为成功或误判 absent。ListEventCenterRuleName 无分页，单次全量返回后客户端精确匹配。
 - **实现落点（复用既有引擎扩展，零引擎改动）**：沿用 `acr.rule`（#243）已交付的 opt-in 声明式 workflow `hook` step——spec 以 `hook: find_event_rule` 声明派生读，配 `api_calls` 透明登记 ListEventCenterRuleName、`not_found: error` 复用 NotFound 语义；派生读由 Go hook `find_event_rule`（`specs/acr/event-rule.go`）承担「全量列表精确匹配 + NotFound」这一 spec 无法表达的派生，经 `CallRaw` 调用并在 `actions[]` 留痕。该 hook step 已存在于引擎，本资源仅新增资源专属 hook，不改动既有 probe/binding/workflow 引擎行为：`find_event_rule`（派生 get、update 回读与 delete 消失断言复用同一 hook）、before hook `validate_event_rule_update`/`ensure_event_rule_present`（update 客户端校验、delete 存在性预检），以及配对专用 `snapshot_event_pair`/`check_event_pair`/`cleanup_event_pair`（`specs/acr/event-pair.go`，仅 `get --with-eventbridge` 与 `delete --cleanup-eventbridge` 触发，见「显式清理原配对」），附边界测试证明零回归。
-- `--with-records`（附加事件历史）：显式开启后附加调用 ListEventCenterRecord（InstanceId + RuleId 固定为该规则），把该规则的事件历史合并进 get 视图（`records[]` + 历史分页）。条件暴露 `--page`/`--limit` 用于历史页（`require_when`：`with_records` ⇒ 分页参数可用；默认 limit 100 或 API 最大值）。历史为空时返回空 `records[]`（规则存在但无事件是合法状态，不判 NotFound）。历史查询失败按失败透传，不影响规则本体已命中的事实由 actions[] 留痕。先例 `ecs command get --with-results`、`acr.repository get --with-tags`（merge:true probe）。
+- `--with-records`（附加事件历史）：显式开启后附加调用 ListEventCenterRecord（InstanceId + RuleId 固定为该规则），把该规则的事件历史合并进 get 视图（`records[]` + 历史分页）。分页参数 `--page`/`--limit`（默认 1/100）仅在 `--with-records` 模式有效：未带 `--with-records` 时非默认 `--page`/`--limit` 由 get workflow 首步的 `client_reject` 校验 binding 客户端拒绝（exit 1、码 `InvalidEventRecordPagination`、0 云调用，本轮 ACR-ER-03）；显式默认值不拒绝。spec schema 无法表达「模式缺席时禁用非默认分页」，故用 Go 校验 hook（先例 `acr.rule` `reject_invalid_list_filter`），不改引擎。历史为空时返回空 `records[]`（规则存在但无事件是合法状态，不判 NotFound）。历史查询失败按失败透传，不影响规则本体已命中的事实由 actions[] 留痕。先例 `ecs command get --with-results`、`acr.repository get --with-tags`（merge:true probe）。
 - `--with-eventbridge`（配对快照，opt-in）：改名前经 `snapshot_event_pair` 核验 default 总线原同名规则，返回 `eventbridge_rule_name`/`eventbridge_fingerprint` 及创建时间、事件类型、目标类型的非敏感摘要，不输出目标地址、凭证或目标参数；须固定账号身份。快照在改名后继续使用，指纹绑定与停止条件见「显式清理原配对」。
 
 ## `ecctl acr event-rule list`
@@ -123,7 +139,7 @@ EventBridge 按名称删除，没有按版本条件删除的参数。预检无�
 默认调用 [ListEventCenterRuleName](https://help.aliyun.com/zh/acr/developer-reference/api-cr-2018-12-01-listeventcenterrulename)（GET，仅 InstanceId 必填），返回 `RuleNames[].{RuleId,RuleName}`。
 
 - **无分页**：该 API 锁内元数据与文档均无 PageNo/PageSize/NextToken 参数，一次返回全部规则摘要（先例 `acr.rule` trigger list 全量返回、`ack.version` list）。不暴露 `--page`/`--limit`/`--next-token`，输出省略顶层 total/pagination，不用当前数量冒充 total。
-- **无服务端筛选**：API 无业务过滤参数，不提供 `--filter`；如需按字段过滤由调用方对输出做客户端过滤。
+- **无服务端筛选**：API 无业务过滤参数，规则摘要模式不提供 `--filter`；未带 `--records` 时任何 `--filter` 由 list workflow 首步的 `client_reject` 校验 binding 客户端拒绝（exit 1、码 `InvalidEventRecordFilter`、0 云调用，本轮 ACR-ER-02），`--filter` 仅在 `--records` 事件历史模式有效。如需按字段过滤规则摘要，由调用方对输出做客户端过滤。
 - 输出 `event_rules[]`，每项 `rule_id`/`rule_name`（snake_case，不泄漏 PascalCase 包装层）。响应 `Code`（string，成功值 `success`）、`IsSuccess`（bool）按成功判定处理（见「错误归一」）。
 
 ### `list --records`（事件历史模式切换）
