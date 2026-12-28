@@ -357,6 +357,11 @@ func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, j
 			result.Details = append(result.Details, fmt.Sprintf("journal %s: invalid Quota teardown", entry.Scope))
 			break
 		}
+		if journalcmd.IsEventPair(entry.Teardown) && (journal.EcctlBinSHA256 == "" || journal.RunID == "" || journal.Surface == "" || journal.Region == "" || entry.Region != journal.Region || entry.RegionRole != "primary" || entry.ExecutionID != journal.ExecutionID || journal.ExecutionID == "" || opt.Config.ExpectedBinSHA256 != journal.EcctlBinSHA256) {
+			result.Errors++
+			result.Details = append(result.Details, "missing event pair journal binding")
+			break
+		}
 		validateTeardown := validateJournalTeardown(entry.Teardown)
 		if entry.VolumeFixtureKind != "" {
 			validateTeardown = journalfile.ValidateVolumeFixtureTeardown(entry, journal)
@@ -838,6 +843,11 @@ func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, j
 		}
 		if err := checkReplayParent(path, parent); err != nil {
 			return result, err
+		}
+		if err := journalcmd.ConfirmEventPair(entry.Teardown, res.Exit, res.JSON); err != nil {
+			result.Errors++
+			result.Details = append(result.Details, err.Error())
+			break
 		}
 		volumeConfirmed := true
 		if volumeDelete {

@@ -22,6 +22,10 @@ func ValidateDelete(command string) error {
 	if len(tokens) < 2 || tokens[0] != "ecctl" {
 		return fmt.Errorf("teardown must be an ecctl command")
 	}
+	if IsEventPair(strings.Join(tokens, " ")) {
+		_, err := eventPairTokens(tokens)
+		return err
+	}
 	if volumeDeleteCandidate(tokens) {
 		return validateVolumeDelete(tokens)
 	}

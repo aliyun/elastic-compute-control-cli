@@ -35,6 +35,9 @@ func (c *OpenAPICaller) ValidateOperation(_ context.Context, resource, action st
 	if c.isACRSyncTask() {
 		return validateACRSyncTaskInput(action, input)
 	}
+	if c.isACREventRule() {
+		return validateACREventRuleInput(action, input)
+	}
 	if !c.isFCTemplate() || resource != "template" {
 		return nil
 	}
