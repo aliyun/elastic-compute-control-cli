@@ -54,7 +54,6 @@ OpenAPI AK/STS 凭证及目标地域；本资源继续使用上述 E2B 路由和
 | `pause` | `POST .../pause` | 默认等待状态为 `paused`；可选择是否保留内存。 |
 | `resume` | `POST .../connect` | 仅执行控制面恢复/续期并等待 `running`，不打开终端。 |
 | `refresh` | `POST .../refreshes` | 延长沙箱生命周期并回读详情。 |
-| `fork` | `POST .../fork` | 创建一个或多个分叉，逐项保留成功结果或错误。 |
 | `logs` | `GET /v2/.../logs` | 读取结构化 sandbox 日志。 |
 | `metrics` | `GET .../metrics` | 读取 CPU、内存和磁盘指标。 |
 | `snapshot` | `POST .../snapshots` | 从当前 sandbox 创建持久 snapshot template。 |
@@ -92,10 +91,6 @@ OpenAPI AK/STS 凭证及目标地域；本资源继续使用上述 E2B 路由和
 ## `ecctl sandbox refresh`
 
 按指定秒数延长沙箱生命周期。
-
-## `ecctl sandbox fork`
-
-从现有 sandbox 创建一个或多个副本。
 
 ## `ecctl sandbox logs`
 
@@ -136,7 +131,7 @@ kubeconfig，也不从 Deployment/Secret 自动提取密钥。私有 CA 可通�
 未设置 CA 文件时保持系统信任；无效配置在请求前失败。
 
 当前兼容模式支持 create/get/list/delete、TTL update、pause/resume、
-snapshot 和从快照 ID 创建。网络更新、logs、metrics、refresh、fork
+snapshot 和从快照 ID 创建。网络更新、logs、metrics、refresh
 返回 `UnsupportedOperation`。create 的 network、volume_mounts 参数同样
 不受支持；其他高级参数未逐项实测，不应由基础生命周期通过推断其生效。
 一条 update 同时携带 TTL 和 network 时，首次写请求之前即拒绝整条操作。

@@ -444,10 +444,9 @@ bin/ecctl-e2e run cases/sandbox/sandbox-lifecycle.yaml cases/sandbox/template-li
   --validate-binary --report-dir reports/speed
 ```
 
-The Sandbox case tests snapshot restore and the direct `fork` call independently.
-To run through restore and deletion only, select
+To stop after verifying snapshot restore and deletion of the restored sandbox, select
 `'cases/sandbox/sandbox-lifecycle.yaml::confirm restored sandbox deletion'`.
-This prefix provides no evidence for `fork`. The runner keeps the E2B key in
+This prefix verifies only the steps it runs. The runner keeps the E2B key in
 memory during teardown. Replaying E2B deletes after process loss requires a
 valid key for that same Team.
 

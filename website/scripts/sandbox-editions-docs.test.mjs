@@ -585,6 +585,24 @@ function siteBaseUrl(config) {
   return `${url[1]}${baseUrl[1]}`;
 }
 
+test('sandbox documentation omits the unverified direct fork command', async () => {
+  const files = ['docs/sandbox-guide.zh-CN.md', 'docs/design/sandbox/sandbox.md'];
+  for (const guide of Object.values(pages)) {
+    const base = path.dirname(path.dirname(guide));
+    for (const page of [
+      guide,
+      path.join(base, 'examples/sandbox.md'),
+      path.join(base, 'reference/resource-coverage.md'),
+      path.join(base, 'reference/resources/sandbox/sandbox.md'),
+    ]) {
+      files.push(path.join('website', page));
+    }
+  }
+  for (const file of files) {
+    assert.doesNotMatch(await read(file, repoDir), /\bfork\b|ForkSandbox|分叉沙箱/i, file);
+  }
+});
+
 test('sandbox editions headings correspond one-to-one across locales', async () => {
   const english = sectionHeadings(await read(pages.English));
   const chinese = sectionHeadings(await read(pages.Chinese));

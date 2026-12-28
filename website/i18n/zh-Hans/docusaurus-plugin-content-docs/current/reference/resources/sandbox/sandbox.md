@@ -121,25 +121,6 @@ ecctl sandbox list [flags]
 | `--limit` | integer |  | 最多返回结果数（默认：`100`） |
 | `--next-token` | string |  | 分页令牌 |
 
-## fork
-
-```bash
-ecctl sandbox fork <id> [flags]
-```
-
-分叉 E2B 沙箱
-
-- 类型：`read` · 风险：low
-
-| API | 调用时机 | 用途 |
-|---|---|---|
-| `ForkSandbox` | 每次执行命令时 | 读取资源视图。 |
-
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `--count` | integer |  | 分叉沙箱数量（默认：`1`） |
-| `--timeout-seconds` | integer |  | 生存时间（秒）（默认：`300`） |
-
 ## logs
 
 ```bash

@@ -1,6 +1,7 @@
 package specs
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1049,14 +1050,26 @@ func TestSpecLintResourceMatchesFileName(t *testing.T) {
 
 func TestSpecLintDesignDocOperationsMatch(t *testing.T) {
 	docs := docsDir()
+	raw, err := os.ReadFile(filepath.Join(specsDir(), "..", "website", "scripts", "undocumented-actions.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var undocumented map[string]string
+	if err := json.Unmarshal(raw, &undocumented); err != nil {
+		t.Fatal(err)
+	}
 
+	known := map[string]bool{}
 	for _, sf := range loadAllSpecs(t) {
-		docFile := sf.resource + ".md"
+		prefix := sf.product + "."
 		if sf.loaded.Parent != "" {
-			docFile = sf.loaded.Parent + ".md"
+			prefix += sf.loaded.Parent + "."
 		}
-		docPath := filepath.Join(docs, sf.product, docFile)
-		raw, err := os.ReadFile(docPath)
+		prefix += sf.loaded.Resource + "."
+		for op := range sf.loaded.Operations {
+			known[prefix+op] = true
+		}
+		raw, err := os.ReadFile(designDocPath(docs, sf))
 		if err != nil {
 			continue
 		}
@@ -1103,10 +1116,19 @@ func TestSpecLintDesignDocOperationsMatch(t *testing.T) {
 				}
 			}
 			for op := range specOps {
-				if !docActions[op] {
+				if reason, omit := undocumented[prefix+op]; omit {
+					if docActions[op] {
+						t.Errorf("operation %q should be omitted from the design doc: %s", op, reason)
+					}
+				} else if !docActions[op] {
 					t.Errorf("operation '%s' in spec but not in design doc", op)
 				}
 			}
 		})
+	}
+	for id, reason := range undocumented {
+		if !known[id] || strings.TrimSpace(reason) == "" {
+			t.Errorf("documentation exclusion %q requires an existing operation and a reason", id)
+		}
 	}
 }

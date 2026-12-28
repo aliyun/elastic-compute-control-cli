@@ -1,7 +1,17 @@
+import {readFileSync} from 'node:fs';
+
 import {
   resourceReferenceFilename,
   resourceReferenceLabel,
 } from './reference-path.mjs';
+
+const undocumentedActions = JSON.parse(
+  readFileSync(new URL('./undocumented-actions.json', import.meta.url), 'utf8'),
+);
+
+export function documentedActions(resource) {
+  return resource.actions.filter((name) => !Object.hasOwn(undocumentedActions, `${resource.schema_id}.${name}`));
+}
 
 export function generatedFrontMatter(fields) {
   return [

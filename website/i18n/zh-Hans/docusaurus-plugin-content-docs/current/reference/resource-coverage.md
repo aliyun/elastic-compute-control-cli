@@ -5,17 +5,14 @@ description: ecctl 公开暴露的产品、资源和动作。
 
 # 资源覆盖
 
-本文反映以下命令列出的公开命令面：
+本文汇总 `main` 分支文档介绍的资源和操作。运行以下命令可查看已安装版本的完整命令列表。
 
 ```bash
 ecctl schema --list
 ecctl capabilities --output json
 ```
 
-下文按产品列出资源和动作。每个章节开头的命令可用于重新生成对应列表。
-
-本文以 `main` 分支为准。已安装版本的命令面可能不同；请用已安装的 ecctl 运行
-`ecctl schema --list <product>` 查看其实际支持的资源与动作。
+各产品章节开头的命令可列出该产品的资源和操作。
 
 ## ACK
 
@@ -160,7 +157,7 @@ ecctl schema --list sandbox
 
 | 资源 | 操作 |
 |---|---|
-| `sandbox` | `list`, `get`, `create`, `update`, `delete`, `fork`, `logs`, `metrics`, `pause`, `refresh`, `resume`, `snapshot` |
+| `sandbox` | `list`, `get`, `create`, `update`, `delete`, `logs`, `metrics`, `pause`, `refresh`, `resume`, `snapshot` |
 | `team` | `list`, `get`, `create`, `update`, `delete` |
 | `quota` | `list`, `get`, `update`, `delete` |
 | `template` | `list`, `get`, `create`, `update`, `delete`, `build-logs`, `build-status`, `publish`, `tag-assign`, `tag-delete`, `tag-list`, `unpublish` |

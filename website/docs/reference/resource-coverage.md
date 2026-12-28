@@ -5,19 +5,15 @@ description: Public products, resources, and actions exposed by ecctl.
 
 # Resource Coverage
 
-This page reflects the public command surface listed by:
+This page summarizes the resources and actions documented on the `main` branch.
+To see the full command list for your installed version, run
 
 ```bash
 ecctl schema --list
 ecctl capabilities --output json
 ```
 
-The sections below list resources and actions by product. Run the command at
-the beginning of a section to reproduce the corresponding list.
-
-This page tracks the `main` branch. An installed release may expose a different
-surface; run `ecctl schema --list <product>` with your installed ecctl to see the
-resources and actions it actually supports.
+Each section includes a command to list that product's resources and actions.
 
 ## ACK
 
@@ -164,7 +160,7 @@ ecctl schema --list sandbox
 
 | Resource | Actions |
 |---|---|
-| `sandbox` | `list`, `get`, `create`, `update`, `delete`, `fork`, `logs`, `metrics`, `pause`, `refresh`, `resume`, `snapshot` |
+| `sandbox` | `list`, `get`, `create`, `update`, `delete`, `logs`, `metrics`, `pause`, `refresh`, `resume`, `snapshot` |
 | `team` | `list`, `get`, `create`, `update`, `delete` |
 | `quota` | `list`, `get`, `update`, `delete` |
 | `template` | `list`, `get`, `create`, `update`, `delete`, `build-logs`, `build-status`, `publish`, `tag-assign`, `tag-delete`, `tag-list`, `unpublish` |

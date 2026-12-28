@@ -159,7 +159,7 @@ ecctl sbx list --filter "metadata.example_run=$RUN_ID"
 
 | 操作 | CLI 行为 | 官方声明 |
 | --- | --- | --- |
-| `refresh`、`fork`、`logs`、`metrics` | 本地拒绝 | logs/metrics 不支持；refresh/fork 未列出 |
+| `refresh`、`logs`、`metrics` | 本地拒绝 | ACS 不支持 logs 和 metrics，兼容表未列出 refresh。 |
 | `create --network`、`create --volume-mount`、`update --network` | 本地拒绝 | network 与 volumes 不支持 |
 | `template create/update/publish/unpublish` | 本地拒绝 | 基础模板以 SandboxSet 资源管理 |
 | `template build-status/build-logs/tag-list/tag-assign/tag-delete` | 本地拒绝 | 不属于 ACS 兼容面 |
@@ -396,7 +396,7 @@ ecctl sbx team delete "$TEAM_ID" --timeout 300s --region cn-hangzhou
 | 沙箱 create/get/list/delete、超时更新 | 官方声明 [2] | 官方声明 [3] |
 | 暂停 / 恢复 | 官方声明（`beta_pause`），依赖集群能力 [2] | 第一代需白名单；第二代默认支持 [3] |
 | 快照与恢复 | 依赖 checkpoint 驱动；官方兼容表未列出；试用指南有历史实测 [2][9] | 需白名单且仅第二代；默认保留 7 天 [3][4] |
-| `refresh` / `fork` | 本地拒绝 [5] | `refresh` 调用成功。对同一运行中沙箱直接执行 `fork`，新旧接入点均返回 HTTP 404。快照创建与恢复实测通过。 |
+| `refresh` | 本地拒绝 [5] | 杭州地域运行中的沙箱实测通过。 |
 | `logs` | 本地拒绝 [5] | 实测返回数组。日志采集使用 Extensions [3]。 |
 | `metrics` | 本地拒绝 [5] | 官方 CLI 文档声明旧版 E2B metrics 端点可用（1 分钟粒度）；新版 Metrics API 暂不支持 [3][6] |
 | `update --network` | 本地拒绝 [5] | 官方声明兼容；未实测 [3] |

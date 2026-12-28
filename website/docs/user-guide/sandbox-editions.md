@@ -172,7 +172,7 @@ metrics, network, lifecycle events, and volumes as unsupported.
 
 | Operation | CLI behavior | Official statement |
 | --- | --- | --- |
-| `refresh`, `fork`, `logs`, `metrics` | Locally rejected | logs/metrics unsupported; refresh/fork not listed |
+| `refresh`, `logs`, `metrics` | Locally rejected | ACS lists logs and metrics as unsupported and does not list refresh. |
 | `create --network`, `create --volume-mount`, `update --network` | Locally rejected | network and volumes unsupported |
 | `template create/update/publish/unpublish` | Locally rejected | Base templates are managed as SandboxSet resources |
 | `template build-status/build-logs/tag-list/tag-assign/tag-delete` | Locally rejected | Not part of the ACS compatibility surface |
@@ -433,7 +433,7 @@ documentation or by a live run in this delivery.
 | Sandbox create/get/list/delete, timeout update | Documented [2] | Documented [3] |
 | Pause / resume | Documented (`beta_pause`), depends on cluster capability [2] | Generation 1 allowlist; generation 2 default [3] |
 | Snapshot and restore | Depends on the checkpoint driver; not in the official table; dated trial observations [2][9] | Allowlist plus generation 2 only; 7-day retention [3][4] |
-| `refresh` / `fork` | Rejected [5] | `refresh` succeeded. The direct `fork` route returned HTTP 404 on both endpoints for the same running sandbox. Snapshot and restore succeeded. |
+| `refresh` | Rejected [5] | Verified on a running sandbox in Hangzhou. |
 | `logs` | Rejected [5] | The API returned an array. Log collection uses Extensions [3]. |
 | `metrics` | Rejected [5] | Legacy E2B metrics endpoint documented at 1-minute granularity; the newer Metrics API is unsupported [3][6] |
 | `update --network` | Rejected [5] | Documented as compatible; not live-verified [3] |

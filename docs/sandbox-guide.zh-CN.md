@@ -249,7 +249,7 @@ RESTORED_ID=$(jq -er '.sandbox.id' restored.json)
 | `update --timeout-seconds` | 已实现 | 已实测 | 已实测 |
 | `pause` / `resume` | 已实现，受服务能力限制 | 二代实测通过 | 已实测，依赖集群能力 |
 | `snapshot` / 从快照创建 | 已实现，受服务能力限制 | 二代实测通过，受账号权限限制 | 已实测管理服务入口，公网恢复受 ALB 超时限制 |
-| `refresh` / `fork` | 已实现，需对应 API | `refresh` 成功，`fork` 在新旧接入点均返回 HTTP 404 | CLI 提前拒绝 |
+| `refresh` | 已实现，需对应 API | 已实测 | CLI 提前拒绝 |
 | `logs` | 已实现 | 实测接口返回数组，未校验日志内容 | CLI 提前拒绝 |
 | `metrics` | 已实现 | CPU/内存可用，磁盘/页缓存占位值不能用作真实指标 | CLI 提前拒绝 |
 | `update --network` | 已实现，需服务支持 | 官方说明成功响应不产生实际变更 | CLI 提前拒绝，包括 TTL 与 network 混合更新 |
