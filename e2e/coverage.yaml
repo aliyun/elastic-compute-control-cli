@@ -538,32 +538,32 @@ resources:
         cancel:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:b209346c3e2af0771be10113b397ec07f490038af215dbb152af70209babe3ee
-          time: "2026-12-28T14:20:57.802318089+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T14:57:22.568368277+08:00"
           reason: case-changed
         create:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:b209346c3e2af0771be10113b397ec07f490038af215dbb152af70209babe3ee
-          time: "2026-12-28T14:20:57.802318089+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T14:57:22.568368277+08:00"
           reason: case-changed
         get:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:b209346c3e2af0771be10113b397ec07f490038af215dbb152af70209babe3ee
-          time: "2026-12-28T14:20:57.802318089+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T14:57:22.568368277+08:00"
           reason: case-changed
         list:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:b209346c3e2af0771be10113b397ec07f490038af215dbb152af70209babe3ee
-          time: "2026-12-28T14:20:57.802318089+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T14:57:22.568368277+08:00"
           reason: case-changed
         logs:
           status: offline
           case: cases/acr/repository-build-record-lifecycle.yaml
-          fingerprint: sha256:b209346c3e2af0771be10113b397ec07f490038af215dbb152af70209babe3ee
-          time: "2026-12-28T14:20:57.802318089+08:00"
+          fingerprint: sha256:99dae93565252e4a520b2cfae5995a7e1ca770035d3714daaa1c5d0da703db63
+          time: "2026-12-28T14:57:22.568368277+08:00"
           reason: case-changed
     chart:
       operations:

@@ -310,6 +310,36 @@ echo '{"build_record_logs":[],"pagination":{"page":1,"page_size":0,"total":-1}}'
 exit 0
 `
 
+// The counterexamples below return a structurally inconsistent first page and
+// a valid page afterward. The inconsistency must stop the poll on the first
+// attempt instead of being tolerated into a later success.
+const pollLogsRowsMismatchThenNonEmptyFake = pollCountingFakeHeader + `
+if (( count <= 1 )); then
+  echo '{"build_record_logs":[],"pagination":{"page":1,"page_size":1,"total":1}}'
+  exit 0
+fi
+echo '` + pollLogsNonEmptyPage + `'
+exit 0
+`
+
+const pollLogsNegativePageSizeThenNonEmptyFake = pollCountingFakeHeader + `
+if (( count <= 1 )); then
+  echo '{"build_record_logs":[],"pagination":{"page":1,"page_size":-1,"total":0}}'
+  exit 0
+fi
+echo '` + pollLogsNonEmptyPage + `'
+exit 0
+`
+
+const pollLogsNonEmptyRowsZeroPageSizeThenNonEmptyFake = pollCountingFakeHeader + `
+if (( count <= 1 )); then
+  echo '{"build_record_logs":[{"line_number":1,"message":"step 1/1 : FROM scratch"}],"pagination":{"page":1,"page_size":0,"total":1}}'
+  exit 0
+fi
+echo '` + pollLogsNonEmptyPage + `'
+exit 0
+`
+
 func pollLogsCaseYAML(poll string) string {
 	return `
 resource: acr/build-record
@@ -320,9 +350,10 @@ steps:
     expect:
       $.build_record_logs: {type: array}
       $.pagination.page: {type: integer}
-      $.pagination.page_size: {type: integer}
+      $.pagination.page_size: {type: integer, ge: 0}
       $.pagination.total: {type: integer, ge: 0}
     assert:
+      - 'len($.build_record_logs) >= $.pagination.page_size && len($.build_record_logs) <= $.pagination.page_size'
       - '$.pagination.page_size >= 1'
 `
 }
@@ -481,5 +512,45 @@ func TestPollTolerateNonToleratedCheckFailureStopsImmediately(t *testing.T) {
 	}
 	if !strings.Contains(step.Error, "poll stopped") || !strings.Contains(step.Error, "poll.tolerate") {
 		t.Fatalf("error = %q, want immediate-stop diagnostics", step.Error)
+	}
+}
+
+// A page whose row count disagrees with page_size is structurally inconsistent:
+// pagination numbers cannot stand in for log lines, and the anomaly must never
+// be treated as a normal empty page or retried into a later valid page.
+func TestPollTolerateLogsRowCountMismatchStopsImmediately(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	for _, tc := range []struct {
+		name   string
+		script string
+	}{
+		{"empty rows with page_size 1", pollLogsRowsMismatchThenNonEmptyFake},
+		{"negative page_size", pollLogsNegativePageSizeThenNonEmptyFake},
+		{"non-empty rows with page_size 0", pollLogsNonEmptyRowsZeroPageSizeThenNonEmptyFake},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, fake, statePath := writePollFixture(t, tc.script, pollLogsCaseYAML(pollLogsToleratePolicy))
+			step := runPollCase(t, dir, fake)
+			if step.Status != report.StatusFail {
+				t.Fatalf("status = %q, want fail: %+v", step.Status, step)
+			}
+			if calls := pollFakeCalls(t, statePath); calls != 1 {
+				t.Fatalf("calls = %d, want 1: an inconsistent page must stop without retrying", calls)
+			}
+			if step.PollAttempts != 1 {
+				t.Fatalf("poll_attempts = %d, want 1", step.PollAttempts)
+			}
+			if !strings.Contains(step.Error, "poll stopped") || !strings.Contains(step.Error, "poll.tolerate") {
+				t.Fatalf("error = %q, want immediate-stop diagnostics", step.Error)
+			}
+			if strings.Contains(step.Error, "poll exhausted") {
+				t.Fatalf("error = %q, must not report exhaustion on an immediate stop", step.Error)
+			}
+			if step.Exit != 0 {
+				t.Fatalf("inconsistent page attempt must keep exit 0: %+v", step)
+			}
+		})
 	}
 }

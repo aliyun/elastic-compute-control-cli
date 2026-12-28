@@ -106,6 +106,50 @@ steps:
 `,
 		},
 		{
+			name: "tolerate keeps row count consistency checks non-tolerated",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.pagination.page_size >= 1'
+    expect:
+      $.logs: {type: array}
+      $.pagination.page_size: {type: integer, ge: 0}
+    assert:
+      - 'len($.logs) >= $.pagination.page_size && len($.logs) <= $.pagination.page_size'
+      - '$.pagination.page_size >= 1'
+`,
+		},
+		{
+			name: "tolerate covering row count consistency check",
+			body: `
+resource: ecs/instance
+steps:
+  - name: read logs
+    run: ecctl ecs instance logs i-1
+    poll:
+      interval: 5s
+      timeout: 60s
+      tolerate:
+        - '$.logs'
+        - '$.pagination.page_size'
+        - '$.pagination.page_size >= 1'
+        - 'len($.logs) >= $.pagination.page_size && len($.logs) <= $.pagination.page_size'
+    expect:
+      $.logs: {type: array}
+      $.pagination.page_size: {type: integer, ge: 0}
+    assert:
+      - 'len($.logs) >= $.pagination.page_size && len($.logs) <= $.pagination.page_size'
+      - '$.pagination.page_size >= 1'
+`,
+			want: true,
+		},
+		{
 			name: "tolerate declared expect path",
 			body: `
 resource: ecs/instance

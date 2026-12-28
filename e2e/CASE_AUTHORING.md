@@ -200,10 +200,19 @@ closure with each fixture's resource, mode, and lifetime.
         - '$.pagination.page_size >= 1'
     expect:
       $.build_record_logs: {type: array}
-      $.pagination.page_size: {type: integer}
+      $.pagination.page_size: {type: integer, ge: 0}
     assert:
+      - 'len($.build_record_logs) >= $.pagination.page_size && len($.build_record_logs) <= $.pagination.page_size'
       - '$.pagination.page_size >= 1'
   ```
+
+  Keep the structural checks non-tolerated: the returned row count must equal
+  `page_size` and `page_size` must be non-negative, so an inconsistent page
+  (empty rows with a positive `page_size`, non-empty rows with `page_size` 0,
+  or a negative `page_size`) fails immediately instead of being waited out.
+  Pagination numbers never stand in for log lines. Compare with `>=` and `<=`
+  rather than `==`: documents decode numbers as `json.Number` while `len()`
+  yields a float, and gval's `==` does not convert between them.
 
   Each `tolerate` entry must name a declared `expect` path or `assert`
   expression of the same step, and at least one declared check must stay
