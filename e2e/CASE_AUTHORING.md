@@ -86,6 +86,14 @@ improve counts.
   needs an owned Team captures its ID and registers teardown on that create
   step; do not move Team creation into generic fixtures until they support the
   same reservation and recovery path.
+- For Speed Edition, set `sandbox_e2b: true` and
+  `cleanup_provider_templates: true` in a serial Sandbox or Template case.
+  The API key belongs to that case's Team and must be created after it.
+  Capture only the key ID and register its delete on the create step.
+  The runner requests the value privately and passes it only to the case's
+  E2B commands and their finalizers. Keep the key out of YAML, captures,
+  reports and journals. Clean up instances, snapshots and templates before
+  the key. Team cleanup runs last.
 - Every fixture node declares `resource: product/resource`, `mode: create` or
   `lookup`, and a lifetime. The default `lifetime: execution` is cleaned after
   one execution unit. Use `lifetime: run` only for compatible resources that

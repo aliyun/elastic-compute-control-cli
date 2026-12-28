@@ -66,6 +66,7 @@ type Options struct {
 	quotaLifecycle          bool                                 // owned Team and Quota commands share one credential binding
 	quotaLifecycleKnown     bool                                 // runCase classified all steps before allocation
 	volumeLifecycle         bool                                 // Team creators use the run-owned Volume fixture credential
+	sandboxE2B              *sandboxE2B                          // private to one sequential case and its finalizers
 	testFixtureSetup        func(*cleanup, map[string]any) error // package tests seed a fake run fixture
 }
 
@@ -223,6 +224,12 @@ func Run(ctx context.Context, opt Options) (*report.Run, error) {
 		}
 	}
 	for _, suite := range suites {
+		if err := suite.ValidateSandboxE2B(); err != nil {
+			return setupErr(err)
+		}
+		if suite.SandboxE2B && !opt.DryRun && (opt.Region != "cn-hangzhou" || opt.CleanupJournal == "") {
+			return setupErr(fmt.Errorf("sandbox_e2b requires cn-hangzhou and a cleanup journal"))
+		}
 		for _, step := range suite.Steps {
 			if step.Local == nil {
 				volumeAction, volumeErr := journalcmd.VolumeMutationAction(step.Run)
@@ -1570,7 +1577,10 @@ func runCase(
 		}
 	}
 	data["team_provider_template_cleanup"] = s.CleanupProviderTemplates
-	if s.Resource == "sandbox/team" || s.Resource == "sandbox/template-cache" || s.Resource == "sandbox/quota" || s.Resource == "sandbox/volume" || s.Resource == "sandbox/api-key" {
+	if s.SandboxE2B {
+		opt.sandboxE2B = &sandboxE2B{}
+	}
+	if s.Resource == "sandbox/team" || s.Resource == "sandbox/template-cache" || s.Resource == "sandbox/quota" || s.Resource == "sandbox/volume" || s.Resource == "sandbox/api-key" || s.SandboxE2B {
 		if err := teamOwnership(data); err != nil {
 			cr.Status, cr.Error = report.StatusError, err.Error()
 			return cr
@@ -2463,7 +2473,7 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 								}
 							}
 							invoked = true
-							res = cl.runCommand(sctx, bound, cmd)
+							res = opt.sandboxE2B.run(sctx, cl, bound, cmd, *scope)
 							if teamItem != nil && volumeTeamPath != "" && journalfile.IsVolumeTeamChildConflict(res) {
 								if err := journalfile.RecordVolumeTeamConflict(sctx, volumeTeamPath, volumeTeamJournal, volumeTeamEntry, bound, res); err != nil {
 									return err
@@ -2812,7 +2822,7 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 			// after the same strict validation used for ordinary teardown.
 			if res.Exit != 0 {
 				if recovery, ok := recoveryDeleteCommand(res.JSON); ok {
-					if err := cl.push(scope, caseScope(data), recovery, st.TeardownRegion, lockKeys); err != nil {
+					if err := cl.pushCaseTeardown(scope, caseScope(data), recovery, st.TeardownRegion, lockKeys, opt.sandboxE2B); err != nil {
 						sr.Status, sr.Error = report.StatusError, "cleanup journal: "+err.Error()
 						return sr, false
 					}
@@ -2847,7 +2857,7 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 					sr.Status, sr.Error = report.StatusError, "Volume Team registration: "+err.Error()
 					return sr, false
 				}
-			} else if err := cl.push(scope, caseScope(data), td, st.TeardownRegion, lockKeys); err != nil {
+			} else if err := cl.pushCaseTeardown(scope, caseScope(data), td, st.TeardownRegion, lockKeys, opt.sandboxE2B); err != nil {
 				sr.Status, sr.Error = report.StatusError, "cleanup journal: "+err.Error()
 				return sr, false
 			}

@@ -53,6 +53,7 @@ type Suite struct {
 	Timeout                  string                       `yaml:"timeout"`                    // optional per-case step timeout override
 	Serial                   bool                         `yaml:"serial"`                     // run outside the parallel pool
 	CleanupProviderTemplates bool                         `yaml:"cleanup_provider_templates"` // clear provider-default Templates before owned Team delete
+	SandboxE2B               bool                         `yaml:"sandbox_e2b"`                // use a case-owned Speed Edition API key
 	Needs                    []string                     `yaml:"needs"`                      // requested shared-stack node IDs; dependencies are included transitively
 	RequiresGlobal           []string                     `yaml:"requires_global"`            // dotted run-level value keys
 	RequiresParams           []string                     `yaml:"requires_params"`            // dotted dynamic parameter keys
@@ -61,6 +62,26 @@ type Suite struct {
 	RegionRequirements       map[string]RegionRequirement `yaml:"region_requirements"`        // additional named region roles
 	Steps                    []Step                       `yaml:"steps"`
 	Path                     string                       `yaml:"-"` // source file, for reports
+}
+
+// ValidateSandboxE2B keeps the one-time credential inside its owned Team's
+// sequential lifecycle. A file::step prefix may end before key creation.
+func (s *Suite) ValidateSandboxE2B() error {
+	if !s.SandboxE2B {
+		return nil
+	}
+	if !s.Serial || s.Execution == ExecutionDAG || !s.CleanupProviderTemplates ||
+		(s.Resource != "sandbox/sandbox" && s.Resource != "sandbox/template") {
+		return fmt.Errorf("sandbox_e2b requires a serial Sandbox or Template lifecycle with owned Team cleanup")
+	}
+	for _, st := range s.Steps {
+		if strings.HasPrefix(strings.TrimSpace(st.Run), "ecctl sandbox api-key create") &&
+			(st.At != "$.api_key" || st.Capture["api_key_id"] != "id" ||
+				st.Teardown != "ecctl sandbox api-key delete {{.api_key_id}} --timeout 5m --output=json") {
+			return fmt.Errorf("sandbox_e2b requires API key ID capture and deletion")
+		}
+	}
+	return nil
 }
 
 // ParameterConstraints narrows dynamic inventory selection for cases whose

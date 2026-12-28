@@ -444,6 +444,9 @@ func checkSuite(rep *Report, suite *scenario.Suite, inputsDir string, resources 
 	if suite.CleanupProviderTemplates && suite.Execution == scenario.ExecutionDAG {
 		rep.add(suite.Path, "", "invalid_provider_template_cleanup", "cleanup_provider_templates requires a sequential lifecycle")
 	}
+	if err := suite.ValidateSandboxE2B(); err != nil {
+		rep.add(suite.Path, "", "invalid_sandbox_e2b", err.Error())
+	}
 	declaredGlobal := map[string]bool{}
 	for _, key := range suite.RequiresGlobal {
 		declaredGlobal[key] = true
@@ -515,7 +518,7 @@ func checkSuite(rep *Report, suite *scenario.Suite, inputsDir string, resources 
 			}
 		}
 		effectiveNeeds = append(effectiveNeeds, st.Needs...)
-		if suite.Resource == "sandbox/team" || suite.Resource == "sandbox/template-cache" || suite.Resource == "sandbox/quota" || suite.Resource == "sandbox/volume" || suite.Resource == "sandbox/api-key" || quotaLifecycle {
+		if suite.Resource == "sandbox/team" || suite.Resource == "sandbox/template-cache" || suite.Resource == "sandbox/quota" || suite.Resource == "sandbox/volume" || suite.Resource == "sandbox/api-key" || suite.SandboxE2B || quotaLifecycle {
 			stepDefined["team_name"] = true
 			stepDefined["team_owner"] = true
 		}
