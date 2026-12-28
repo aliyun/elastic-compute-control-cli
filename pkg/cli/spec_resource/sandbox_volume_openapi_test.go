@@ -41,7 +41,7 @@ func TestSandboxVolumeNestedConfigurationOutputKeepsProviderShape(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			fake := &fakeSpecCaller{responses: tc.responses}
 			run := withCaller(func(_, _ string, resource spec.ResourceSpec, region string, _ func(string) string) (engine.Caller, error) {
-				if resource.Provider != "aliyun" || resource.APIProduct != "FCSandbox" || resource.Resource != "volume" || region != "cn-hangzhou" {
+				if resource.Provider != "aliyun" || resource.APIProduct != "Sandbox" || resource.Resource != "volume" || region != "cn-hangzhou" {
 					t.Fatalf("wrong native Volume route: %+v %q", resource, region)
 				}
 				return fake, nil

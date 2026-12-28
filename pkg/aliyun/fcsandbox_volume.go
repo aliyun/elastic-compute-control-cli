@@ -14,7 +14,7 @@ import (
 )
 
 func (c *OpenAPICaller) isFCSandboxVolume() bool {
-	return c.Resource == "volume" && strings.EqualFold(c.Product, "FCSandbox")
+	return c.Resource == "volume" && isSandboxProduct(c.Product)
 }
 
 // Text parsed from an arbitrary error is a diagnostic, not proof that the

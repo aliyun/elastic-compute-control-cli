@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	defaultDomain   = "cn-hangzhou.e2b.fc.aliyuncs.com"
+	defaultDomain   = "cn-hangzhou." + sandboxDomain
 	defaultTimeout  = 30 * time.Second
 	maxErrorBodyLen = 64 << 10
 	arrayMarker     = "__ecctl_top_level_array_response"
@@ -77,7 +77,7 @@ func NewCaller(getenv func(string) string) (*Caller, error) {
 	return NewCallerWithRegion(context.Background(), "", getenv)
 }
 
-// NewCallerWithRegion uses a supported FC sandbox region only when neither
+// NewCallerWithRegion uses a supported Agent Sandbox region only when neither
 // E2B_API_URL nor E2B_DOMAIN is set. Missing or unsupported regions use Hangzhou.
 func NewCallerWithRegion(ctx context.Context, region string, getenv func(string) string) (*Caller, error) {
 	if getenv == nil {

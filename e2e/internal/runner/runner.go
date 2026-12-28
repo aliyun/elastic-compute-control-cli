@@ -2517,7 +2517,7 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 							if res.Exit != 0 {
 								return fmt.Errorf("raw Team delete did not confirm business success")
 							}
-							if err := acceptedRawTeamDelete(res, bound.Region); err != nil {
+							if err := acceptedRawTeamDelete(res, bound.Region, cmd); err != nil {
 								return err
 							}
 							// Raw code 200 accepts deletion but does not wait for Team

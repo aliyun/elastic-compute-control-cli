@@ -2,24 +2,24 @@
 
 `ecctl sandbox template-cache` and `ecctl sbx template-cache` manage an FC
 Sandbox template's image warming cache. This resource uses Aliyun profile AK/STS
-credentials, a resolved target region, and FCSandbox `2026-05-09` ROA. It does
+credentials, a resolved target region, and Sandbox `2026-08-20` ROA. It does
 not use the E2B API key or change the default `sandbox` and `sandbox template`
 routes. Native templates are managed with `sandbox template --openapi`; create a
 Template Cache only after that template's `build_status` is `ready`.
 
-| CLI action | FC API and ROA path | Scope |
+| CLI action | Sandbox API and ROA path | Scope |
 |---|---|---|
-| `create` | `POST /pop/2026-05-09/template-caches` (`CreateTemplateCache`) | JSON `teamID`, `templateID` |
-| `get` | `GET /pop/2026-05-09/template-caches/{templateID}` (`DescribeTemplateCache`) | query `teamID` |
-| `list` | `GET /pop/2026-05-09/template-caches` (`ListTemplateCache`) | query `teamID`, `templateID`, `status`, `maxResults`, `nextToken` |
-| `delete` | `DELETE /pop/2026-05-09/template-caches/{templateID}` (`DeleteTemplateCache`) | query `teamID` |
+| `create` | `POST /pop/2026-08-20/template-caches` (`CreateTemplateCache`) | JSON `teamID`, `templateID` |
+| `get` | `GET /pop/2026-08-20/template-caches/{templateID}` (`DescribeTemplateCache`) | query `teamID` |
+| `list` | `GET /pop/2026-08-20/template-caches` (`ListTemplateCache`) | query `teamID`, `templateID`, `status`, `maxResults`, `nextToken` |
+| `delete` | `DELETE /pop/2026-08-20/template-caches/{templateID}` (`DeleteTemplateCache`) | query `teamID` |
 
 The cache has no separate ID: output `id` and `template_id` both contain the
 FC `templateID`. Provide `--team-id` to keep an operation in the intended Team.
 The API metadata does not mark Team ID mandatory, so the CLI also permits the
 service's default Team behavior. It requires a region from `--region`, the
 environment, or the selected profile, and uses
-`fcsandbox.<region>.aliyuncs.com`. Cache state and capacity are regional.
+`sandbox.<region>.aliyuncs.com`. Cache state and capacity are regional.
 
 ```bash
 ecctl sbx template-cache create --template-id <template-id> --team-id <team-id> --region cn-beijing
@@ -44,6 +44,11 @@ use `get` to determine whether a cache exists before repeating `create`.
 The template's own build status is never used as the cache state. `progress`
 is display data, not a readiness signal.
 
+Use a custom template eligible for manual warming. The platform already warms
+built-in templates and generation 2 templates based on official public runtime
+images. For those templates, the service rejects a manual request with
+`InvalidParameter`. See the [template cache guide](https://help.aliyun.com/zh/agent-sandbox/template-cache).
+
 ## `ecctl sandbox template-cache delete`
 
 Delete waits by default until `DescribeTemplateCache` explicitly reports
@@ -57,7 +62,7 @@ business template as part of cache cleanup.
 ## `ecctl sandbox template-cache get`
 
 Get exposes `status`, `status_reason`, `progress`, `image_digest`,
-`image_size_mb`, `created_time`, and `ready_time`. The 2026-05-09 contract has
+`image_size_mb`, `created_time`, and `ready_time`. The 2026-08-20 contract has
 five canonical case-sensitive cache states: `InProgress`, `Success`, `Failed`,
 `Deleting`, and `Evicted`. A provider `ready` response is normalized to
 `Success`, and Describe `creating` to `InProgress`; other unknown states remain
@@ -90,11 +95,8 @@ unattended replay cannot consume the delete or its parent finalizers until an
 operator reconciles the cache's actual state. An immediate not-found read does
 not prove that an accepted create will never appear. The four registry
 operations are `live-pass` for the exact authorized lifecycle case recorded in
-`e2e/coverage.yaml`; default tests do not call FC. The API basis is the
-[official 2026-05-09 metadata](https://api.aliyun.com/meta/v1/products/FCSandbox/versions/2026-05-09/api-docs.json)
-(SHA-256 `3f02e1d7cac1670429d93dce730907340d1f0d6faefa777f53229428616df11c`).
-The newer 2026-08-20 guide uses different state spellings and is not this
-resource's wire contract.
+`e2e/coverage.yaml`. Default tests run offline against the bundled
+[Sandbox 2026-08-20 metadata](https://api.aliyun.com/meta/v1/products/Sandbox/versions/2026-08-20/api-docs.json).
 
 For a run-owned pending Cache finalizer, `ecctl-e2e sweep
 reconcile-template-cache JOURNAL` is an explicit step before `sweep replay`.

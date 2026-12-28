@@ -29,6 +29,11 @@ func TestIdentifyBackend(t *testing.T) {
 		fc, wantErr bool
 		calls       []string
 	}{
+		{name: "Agent Sandbox API", host: "API.CN-BEIJING.SANDBOX.ALIYUNCS.COM.", fc: true},
+		{name: "Agent Sandbox CNAME", host: "api.custom.example", fc: true, calls: []string{"api.custom.example"}, answers: map[string]map[string]string{
+			"api.custom.example": {"api.custom.example": "api.cn-hangzhou.sandbox.aliyuncs.com."},
+		}},
+		{name: "Agent Sandbox lookalike", host: "notsandbox.aliyuncs.com", calls: []string{"notsandbox.aliyuncs.com"}},
 		{name: "FC API", host: "API.CN-BEIJING.E2B.FC.ALIYUNCS.COM.", fc: true},
 		{name: "FC suffix itself", host: fcDomain, fc: true},
 		{name: "native", host: "api.e2b.app"},

@@ -3084,6 +3084,23 @@ func TestSandboxQuotaUpdateRejectsUnownedTarget(t *testing.T) {
 	}
 }
 
+func TestSandboxRawTeamDeleteBindsProductAndTarget(t *testing.T) {
+	for _, product := range []string{"sandbox", "fcsandbox"} {
+		command := "ecctl call " + product + " DeleteTeam --api-param teamID=team-owned --output=json"
+		target, err := teamDeleteTargetForOwnership(command, "cn-hangzhou")
+		if !ownedTeamDeleteCandidate(command) || !rawTeamDeleteCandidate(command) || !possibleRawTeamDelete(strings.Fields(command)) || err != nil || target != "team-owned" {
+			t.Fatalf("unprotected raw delete: %s target=%q err=%v", command, target, err)
+		}
+		result := rawTeamDeleteResult(command, "cn-hangzhou", "200")
+		for _, responseProduct := range []string{"sandbox", "fcsandbox"} {
+			result.JSON.(map[string]any)["product"] = responseProduct
+			if err := acceptedRawTeamDelete(result, "cn-hangzhou", command); (err == nil) != (responseProduct == product) {
+				t.Fatalf("request=%s response=%s err=%v", product, responseProduct, err)
+			}
+		}
+	}
+}
+
 func TestRawDeleteTeamKeepsAttemptedParentBeforeQuotaUpdate(t *testing.T) {
 	cfg, cl, scope, data, suite, path := quotaCleanupHarness(t)
 	deleteCalls := 0

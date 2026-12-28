@@ -1,16 +1,16 @@
 # sandbox quota
 
-`ecctl sandbox quota` and `ecctl sbx quota` manage a team's regional FCSandbox
+`ecctl sandbox quota` and `ecctl sbx quota` manage a team's regional Sandbox
 quota configuration. The resource uses Aliyun profile AK/STS credentials and
-the resolved `fcsandbox.<region>.aliyuncs.com` endpoint. Existing E2B sandbox
+the resolved `sandbox.<region>.aliyuncs.com` endpoint. Existing E2B sandbox
 and default template commands keep their E2B credentials and routing.
 
-| Command | FCSandbox 2026-05-09 ROA | Identifier and input |
+| Command | Sandbox 2026-08-20 ROA | Identifier and input |
 |---|---|---|
-| `get <team-id>` | `DescribeQuota`, `GET /pop/2026-05-09/quotas/tag` | query `tagValue=<team-id>` |
-| `list` | `ListQuota`, `GET /pop/2026-05-09/quotas` | query `maxResults`, `nextToken` |
-| `update <team-id>` | `UpdateQuota`, `PUT /pop/2026-05-09/quotas/tag` | JSON body `tagValue`, `cpuCores`, `memoryGB` |
-| `delete <team-id>` | `DeleteQuota`, `DELETE /pop/2026-05-09/quotas/tag` | query `tagValue=<team-id>` |
+| `get <team-id>` | `DescribeQuota`, `GET /pop/2026-08-20/quotas/tag` | query `tagValue=<team-id>` |
+| `list` | `ListQuota`, `GET /pop/2026-08-20/quotas` | query `maxResults`, `nextToken` |
+| `update <team-id>` | `UpdateQuota`, `PUT /pop/2026-08-20/quotas/tag` | JSON body `tagValue`, `cpuCores`, `memoryGB` |
+| `delete <team-id>` | `DeleteQuota`, `DELETE /pop/2026-08-20/quotas/tag` | query `tagValue=<team-id>` |
 
 `tagValue` is the Team ID, exposed as a positional `<team-id>` on get, update,
 and delete. Both `--cpu-cores` and `--memory-gb` are required for update.
@@ -56,11 +56,11 @@ in the merged result. It verifies a post-delete read before deleting the Team.
 Its cleanup journal only deletes that Team's quota and Team; it must not delete
 an existing business quota.
 
-Source: [official FCSandbox 2026-05-09 API metadata](https://api.aliyun.com/meta/v1/products/FCSandbox/versions/2026-05-09/api-docs.json),
-[DescribeQuota](https://api.aliyun.com/document/FCSandbox/2026-05-09/DescribeQuota),
-[ListQuota](https://api.aliyun.com/document/FCSandbox/2026-05-09/ListQuota),
-[UpdateQuota](https://api.aliyun.com/document/FCSandbox/2026-05-09/UpdateQuota), and
-[DeleteQuota](https://api.aliyun.com/document/FCSandbox/2026-05-09/DeleteQuota).
+Source: [official Sandbox 2026-08-20 API metadata](https://api.aliyun.com/meta/v1/products/Sandbox/versions/2026-08-20/api-docs.json),
+[DescribeQuota](https://api.aliyun.com/document/Sandbox/2026-08-20/DescribeQuota),
+[ListQuota](https://api.aliyun.com/document/Sandbox/2026-08-20/ListQuota),
+[UpdateQuota](https://api.aliyun.com/document/Sandbox/2026-08-20/UpdateQuota), and
+[DeleteQuota](https://api.aliyun.com/document/Sandbox/2026-08-20/DeleteQuota).
 
 ## `ecctl sandbox quota update`
 

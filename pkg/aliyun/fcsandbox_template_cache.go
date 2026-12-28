@@ -11,7 +11,7 @@ import (
 )
 
 func (c *OpenAPICaller) isFCSandboxTemplateCache() bool {
-	return c.Resource == "template-cache" && strings.EqualFold(c.Product, "FCSandbox")
+	return c.Resource == "template-cache" && isSandboxProduct(c.Product)
 }
 
 func templateCacheAbsenceCode(code string) bool {

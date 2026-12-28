@@ -20,7 +20,8 @@ func TestNewCallerUsesStandardE2BEnvironment(t *testing.T) {
 	for _, tt := range []struct {
 		name, api, domain, want string
 	}{
-		{name: "default", want: "https://api.cn-hangzhou.e2b.fc.aliyuncs.com"},
+		{name: "default", want: "https://api.cn-hangzhou.sandbox.aliyuncs.com"},
+		{name: "explicit legacy domain", domain: "cn-hangzhou.e2b.fc.aliyuncs.com", want: "https://api.cn-hangzhou.e2b.fc.aliyuncs.com"},
 		{name: "domain", domain: "example.test", want: "https://api.example.test"},
 		{name: "api URL overrides domain", api: "https://api.e2b.app", domain: "example.test", want: "https://api.e2b.app"},
 	} {
@@ -50,15 +51,15 @@ func TestNewCallerWithRegion(t *testing.T) {
 	previous := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = previous })
 	http.DefaultTransport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
-		if r.URL.String() != fcSandboxEndpointsURL || r.Header.Get("X-API-Key") != "" || r.Header.Get("Authorization") != "" {
+		if r.URL.String() != "https://api.aliyun.com/meta/v1/products/Sandbox/endpoints.json" || r.Header.Get("X-API-Key") != "" || r.Header.Get("Authorization") != "" {
 			t.Fatalf("unexpected metadata request: %s", r.URL)
 		}
 		return testJSONResponse(http.StatusOK, fcRegionMetadata("cn-beijing", "cn-shanghai", "cn-hangzhou", "cn-shenzhen",
-			"cn-hongkong", "ap-southeast-1", "us-east-1", "us-west-1", "cn-future-1")), nil
+			"cn-hongkong", "ap-southeast-1", "ap-northeast-1", "cn-chengdu", "cn-future-1")), nil
 	})
 	for _, region := range []string{
 		"cn-beijing", "cn-shanghai", "cn-hangzhou", "cn-shenzhen",
-		"cn-hongkong", "ap-southeast-1", "us-east-1", "us-west-1", "cn-future-1",
+		"cn-hongkong", "ap-southeast-1", "ap-northeast-1", "cn-chengdu", "cn-future-1",
 		"", "cn-qingdao", "eu-central-1", "../cn-beijing", "cn-beijing.attacker.example",
 	} {
 		t.Run(region, func(t *testing.T) {
@@ -76,7 +77,7 @@ func TestNewCallerWithRegion(t *testing.T) {
 			case "", "cn-qingdao", "eu-central-1", "../cn-beijing", "cn-beijing.attacker.example":
 				wantRegion = "cn-hangzhou"
 			}
-			if got, want := caller.endpoint.String(), "https://api."+wantRegion+".e2b.fc.aliyuncs.com"; got != want {
+			if got, want := caller.endpoint.String(), "https://api."+wantRegion+".sandbox.aliyuncs.com"; got != want {
 				t.Fatalf("endpoint = %q, want %q", got, want)
 			}
 			caller.lookupCNAME = func(context.Context, string) (map[string]string, error) {

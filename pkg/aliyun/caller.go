@@ -370,7 +370,8 @@ func strictProviderProofOperation(req *openAPIRequest) bool {
 		return false
 	}
 	switch {
-	case strings.EqualFold(req.Product, "FCSandbox") && req.Version == "2026-05-09":
+	case strings.EqualFold(req.Product, "Sandbox") && req.Version == "2026-08-20",
+		strings.EqualFold(req.Product, "FCSandbox") && req.Version == "2026-05-09":
 		switch req.ApiName {
 		case "GetVolume", "ListVolumes", "CreateVolume", "UpdateVolume", "DeleteVolume", "GetTeam", "CreateTeam", "DeleteTeam":
 			return true
@@ -574,18 +575,18 @@ func (e *darabonbaExecutor) ExecuteOpenAPI(ctx context.Context, req *openAPIRequ
 				statusCode = http.StatusAccepted
 			}
 		}
-		volumeCreateStatus := strings.EqualFold(req.Product, "FCSandbox") && req.ApiName == "CreateVolume" &&
+		volumeCreateStatus := isSandboxProduct(req.Product) && req.ApiName == "CreateVolume" &&
 			(statusCode == http.StatusCreated || statusCode == http.StatusAccepted)
 		if statusCode != http.StatusOK && !volumeCreateStatus {
 			return nil, fmt.Errorf("cloud proof response has an unexpected HTTP status")
 		}
 	}
-	normalized, err := normalizeDarabonbaResponseForOperation(response, strings.EqualFold(req.Product, "FCSandbox") &&
+	normalized, err := normalizeDarabonbaResponseForOperation(response, isSandboxProduct(req.Product) &&
 		(req.ApiName == "CreateVolume" || req.ApiName == "UpdateVolume" || req.ApiName == "GetVolume" || req.ApiName == "ListVolumes"), strictProviderProofOperation(req))
 	if err != nil {
 		return nil, err
 	}
-	if strings.EqualFold(req.Product, "FCSandbox") && req.ApiName == "CreateVolume" &&
+	if isSandboxProduct(req.Product) && req.ApiName == "CreateVolume" &&
 		(statusCode == http.StatusCreated || statusCode == http.StatusAccepted) {
 		accepted, ok := volumeCreateAcceptance(req, normalized)
 		if !ok || !accepted.AllocationConfirmed {
@@ -1003,7 +1004,12 @@ func sleepWithContext(ctx context.Context, d time.Duration) error {
 }
 
 func (c *OpenAPICaller) commonRequest(operation string, values map[string]any) (*openAPIRequest, error) {
-	product, ok := OpenAPIProductByCode(c.Product, c.Profile.Language)
+	code := c.Product
+	// Explicit raw calls always use the product selected by the caller.
+	if c.Resource != "" && strings.EqualFold(code, "Sandbox") && LegacySandboxRegion(firstNonEmptyString(c.endpointRegion, callerStringMapValue(values, "RegionId"), c.Region)) {
+		code = "FCSandbox"
+	}
+	product, ok := OpenAPIProductByCode(code, c.Profile.Language)
 	if !ok {
 		return nil, ecerrors.Client("UnsupportedProduct", "product "+c.Product+" is not supported")
 	}

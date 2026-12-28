@@ -11,12 +11,9 @@ clean everything up. Every value in angle brackets is a placeholder. The page
 contains no real API keys, account IDs, cluster domains, kubeconfig content, or
 registry credentials.
 
-The examples are compiled from the official documentation and the public
-command surface of the v0.3.0 release, the minimum public release required
-below; that surface is identical on the current `main` build. The FC snapshot
-section also records a targeted live deletion check. Capability notes
-distinguish official documentation, local CLI rejections, live observations,
-and unverified behavior.
+The examples use commands available since v0.3.0. The default endpoints
+described here apply to builds with the Sandbox 2026-08-20 migration.
+Speed Edition test results below are from Hangzhou on 2026-12-28.
 
 ## Edition Mapping
 
@@ -26,7 +23,7 @@ The edition names follow the official
 | Edition | Product | ecctl backend | Data-plane credential | Management entry |
 | --- | --- | --- | --- | --- |
 | Container Edition (容器版) | ACS Agent Sandbox | `ECCTL_SANDBOX_BACKEND=acs` | sandbox-manager API key in `E2B_API_KEY` | Kubernetes SandboxSet plus sandbox-manager HTTP APIs |
-| Speed Edition (极速版) | FC cloud sandbox (FC Agent Sandbox) | `ECCTL_SANDBOX_BACKEND=fc` | FC cloud sandbox API key in `E2B_API_KEY` | E2B-compatible APIs plus native FCSandbox OpenAPI |
+| Speed Edition (极速版) | Agent Sandbox Speed Edition (FC) | `ECCTL_SANDBOX_BACKEND=fc` | FC cloud sandbox API key in `E2B_API_KEY` | E2B-compatible APIs plus native Sandbox OpenAPI |
 
 `ecctl sbx` is an alias of `ecctl sandbox`. Both editions are different from
 `ecctl agentrun sandbox`, which uses the AgentRun OpenAPI. The official E2B
@@ -194,7 +191,7 @@ The Speed Edition has two credential paths:
   `E2B_API_KEY`. Create the key in the Function Compute console or through the
   native OpenAPI below
   ([official key guide](https://help.aliyun.com/zh/functioncompute/create-api-key)).
-- Native FCSandbox OpenAPI operations (`sbx team`, `sbx api-key`, `sbx quota`,
+- Native Sandbox OpenAPI operations (`sbx team`, `sbx api-key`, `sbx quota`,
   `sbx volume`, `sbx template-cache`, and `sbx template --openapi`) use Alibaba
   Cloud profile credentials (AK, STS, or another supported mode) plus a region;
   see [Configuration](../getting-started/configuration.md). They do not use
@@ -205,17 +202,17 @@ key, endpoint, templates, and sandboxes must all belong to the same region:
 
 ```bash
 export ECCTL_SANDBOX_BACKEND=fc
-export E2B_DOMAIN=cn-hangzhou.e2b.fc.aliyuncs.com
-export E2B_API_URL=https://api.cn-hangzhou.e2b.fc.aliyuncs.com
+export E2B_DOMAIN=cn-hangzhou.sandbox.aliyuncs.com
+export E2B_API_URL=https://api.cn-hangzhou.sandbox.aliyuncs.com
 ```
 
 When `E2B_API_URL` and `E2B_DOMAIN` are unset, ecctl derives the endpoint from
 the configured region and validates it against the
-[FCSandbox endpoint metadata](https://api.aliyun.com/meta/v1/products/FCSandbox/endpoints.json),
-falling back to `cn-hangzhou`. Do not hard-code a region list; supported regions
-change. See the
-[usage constraints](https://help.aliyun.com/zh/functioncompute/usage-constraints-of-fc-agent-sandbox)
-for the current list and account limits.
+[Sandbox endpoint metadata](https://api.aliyun.com/meta/v1/products/Sandbox/endpoints.json),
+falling back to `cn-hangzhou`. Native commands use `Sandbox/2026-08-20`.
+Regions listed only by FCSandbox in the bundled metadata keep their regional
+FC endpoints for both APIs. Explicit E2B URLs and domains keep precedence.
+Keep the same account, region, and Team when [switching endpoints](https://help.aliyun.com/en/functioncompute/fc-sandbox-upgrade-to-agent-sandbox-migration-guide).
 
 Enter the data-plane key interactively:
 
@@ -280,8 +277,10 @@ TEMPLATE_ID='<template-id>'
 ecctl sbx template get "$TEMPLATE_ID"
 ```
 
-Optional: build a custom template through the E2B-compatible path. The image
-must be pullable by the service in the same region and include `linux/amd64`:
+To build a custom template through the E2B-compatible path, choose a
+`linux/amd64` image that the service can pull in the same region. Specify
+memory explicitly. In Hangzhou, 2 cores with 2048 MiB worked and 2 cores
+with 1024 MiB failed during the build.
 
 ```bash
 ecctl sbx template create --name example-python --from-image python:3.12 --cpu-count 2 --memory-mb 2048 --timeout 15m
@@ -307,7 +306,9 @@ requirements differ per generation; see
 [building custom image templates](https://help.aliyun.com/zh/functioncompute/build-a-custom-image-template).
 Record `.template.id` from either create output for the cleanup step.
 
-Optional: warm a template image cache for the team, then query it:
+For an eligible custom template, set `TEMPLATE_ID` to its ID before warming
+the cache. Skip this step for built-in templates and generation 2 templates
+using official public runtime images. The platform [warms them automatically](https://help.aliyun.com/zh/agent-sandbox/template-cache).
 
 ```bash
 ecctl sbx template-cache create --template-id "$TEMPLATE_ID" --team-id "$TEAM_ID" --region cn-hangzhou
@@ -384,7 +385,7 @@ ecctl sbx template delete "$FC_TEMPLATE_ID" --openapi --team-id "$TEAM_ID" --reg
 
 ## Speed Edition (FC): Volumes and Cleanup
 
-Volume configurations are managed through the native FCSandbox OpenAPI. The
+Volume configurations are managed through the native Sandbox OpenAPI. The
 E2B Volume API is not part of the FC compatibility path, so do not rely on
 `sbx create --volume-mount` for this backend. Mounting storage into a sandbox
 follows the official Extensions documentation (dynamic OSS mounts and
@@ -432,15 +433,15 @@ documentation or by a live run in this delivery.
 | Sandbox create/get/list/delete, timeout update | Documented [2] | Documented [3] |
 | Pause / resume | Documented (`beta_pause`), depends on cluster capability [2] | Generation 1 allowlist; generation 2 default [3] |
 | Snapshot and restore | Depends on the checkpoint driver; not in the official table; dated trial observations [2][9] | Allowlist plus generation 2 only; 7-day retention [3][4] |
-| `refresh` / `fork` | Rejected [5] | Unverified; not listed [3] |
-| `logs` | Rejected [5] | Not on the compatibility main path; log collection is an Extension [3] |
+| `refresh` / `fork` | Rejected [5] | `refresh` succeeded. The direct `fork` route returned HTTP 404 on both endpoints for the same running sandbox. Snapshot and restore succeeded. |
+| `logs` | Rejected [5] | The API returned an array. Log collection uses Extensions [3]. |
 | `metrics` | Rejected [5] | Legacy E2B metrics endpoint documented at 1-minute granularity; the newer Metrics API is unsupported [3][6] |
 | `update --network` | Rejected [5] | Documented as compatible; not live-verified [3] |
 | `create --network`, `create --volume-mount` | Rejected [5] | Volume API not compatible; create-time network parameters unverified [3] |
 | Template list/get | Documented [2] | Documented [3] |
 | Template create/build | Rejected; base templates are SandboxSet resources [2][5] | Documented image build; `--openapi` exposes generation and FC extensions [3][7] |
-| Template update/publish/unpublish/build-status/build-logs/tag operations | Rejected [5] | Template CRUD documented; individual build and tag paths unverified [3] |
-| Team, API key, quota, volume, template-cache management | sandbox-manager HTTP APIs, not the `sbx` native subresources [8] | Native FCSandbox OpenAPI via `sbx team/api-key/quota/volume/template-cache` and `--openapi` [3][10] |
+| Template update/publish/unpublish/build-status/build-logs/tag operations | Rejected [5] | All passed with a temporary Team and a regional runtime image. |
+| Team, API key, quota, volume, template-cache management | sandbox-manager HTTP APIs, not the `sbx` native subresources [8] | Native Sandbox OpenAPI via `sbx team/api-key/quota/volume/template-cache` and `--openapi` [3][10] |
 | `exec`, files, code interpreter | No CLI commands; E2B SDK [2] | No CLI commands; E2B SDK [3] |
 
 Sources, read on 2026-12-02:

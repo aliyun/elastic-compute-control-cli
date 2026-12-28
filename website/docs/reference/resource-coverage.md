@@ -172,7 +172,7 @@ ecctl schema --list sandbox
 | `template-cache` | `list`, `get`, `create`, `delete` |
 | `volume` | `list`, `get`, `create`, `update`, `delete` |
 
-`sandbox team`, `sandbox quota`, and their `sbx` aliases use regional FCSandbox OpenAPI with Aliyun profile AK/STS. Quota maps a Team ID to CPU cores and memory GB; it supports get, token-paged list, update, and delete of the quota configuration. Template `create`, `get`, `list`, `update`, and `delete` also support native FCSandbox with explicit `--openapi` and a region; the default template route and sandbox operations retain E2B API-key and endpoint semantics. Native template create/update accept runtime/build configuration and wait for build readiness unless `--no-wait` is supplied.
+`sandbox team`, `sandbox quota`, and their `sbx` aliases use regional Sandbox OpenAPI with Aliyun profile AK/STS. Quota maps a Team ID to CPU cores and memory GB; it supports get, token-paged list, update, and delete of the quota configuration. Template `create`, `get`, `list`, `update`, and `delete` also support native Sandbox with explicit `--openapi` and a region; the default template route and sandbox operations retain E2B API-key and endpoint semantics. Native template create/update accept runtime/build configuration and wait for build readiness unless `--no-wait` is supplied.
 
 ## Tag
 

@@ -25,7 +25,7 @@ func NativeTemplateOutputCallerForTest(t *testing.T, responses []string, sdkStat
 		// Waiter tests keep observing the last state, independent of poll rate.
 		fake.response = responses[len(responses)-1]
 	}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
 	if sdkStatus != 0 {
 		profile := testResolvedOpenAPIProfile(t, "cn-hangzhou")
 		executor, err := newDarabonbaExecutor(profile, testCredentialSnapshot(t, profile.Acquirer))
@@ -49,7 +49,7 @@ func NativeTemplateSTSCallerForTest(t *testing.T, expiresAt time.Time) (*OpenAPI
 	if err := os.WriteFile(config, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	caller, err := NewOpenAPICaller("short-sts", config, "FCSandbox", "cn-hangzhou", mapGetenv(map[string]string{"ECCTL_ALIYUN_CONFIG_PATH": filepath.Join(dir, "missing-aliyun.json")}))
+	caller, err := NewOpenAPICaller("short-sts", config, "Sandbox", "cn-hangzhou", mapGetenv(map[string]string{"ECCTL_ALIYUN_CONFIG_PATH": filepath.Join(dir, "missing-aliyun.json")}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func NativeTemplatePaginationCallerForTest(t *testing.T, token, username string)
 		t.Fatal(err)
 	}
 	fake := &fakeOpenAPIExecutor{responses: []string{string(data), `{"code":"200","templates":[],"nextToken":""}`}}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
 	return caller, func() string {
 		if len(fake.requests) != 2 {
 			return "missing second list request"
@@ -83,7 +83,7 @@ func TestNativeTemplateRedactionKeepsReadRetryability(t *testing.T) {
 	for _, auth := range []map[string]any{{"userName": "registry-user"}, {"userName": "i"}, {"password": "i"}, {"userName": "i", "password": "o"}} {
 		for _, action := range []string{"create", "update"} {
 			fake := &fakeOpenAPIExecutor{responses: []string{`{"code":"200","templateID":"tpl-1"}`, "", "", `{"code":"200","requestId":"req-ready","templateID":"tpl-1","teamID":"team-1","status":{"state":"ready"}}`}, callErrors: []error{nil, errors.New("i/o timeout"), errors.New("i/o timeout")}}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake, retryMaxAttempts: 2, sleepFn: func(context.Context, time.Duration) error { return nil }}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake, retryMaxAttempts: 2, sleepFn: func(context.Context, time.Duration) error { return nil }}
 			resource, err := spec.LoadResource("", "sandbox", "template")
 			if err != nil {
 				t.Fatal(err)
@@ -103,7 +103,7 @@ func TestNativeTemplateRedactionKeepsReadRetryability(t *testing.T) {
 func TestNativeTemplateReadAndMutationRetryabilityUsesOriginalError(t *testing.T) {
 	for _, operation := range []string{"GetTemplate", "ListTemplates", "CreateTemplate", "UpdateTemplate"} {
 		fake := &fakeOpenAPIExecutor{callError: errors.New("i/o timeout password=unknown suffix")}
-		caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake, retryMaxAttempts: 1}
+		caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake, retryMaxAttempts: 1}
 		caller.rememberTemplateSecrets(map[string]any{"authConfig": map[string]any{"userName": "i"}}, false)
 		request := map[string]any{}
 		if operation == "GetTemplate" || operation == "UpdateTemplate" {
@@ -129,7 +129,7 @@ func TestNativeTemplateEnvironmentRecoveryDelete(t *testing.T) {
 			dir := t.TempDir()
 			getenv := mapGetenv(map[string]string{"ECCTL_ALIYUN_CONFIG_PATH": filepath.Join(dir, "missing-aliyun.json"), "ALIBABA_CLOUD_ACCESS_KEY_ID": "test-ak", "ALIBABA_CLOUD_ACCESS_KEY_SECRET": "test-secret", "ALIBABA_CLOUD_SECURITY_TOKEN": token})
 			config := filepath.Join(dir, "missing-ecctl.json")
-			caller, err := NewOpenAPICaller("", config, "FCSandbox", "cn-hangzhou", getenv)
+			caller, err := NewOpenAPICaller("", config, "Sandbox", "cn-hangzhou", getenv)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,7 +146,7 @@ func TestNativeTemplateEnvironmentRecoveryDelete(t *testing.T) {
 			}
 			args := app.Payload().RecoveryCommand
 			profile := argAfter(args, "--profile")
-			deletion, err := NewOpenAPICaller(profile, config, "FCSandbox", argAfter(args, "--region"), getenv)
+			deletion, err := NewOpenAPICaller(profile, config, "Sandbox", argAfter(args, "--region"), getenv)
 			if err != nil {
 				t.Fatalf("recovery changed environment selection to %q: %v; argv=%q", profile, err, args)
 			}
@@ -184,7 +184,7 @@ func TestNativeTemplateRecoveryPinsOnlyConfiguredProfiles(t *testing.T) {
 			if tc.ignore {
 				env["ALIBABA_CLOUD_IGNORE_PROFILE"] = "true"
 			}
-			caller, err := NewOpenAPICaller(tc.profile, config, "FCSandbox", "cn-hangzhou", mapGetenv(env))
+			caller, err := NewOpenAPICaller(tc.profile, config, "Sandbox", "cn-hangzhou", mapGetenv(env))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -213,7 +213,7 @@ func TestNativeTemplateAuthCollisionsPreserveProtocol(t *testing.T) {
 	for _, value := range []string{"200", "ready", "tpl-1", "team-1", "req"} {
 		t.Run(value, func(t *testing.T) {
 			fake := &fakeOpenAPIExecutor{responses: []string{`{"code":"200","requestId":"req-create","templateID":"tpl-1"}`, `{"code":"200","requestId":"req-get","templateID":"tpl-1","teamID":"team-1","status":{"state":"ready"}}`}}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
 			result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "create", Timeout: 500 * time.Millisecond, Input: map[string]any{"openapi": true, "name": "native", "team_id": "team-1", "runtime_config": map[string]any{"sandboxConfig": map[string]any{"registryConfig": map[string]any{"authConfig": map[string]any{"userName": value, "password": "private-password"}}}}}})
 			if err != nil || result.ID != "tpl-1" || result.Item["build_status"] != "ready" || result.Item["team_id"] != "team-1" {
 				t.Fatalf("protocol was rewritten for auth %q: result=%+v err=%v", value, result, err)
@@ -226,7 +226,7 @@ func TestNativeTemplateAuthCollisionsPreserveProtocol(t *testing.T) {
 }
 
 func TestNativeTemplateInvalidResponseLocalizationIsDistinct(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200"}`}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: &fakeOpenAPIExecutor{response: `{"code":"200"}`}}
 	_, err := caller.CallRaw(context.Background(), "CreateTemplate", map[string]any{"body.name": "native"})
 	var app *ecerrors.AppError
 	if !errors.As(err, &app) {
@@ -245,7 +245,7 @@ func TestNativeTemplateAuthCollisionRetainsCreateRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	fake := &fakeOpenAPIExecutor{responses: []string{`{"code":"200","templateID":"tpl-1"}`, `{"code":"200","requestId":"req-get","templateID":"tpl-1","teamID":"team-1","status":{"state":"failed","reason":{"message":"pull failed"}}}`}}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: fake}
 	_, err = engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "create", Input: map[string]any{"openapi": true, "name": "native", "team_id": "team-1", "runtime_config": map[string]any{"sandboxConfig": map[string]any{"registryConfig": map[string]any{"authConfig": map[string]any{"password": "200"}}}}}})
 	var app *ecerrors.AppError
 	err = caller.TemplateCreateRecovery(err)
@@ -264,7 +264,7 @@ func TestNativeTemplateSDKRedactionPreservesStructuredEvidence(t *testing.T) {
 			}
 			executor.client.DisableSDKError = &disabled
 			executor.client.HttpClient = sdkErrorHTTPClient{status: 404, body: `{"code":"TemplateNotFound","message":"missing private-sdk-secret","requestId":"req-sdk"}`}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "template", Region: "cn-hangzhou", executor: executor}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "template", Region: "cn-hangzhou", executor: executor}
 			caller.rememberTemplateSecrets(map[string]any{"authConfig": map[string]any{"password": "private-sdk-secret", "userName": "req"}}, false)
 			_, err = caller.CallRaw(context.Background(), "GetTemplate", map[string]any{"templateID": "tpl-1"})
 			var app *ecerrors.AppError

@@ -19,7 +19,7 @@ func TestTemplateCacheSpecContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resource.Provider != "aliyun" || resource.APIProduct != "FCSandbox" || resource.Kind != "regional" {
+	if resource.Provider != "aliyun" || resource.APIProduct != "Sandbox" || resource.Kind != "regional" {
 		t.Fatalf("wrong FC route: provider=%q product=%q kind=%q", resource.Provider, resource.APIProduct, resource.Kind)
 	}
 	if len(resource.Operations) != 4 {

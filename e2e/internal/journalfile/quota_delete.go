@@ -403,7 +403,7 @@ func RawTeamDeleteTarget(command, expectedRegion string) (string, error) {
 			}
 		}
 	}
-	if len(positionals) != 3 || positionals[0] != "call" || !strings.EqualFold(strings.TrimSpace(positionals[1]), "fcsandbox") || !strings.EqualFold(strings.TrimSpace(positionals[2]), "DeleteTeam") {
+	if len(positionals) != 3 || positionals[0] != "call" || !IsSandboxAPIProduct(positionals[1]) || !strings.EqualFold(strings.TrimSpace(positionals[2]), "DeleteTeam") {
 		return "", fmt.Errorf("invalid raw Team delete path")
 	}
 	if region != "" && region != expectedRegion {
@@ -461,4 +461,13 @@ func SandboxQuotaDeleteTarget(command string) (string, error) {
 		}
 	}
 	return id, nil
+}
+
+// IsSandboxAPIProduct matches the two OpenAPI product codes accepted by call.
+func IsSandboxAPIProduct(product string) bool {
+	switch strings.ToLower(strings.TrimSpace(product)) {
+	case "sandbox", "fcsandbox":
+		return true
+	}
+	return false
 }

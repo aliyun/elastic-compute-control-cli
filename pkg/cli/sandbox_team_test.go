@@ -86,7 +86,7 @@ func TestFCSandboxQuotaIsPublicAndUsesProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	fc, ok := caller.(*aliyun.OpenAPICaller)
-	if !ok || fc.Product != "FCSandbox" || fc.Resource != "quota" || fc.Region != "cn-hangzhou" || fc.Profile.Mode != "AK" {
+	if !ok || fc.Product != "Sandbox" || fc.Resource != "quota" || fc.Region != "cn-hangzhou" || fc.Profile.Mode != "AK" {
 		t.Fatalf("quota must use regional Aliyun profile: %T %#v", caller, resource)
 	}
 }
@@ -134,7 +134,7 @@ func TestSandboxTeamProviderDispatch(t *testing.T) {
 		}
 		if name == "team" {
 			fc, ok := caller.(*aliyun.OpenAPICaller)
-			if !ok || resource.Provider != "aliyun" || resource.Kind != "regional" || fc.Product != "FCSandbox" || fc.Resource != "team" || fc.Region != "cn-hangzhou" || fc.Profile.Mode != "AK" {
+			if !ok || resource.Provider != "aliyun" || resource.Kind != "regional" || fc.Product != "Sandbox" || fc.Resource != "team" || fc.Region != "cn-hangzhou" || fc.Profile.Mode != "AK" {
 				t.Fatalf("Team must use regional profile OpenAPI despite E2B overrides: %T %#v", caller, resource)
 			}
 		} else if _, ok := caller.(*e2bapi.Caller); !ok || resource.Provider != "e2b" || resource.Kind != "global" {

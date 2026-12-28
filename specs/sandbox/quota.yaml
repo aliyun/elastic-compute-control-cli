@@ -1,7 +1,7 @@
 schema_version: 2
 product: sandbox
 provider: aliyun
-api_product: FCSandbox
+api_product: Sandbox
 resource: quota
 kind: regional
 display_name: {en: team quota, zh-CN: 团队配额}

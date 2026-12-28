@@ -145,6 +145,11 @@ func TestProviderProofTupleDoesNotCoverUnrelatedAPIs(t *testing.T) {
 	}{
 		{"FCSandbox", "2026-05-09", "GetVolume", true},
 		{"FCSandbox", "2026-05-09", "ListVolumes", true},
+		{"Sandbox", "2026-08-20", "CreateTeam", true},
+		{"Sandbox", "2026-08-20", "GetVolume", true},
+		{"Sandbox", "2026-08-20", "DeleteVolume", true},
+		{"Sandbox", "2026-05-09", "DeleteVolume", false},
+		{"FCSandbox", "2026-08-20", "GetVolume", false},
 		{"ram", "2015-05-01", "CreateRole", true},
 		{"ram", "2015-05-01", "DetachPolicyFromRole", true},
 		{"ram", "2015-05-01", "ListPoliciesForRole", true},

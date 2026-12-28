@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+const sandboxDomain = "sandbox.aliyuncs.com"
 const fcDomain = "e2b.fc.aliyuncs.com"
 const nativeE2BDomain = "e2b.app"
 const backendLookupTimeout = 3 * time.Second
@@ -68,7 +69,7 @@ func (c *Caller) detectBackend(ctx context.Context) backendDetection {
 
 func identifyBackend(ctx context.Context, host string, lookup cnameLookup) (backendDetection, error) {
 	current := normalizeDNSName(host)
-	if domainWithin(current, fcDomain) {
+	if domainWithin(current, sandboxDomain) || domainWithin(current, fcDomain) {
 		return backendDetection{fc: true}, nil
 	}
 	if domainWithin(current, nativeE2BDomain) {
@@ -80,7 +81,7 @@ func identifyBackend(ctx context.Context, host string, lookup cnameLookup) (back
 	seen := map[string]bool{}
 	records := map[string]string{}
 	for hop := 0; hop <= maxCNAMEHops; hop++ {
-		if domainWithin(current, fcDomain) {
+		if domainWithin(current, sandboxDomain) || domainWithin(current, fcDomain) {
 			return backendDetection{fc: true}, nil
 		}
 		if seen[current] {

@@ -1,18 +1,18 @@
 # sandbox volume
 
-`ecctl sandbox volume` and `ecctl sbx volume` manage regional FCSandbox Volume
-configurations through the `2026-05-09` ROA API. They use the selected Aliyun
-profile's AK/STS credential and the resolved `fcsandbox.<region>.aliyuncs.com`
+`ecctl sandbox volume` and `ecctl sbx volume` manage regional Sandbox Volume
+configurations through the `2026-08-20` ROA API. They use the selected Aliyun
+profile's AK/STS credential and the resolved `sandbox.<region>.aliyuncs.com`
 endpoint. The default `sandbox` resource and its `volume_mounts` input remain
-on the existing E2B route; `volume` is an explicit FC OpenAPI subresource.
+on the E2B route. The explicit `volume` subresource uses the Sandbox OpenAPI.
 
 | Command | API and path | Scope and input |
 |---|---|---|
-| `create` | `CreateVolume`, `POST /pop/2026-05-09/volumes` | JSON body `volumeName`, optional `teamID`, storage configuration and `mountConfig` |
-| `delete` | `DeleteVolume`, `DELETE /pop/2026-05-09/volumes/{volumeID}` | path `volumeID`, optional query `teamID` |
-| `get` | `GetVolume`, `GET /pop/2026-05-09/volumes/{volumeID}` | path `volumeID`, optional query `teamID` |
-| `list` | `ListVolumes`, `GET /pop/2026-05-09/volumes` | query filters and token pagination |
-| `update` | `UpdateVolume`, `PUT /pop/2026-05-09/volumes/{volumeID}` | path `volumeID`, required query `teamID` (current Team scope), JSON body with at least one storage or mount configuration |
+| `create` | `CreateVolume`, `POST /pop/2026-08-20/volumes` | JSON body `volumeName`, optional `teamID`, storage configuration and `mountConfig` |
+| `delete` | `DeleteVolume`, `DELETE /pop/2026-08-20/volumes/{volumeID}` | path `volumeID`, optional query `teamID` |
+| `get` | `GetVolume`, `GET /pop/2026-08-20/volumes/{volumeID}` | path `volumeID`, optional query `teamID` |
+| `list` | `ListVolumes`, `GET /pop/2026-08-20/volumes` | query filters and token pagination |
+| `update` | `UpdateVolume`, `PUT /pop/2026-08-20/volumes/{volumeID}` | path `volumeID`, required query `teamID` (current Team scope), JSON body with at least one storage or mount configuration |
 
 Create requires a `--name` because `volumeName` is unique within a Team.
 `--team-id` is optional in the published request schema, but specify it when
@@ -54,25 +54,11 @@ After `UpdateVolume` is accepted, the CLI reads the volume back with
 readback. A business `code` other than `"200"` fails the command; the
 readback preserves the sanitized `requestId` and the provider volume fields.
 
-The observed service contract differs from the published `2026-05-09`
-metadata and documentation, which describe an optional body of `status` and
-`teamID` and a team transfer. Live probing against the Hangzhou endpoint
-showed that the body is required, the service rejects every body Team
-spelling (`teamID`, `teamId`, `team_id`) as an unknown field, and a query
-`teamID` scopes the request to the volume's current Team: a configuration
-body with the current Team in the query succeeds in place
-(requestId `01A211E3-23D0-5746-8B10-25651BB74A71`), while a different query
-Team returns `NotFound`. A maintainer-supplied production sample agrees
-(requestId `01A1D0BD-B98E-55FD-A6F0-3912C65BA096`: `teamID` outside the ROA
-body, body only `ossVolumeConfig`, HTTP 200, response Team unchanged). The
-service also recognizes a `juiceFSVolumeConfig` body that the pinned metadata
-does not declare, so the service is newer than the metadata pin. The CLI
-models the four configuration objects already declared for `CreateVolume`;
-it does not invent a `juiceFSVolumeConfig` input without a matching metadata
-declaration. Cross-team transfer through `UpdateVolume` is deferred from
-issue #90 pending service-side contract evidence; the maintainer approved
-this same-Team configuration contract on 2026-11-25. The drift baseline
-records the resulting coverage change for the `update_volume` binding.
+The `2026-08-20` schema declares the same Team query scope and configuration
+body used by ecctl. The older `FCSandbox/2026-05-09` metadata described a Team
+transfer, but the service required this same-Team update (issue #90). The
+existing flags cover OSS, AgenticFS, AgenticBucket and mount configuration.
+The new schema's JuiceFS configuration is outside this command surface.
 
 ## `ecctl sandbox volume delete`
 
@@ -147,9 +133,9 @@ Offline unit tests cover request construction, nested JSON, business errors,
 wait states, no-wait, scope, token pagination, and the same-Team update
 readback.
 
-Source: [official FCSandbox 2026-05-09 API metadata](https://api.aliyun.com/meta/v1/products/FCSandbox/versions/2026-05-09/api-docs.json),
-[CreateVolume](https://api.aliyun.com/document/FCSandbox/2026-05-09/CreateVolume),
-[GetVolume](https://api.aliyun.com/document/FCSandbox/2026-05-09/GetVolume),
-[ListVolumes](https://api.aliyun.com/document/FCSandbox/2026-05-09/ListVolumes), and
-[DeleteVolume](https://api.aliyun.com/document/FCSandbox/2026-05-09/DeleteVolume), and
-[UpdateVolume](https://api.aliyun.com/document/FCSandbox/2026-05-09/UpdateVolume).
+Source: [official Sandbox 2026-08-20 API metadata](https://api.aliyun.com/meta/v1/products/Sandbox/versions/2026-08-20/api-docs.json),
+[CreateVolume](https://api.aliyun.com/document/Sandbox/2026-08-20/CreateVolume),
+[GetVolume](https://api.aliyun.com/document/Sandbox/2026-08-20/GetVolume),
+[ListVolumes](https://api.aliyun.com/document/Sandbox/2026-08-20/ListVolumes), and
+[DeleteVolume](https://api.aliyun.com/document/Sandbox/2026-08-20/DeleteVolume), and
+[UpdateVolume](https://api.aliyun.com/document/Sandbox/2026-08-20/UpdateVolume).

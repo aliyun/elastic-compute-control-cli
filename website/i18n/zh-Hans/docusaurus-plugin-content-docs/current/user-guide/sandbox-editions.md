@@ -9,9 +9,8 @@ description: 容器版（ACS Agent Sandbox）与极速版（FC 云沙箱）的�
 创建沙箱、查询与状态操作，最后清理全部资源。所有尖括号中的值都是占位符。
 本页不包含任何真实 API Key、账号 ID、集群域名、kubeconfig 内容或私有仓库凭证。
 
-示例依据官方文档与 v0.3.0 发行版的公共命令面整理；v0.3.0 是下文前置条件要求的
-最低公开发行版，该公共面与当前 `main` 构建一致。FC 快照小节还记录了一次专项
-删除实测。下文区分官方文档声明、CLI 本地拒绝、实测记录与未验证行为。
+示例使用自 v0.3.0 起提供的公开命令。下文的默认接入点适用于已迁移到
+`Sandbox/2026-08-20` 的构建。极速版实测记录来自 2026-12-28 的杭州地域。
 
 ## 版本对应关系
 
@@ -22,7 +21,7 @@ description: 容器版（ACS Agent Sandbox）与极速版（FC 云沙箱）的�
 | 版本 | 产品 | ecctl 后端 | 数据面凭证 | 管理入口 |
 | --- | --- | --- | --- | --- |
 | 容器版（Container Edition） | ACS Agent Sandbox | `ECCTL_SANDBOX_BACKEND=acs` | sandbox-manager API Key，写入 `E2B_API_KEY` | Kubernetes SandboxSet 与 sandbox-manager HTTP 接口 |
-| 极速版（Speed Edition） | FC 云沙箱（FC Agent Sandbox） | `ECCTL_SANDBOX_BACKEND=fc` | FC 云沙箱 API Key，写入 `E2B_API_KEY` | E2B 兼容接口与原生 FCSandbox OpenAPI |
+| 极速版（Speed Edition） | FC 云沙箱（FC Agent Sandbox） | `ECCTL_SANDBOX_BACKEND=fc` | FC 云沙箱 API Key，写入 `E2B_API_KEY` | E2B 兼容接口与原生 Sandbox OpenAPI |
 
 `ecctl sbx` 是 `ecctl sandbox` 的别名。两个版本都不同于使用 AgentRun OpenAPI 的
 `ecctl agentrun sandbox`。E2B 官方服务与自托管 E2B（`ECCTL_SANDBOX_BACKEND=e2b`）
@@ -177,7 +176,7 @@ ecctl sbx list --filter "metadata.example_run=$RUN_ID"
 - E2B 兼容数据面使用 FC 云沙箱 API Key，写入 `E2B_API_KEY`。密钥在函数计算
   控制台或下文的原生 OpenAPI 创建
   （[官方密钥文档](https://help.aliyun.com/zh/functioncompute/create-api-key)）。
-- 原生 FCSandbox OpenAPI 操作（`sbx team`、`sbx api-key`、`sbx quota`、
+- 原生 Sandbox OpenAPI 操作（`sbx team`、`sbx api-key`、`sbx quota`、
   `sbx volume`、`sbx template-cache`、`sbx template --openapi`）使用阿里云
   profile 凭证（AK、STS 或其他受支持模式）加地域，见
   [配置](../getting-started/configuration.md)。它们不使用 `E2B_API_KEY`。
@@ -187,15 +186,15 @@ ecctl sbx list --filter "metadata.example_run=$RUN_ID"
 
 ```bash
 export ECCTL_SANDBOX_BACKEND=fc
-export E2B_DOMAIN=cn-hangzhou.e2b.fc.aliyuncs.com
-export E2B_API_URL=https://api.cn-hangzhou.e2b.fc.aliyuncs.com
+export E2B_DOMAIN=cn-hangzhou.sandbox.aliyuncs.com
+export E2B_API_URL=https://api.cn-hangzhou.sandbox.aliyuncs.com
 ```
 
 未设置 `E2B_API_URL` 与 `E2B_DOMAIN` 时，ecctl 按配置地域推导端点，并用
-[FCSandbox 端点元数据](https://api.aliyun.com/meta/v1/products/FCSandbox/endpoints.json)
-校验，失败时回退 `cn-hangzhou`。不要写死地域清单；支持地域会变化。当前清单与
-账号限制见
-[使用约束](https://help.aliyun.com/zh/functioncompute/usage-constraints-of-fc-agent-sandbox)。
+[Sandbox 端点元数据](https://api.aliyun.com/meta/v1/products/Sandbox/endpoints.json)
+校验，失败时回退 `cn-hangzhou`。原生管理命令默认使用 `Sandbox/2026-08-20`。
+内嵌元数据中仅 FCSandbox 发布的地域，两个接口都沿用原地域的 FC 接入点。
+显式指定的 E2B 地址仍然优先。[切换接入点](https://help.aliyun.com/zh/functioncompute/fc-sandbox-upgrade-to-agent-sandbox-migration-guide)时请保持账号、地域和 Team 不变。
 
 交互输入数据面密钥：
 
@@ -256,8 +255,9 @@ TEMPLATE_ID='<template-id>'
 ecctl sbx template get "$TEMPLATE_ID"
 ```
 
-可选：通过 E2B 兼容路径构建自定义模板。镜像须可被同地域服务拉取，并包含
-`linux/amd64`：
+通过 E2B 兼容路径构建自定义模板时，选用同地域服务可拉取的 `linux/amd64`
+镜像，并显式指定内存。杭州实测使用 2 核和 2048 MiB 构建成功，使用 2 核和
+1024 MiB 会被服务端拒绝。
 
 ```bash
 ecctl sbx template create --name example-python --from-image python:3.12 --cpu-count 2 --memory-mb 2048 --timeout 15m
@@ -280,7 +280,9 @@ ecctl sbx template create --name example-fc-native --team-id "$TEAM_ID" --openap
 [构建自定义镜像模板](https://help.aliyun.com/zh/functioncompute/build-a-custom-image-template)。
 记录任一创建输出的 `.template.id`，供清理步骤使用。
 
-可选：为团队预热模板镜像缓存并查询：
+手动预热前，请将 `TEMPLATE_ID` 设为符合条件的自定义模板 ID。内置模板和使用
+官方公共运行时镜像的二代模板由[平台自动预热](https://help.aliyun.com/zh/agent-sandbox/template-cache)，
+请跳过这一步。
 
 ```bash
 ecctl sbx template-cache create --template-id "$TEMPLATE_ID" --team-id "$TEAM_ID" --region cn-hangzhou
@@ -351,7 +353,7 @@ ecctl sbx template delete "$FC_TEMPLATE_ID" --openapi --team-id "$TEAM_ID" --reg
 
 ## 极速版（FC）：存储卷与清理
 
-存储卷配置通过原生 FCSandbox OpenAPI 管理。E2B Volume API 不属于 FC 兼容
+存储卷配置通过原生 Sandbox OpenAPI 管理。E2B Volume API 不属于 FC 兼容
 路径，不要依赖此后端的 `sbx create --volume-mount`。把存储挂载进沙箱遵循官方
 Extensions 文档（动态挂载 OSS、按 Volume 名称挂载）；本页只管理存储卷配置。
 
@@ -394,15 +396,15 @@ ecctl sbx team delete "$TEAM_ID" --timeout 300s --region cn-hangzhou
 | 沙箱 create/get/list/delete、超时更新 | 官方声明 [2] | 官方声明 [3] |
 | 暂停 / 恢复 | 官方声明（`beta_pause`），依赖集群能力 [2] | 第一代需白名单；第二代默认支持 [3] |
 | 快照与恢复 | 依赖 checkpoint 驱动；官方兼容表未列出；试用指南有历史实测 [2][9] | 需白名单且仅第二代；默认保留 7 天 [3][4] |
-| `refresh` / `fork` | 本地拒绝 [5] | 未验证；官方未列出 [3] |
-| `logs` | 本地拒绝 [5] | 不属于兼容主路径；日志采集走 Extensions [3] |
+| `refresh` / `fork` | 本地拒绝 [5] | `refresh` 调用成功。对同一运行中沙箱直接执行 `fork`，新旧接入点均返回 HTTP 404。快照创建与恢复实测通过。 |
+| `logs` | 本地拒绝 [5] | 实测返回数组。日志采集使用 Extensions [3]。 |
 | `metrics` | 本地拒绝 [5] | 官方 CLI 文档声明旧版 E2B metrics 端点可用（1 分钟粒度）；新版 Metrics API 暂不支持 [3][6] |
 | `update --network` | 本地拒绝 [5] | 官方声明兼容；未实测 [3] |
 | `create --network`、`create --volume-mount` | 本地拒绝 [5] | Volume API 不兼容；创建时 network 参数未验证 [3] |
 | 模板 list/get | 官方声明 [2] | 官方声明 [3] |
 | 模板 create/build | 本地拒绝；基础模板为 SandboxSet 资源 [2][5] | 官方声明支持镜像构建；`--openapi` 暴露代际与 FC 扩展 [3][7] |
-| 模板 update/publish/unpublish/build-status/build-logs/tag 操作 | 本地拒绝 [5] | 官方声明模板增删改查兼容；构建与标签具体路径未逐项验证 [3] |
-| Team、API Key、配额、存储卷、模板缓存管理 | sandbox-manager HTTP 接口，不是 `sbx` 原生子资源 [8] | 原生 FCSandbox OpenAPI：`sbx team/api-key/quota/volume/template-cache` 与 `--openapi` [3][10] |
+| 模板 update/publish/unpublish/build-status/build-logs/tag 操作 | 本地拒绝 [5] | 使用临时 Team 和同地域运行时镜像，逐项实测通过。 |
+| Team、API Key、配额、存储卷、模板缓存管理 | sandbox-manager HTTP 接口，不是 `sbx` 原生子资源 [8] | 原生 Sandbox OpenAPI：`sbx team/api-key/quota/volume/template-cache` 与 `--openapi` [3][10] |
 | `exec`、文件、代码解释器 | 无 CLI 命令；使用 E2B SDK [2] | 无 CLI 命令；使用 E2B SDK [3] |
 
 来源，读取于 2026-12-02：

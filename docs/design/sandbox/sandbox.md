@@ -15,37 +15,31 @@
 两者均未设置时，只读复用 ecctl 的地域解析规则：`--region` → `ECCTL_REGION` →
 当前或指定 profile（ecctl 优先于同名 Aliyun CLI profile）→ 阿里云地域环境变量，
 并遵守 `ALIBABA_CLOUD_IGNORE_PROFILE` / `ALIBABACLOUD_IGNORE_PROFILE`。
-若地域受云沙箱支持，使用 `https://api.<region>.e2b.fc.aliyuncs.com`；
-缺少地域、读取配置失败、地域查询失败或地域不受支持时回退 `https://api.cn-hangzhou.e2b.fc.aliyuncs.com`。
+若地域受云沙箱支持，使用 `https://api.<region>.sandbox.aliyuncs.com`；
+缺少地域、读取配置失败、地域查询失败或地域不受支持时回退 `https://api.cn-hangzhou.sandbox.aliyuncs.com`。
 此过程不获取、刷新或写入阿里云凭据。自定义 URL 必须使用 HTTPS，
 仅允许字面量环回地址使用 HTTP。
 
-支持地域从 [OpenAPI Portal 的 FCSandbox 端点元数据](https://api.aliyun.com/meta/v1/products/FCSandbox/endpoints.json)
-匿名获取，读取 `data.endpoints[].regionId` 及其公共端点记录，不维护硬编码地域名单。
-该接口无需阿里云 AccessKey 或 `E2B_API_KEY`。
-[FCSandbox 服务区域页面](https://api.aliyun.com/product/FCSandbox?tab=endpoints)
-读取版本 [overview 元数据](https://api.aliyun.com/meta/v1/products/FCSandbox/versions/2026-05-09/overview.json)
-中的 `endpoints`；2026-09-09 实测其数组与独立端点接口的数组完全一致。
-这里采用独立端点接口，避免绑定 API 版本。
-返回的 `fcsandbox.<region>.aliyuncs.com` 是 OpenAPI 端点，不能作为 E2B API Key 的请求目标；
-确认地域后在本地拼接 `api.<region>.e2b.fc.aliyuncs.com`。
-查询超时为 2 秒，继承命令取消，不跟随重定向，限制响应为 1 MiB，不写入磁盘缓存。
-缺少有效地域、地域已是杭州或显式设置 `E2B_API_URL` / `E2B_DOMAIN` 时跳过查询。
-显式地址保持原有优先级，不受自动地域查询结果限制。
+地域校验使用 [Sandbox 公共端点元数据](https://api.aliyun.com/meta/v1/products/Sandbox/endpoints.json)。
+只校验地域与对应的 `sandbox.<region>.aliyuncs.com` 公网记录，E2B 主机名在本地构造。
+匿名查询限时 2 秒，响应上限 1 MiB，不跟随重定向，不写磁盘缓存。
+杭州、无有效地域或显式指定 E2B 地址时不查询。
 
-2026-09-09 实测元数据返回的 8 个地域与 [云沙箱 API/SDK 使用约束](https://help.aliyun.com/zh/functioncompute/usage-constraints-of-fc-agent-sandbox)
-一致。FC 自身的 `DescribeRegions` 只返回整个 FC 产品的地域，不用于此处判断。
+原生管理命令默认使用 `Sandbox/2026-08-20`。对内嵌元数据中仅
+`FCSandbox/2026-05-09` 发布的地域，原生管理命令和默认 E2B 路由均保留
+原地域的旧版接入点。显式配置的旧 E2B 域名仍有效。请求发送后不会跨产品重试。
+切换时保持原账号、地域和 Team，参见[官方迁移指南](https://help.aliyun.com/zh/functioncompute/fc-sandbox-upgrade-to-agent-sandbox-migration-guide)。
 
 官方契约：
 
 - [E2B CLI](https://docs.e2b.dev/cli)
 - [E2B OpenAPI](https://github.com/e2b-dev/E2B/blob/main/spec/openapi.yml)
 
-同一产品下的 `ecctl sandbox team`（`sbx team`）使用独立的 FCSandbox
+同一产品下的 `ecctl sandbox team`（`sbx team`）使用独立的 Sandbox
 OpenAPI AK/STS 凭证及目标地域；本资源继续使用上述 E2B 路由和凭证。
 详见 [Team 路由说明](team.md)。
 
-模板的五个共有操作另可通过 `--openapi` 选择原生 FC Template API；
+模板的五个共有操作另可通过 `--openapi` 选择原生 Sandbox Template API，
 该选项不改变本 sandbox 资源或默认 E2B 模板的路由。见 [Template](template.md)。
 
 ## 资源操作

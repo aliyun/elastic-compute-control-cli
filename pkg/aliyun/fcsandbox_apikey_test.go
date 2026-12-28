@@ -16,28 +16,28 @@ import (
 const apiKeyObject = `"apiKeyID":"key-1","apiKeyName":"dev","apiKeyMask":"e2b_xxxx****xxxx","apiKeyValue":"e2b_plaintext_secret","teamID":"team-1","teamName":"dev-team","teamPlan":"eco","resourceGroupID":"rg-1","userID":"12345","username":"user1","source":"","status":"active","createdTime":"2026-01-01T00:00:00Z","expireTime":"2027-01-01T00:00:00Z","lastUsedTime":"2026-02-01T00:00:00Z","ipWhitelist":[{"ipAddress":"203.0.113.10","description":"office"}],"ipBlacklist":[]`
 
 func apiKeyCaller(fake *fakeOpenAPIExecutor) *OpenAPICaller {
-	return &OpenAPICaller{Product: "FCSandbox", Resource: "api-key", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: fake}
+	return &OpenAPICaller{Product: "Sandbox", Resource: "api-key", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: fake}
 }
 
 func TestFCSandboxApiKeyROARequestContract(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "api-key", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "api-key", Region: "cn-hangzhou", Profile: resolvedOpenAPIProfile{Language: "en"}}
 	for _, tc := range []struct {
 		api, method, path string
 		values            map[string]any
 	}{
-		{"CreateApiKey", "POST", "/pop/2026-05-09/api-keys", map[string]any{"body.apiKeyName": "dev", "body.teamID": "team-1"}},
-		{"DescribeApiKey", "GET", "/pop/2026-05-09/api-keys/key-1", map[string]any{"apiKeyID": "key-1"}},
-		{"ListApiKeys", "GET", "/pop/2026-05-09/api-keys", map[string]any{"pageNumber": 1, "pageSize": 50, "teamID": "team-1", "status": "active"}},
-		{"UpdateApiKey", "PUT", "/pop/2026-05-09/api-keys/key-1", map[string]any{"apiKeyID": "key-1", "body.status": "inactive"}},
-		{"DeleteApiKey", "DELETE", "/pop/2026-05-09/api-keys/key-1", map[string]any{"apiKeyID": "key-1"}},
-		{"ResetApiKey", "PUT", "/pop/2026-05-09/api-keys/key-1/reset", map[string]any{"apiKeyID": "key-1"}},
+		{"CreateApiKey", "POST", "/pop/2026-08-20/api-keys", map[string]any{"body.apiKeyName": "dev", "body.teamID": "team-1"}},
+		{"DescribeApiKey", "GET", "/pop/2026-08-20/api-keys/key-1", map[string]any{"apiKeyID": "key-1"}},
+		{"ListApiKeys", "GET", "/pop/2026-08-20/api-keys", map[string]any{"pageNumber": 1, "pageSize": 50, "teamID": "team-1", "status": "active"}},
+		{"UpdateApiKey", "PUT", "/pop/2026-08-20/api-keys/key-1", map[string]any{"apiKeyID": "key-1", "body.status": "inactive"}},
+		{"DeleteApiKey", "DELETE", "/pop/2026-08-20/api-keys/key-1", map[string]any{"apiKeyID": "key-1"}},
+		{"ResetApiKey", "PUT", "/pop/2026-08-20/api-keys/key-1/reset", map[string]any{"apiKeyID": "key-1"}},
 	} {
 		t.Run(tc.api, func(t *testing.T) {
 			req, err := caller.commonRequest(tc.api, tc.values)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "fcsandbox.cn-hangzhou.aliyuncs.com" || req.Version != "2026-05-09" {
+			if req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "sandbox.cn-hangzhou.aliyuncs.com" || req.Version != "2026-08-20" {
 				t.Fatalf("wrong ROA request: %+v", req)
 			}
 			switch tc.api {

@@ -12,22 +12,22 @@ import (
 )
 
 func TestFCSandboxQuotaROARequestContract(t *testing.T) {
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "quota", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "quota", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}}
 	for _, tc := range []struct {
 		api, method, path string
 		values            map[string]any
 	}{
-		{"DescribeQuota", "GET", "/pop/2026-05-09/quotas/tag", map[string]any{"tagValue": "team-1"}},
-		{"ListQuota", "GET", "/pop/2026-05-09/quotas", map[string]any{"maxResults": 2, "nextToken": "page-2"}},
-		{"UpdateQuota", "PUT", "/pop/2026-05-09/quotas/tag", map[string]any{"body.tagValue": "team-1", "body.cpuCores": 32, "body.memoryGB": 64}},
-		{"DeleteQuota", "DELETE", "/pop/2026-05-09/quotas/tag", map[string]any{"tagValue": "team-1"}},
+		{"DescribeQuota", "GET", "/pop/2026-08-20/quotas/tag", map[string]any{"tagValue": "team-1"}},
+		{"ListQuota", "GET", "/pop/2026-08-20/quotas", map[string]any{"maxResults": 2, "nextToken": "page-2"}},
+		{"UpdateQuota", "PUT", "/pop/2026-08-20/quotas/tag", map[string]any{"body.tagValue": "team-1", "body.cpuCores": 32, "body.memoryGB": 64}},
+		{"DeleteQuota", "DELETE", "/pop/2026-08-20/quotas/tag", map[string]any{"tagValue": "team-1"}},
 	} {
 		t.Run(tc.api, func(t *testing.T) {
 			req, err := caller.commonRequest(tc.api, tc.values)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "fcsandbox.cn-beijing.aliyuncs.com" || req.Version != "2026-05-09" {
+			if req.Method != tc.method || req.BuildPath() != tc.path || req.Domain != "sandbox.cn-beijing.aliyuncs.com" || req.Version != "2026-08-20" {
 				t.Fatalf("wrong ROA request: %+v", req)
 			}
 			if tc.api == "UpdateQuota" {
@@ -65,7 +65,7 @@ func TestFCSandboxQuotaWorkflow(t *testing.T) {
 			if tc.action == "delete" {
 				fake.responses = []string{tc.response, `{"code":"ResourceQuotaNotFound","message":"gone","requestId":"req-absent"}`}
 			}
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "quota", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: fake}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "quota", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: fake}
 			result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: tc.action, Input: tc.input})
 			if err != nil {
 				t.Fatal(err)
@@ -104,7 +104,7 @@ func TestFCSandboxQuotaListAcceptsSmallerResponsePages(t *testing.T) {
 		`{"code":"200","requestId":"req-1","maxResults":10,"nextToken":"opaque-next","quotas":[{"tagValue":"other-team","cpuCores":1,"memoryGB":2}]}`,
 		`{"code":"200","requestId":"req-2","maxResults":10,"quotas":[{"tagValue":"owned-team","cpuCores":32,"memoryGB":64}]}`,
 	}}
-	caller := &OpenAPICaller{Product: "FCSandbox", Resource: "quota", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: fake}
+	caller := &OpenAPICaller{Product: "Sandbox", Resource: "quota", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: fake}
 	result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{Action: "list", Input: map[string]any{"limit": 100, "all": true}})
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestFCSandboxQuotaRejectsBusinessAndMalformedSuccess(t *testing.T) {
 		{"quota absent HTTP code", "DescribeQuota", `{"code":"404","message":"gone","requestId":"req-1"}`, "NotFound", map[string]any{"tagValue": "team-1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "quota", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "quota", Region: "cn-beijing", Profile: resolvedOpenAPIProfile{Language: "en"}, executor: &fakeOpenAPIExecutor{response: tc.response}}
 			_, err := caller.CallRaw(context.Background(), tc.api, tc.values)
 			var app *ecerrors.AppError
 			if !errors.As(err, &app) || app.Payload().Code != tc.code {
@@ -186,7 +186,7 @@ func TestFCSandboxQuotaHTTPAbsenceIsScopedToDescribe(t *testing.T) {
 		{"UpdateQuota", "ResourceQuotaNotFound", "service"},
 	} {
 		t.Run(tc.api+"/"+tc.code, func(t *testing.T) {
-			caller := &OpenAPICaller{Product: "FCSandbox", Resource: "quota", Region: "cn-beijing", executor: &fakeOpenAPIExecutor{callError: errors.New("SDK.ServerError\nErrorCode: " + tc.code + "\nMessage: missing\nRequestId: req-missing")}}
+			caller := &OpenAPICaller{Product: "Sandbox", Resource: "quota", Region: "cn-beijing", executor: &fakeOpenAPIExecutor{callError: errors.New("SDK.ServerError\nErrorCode: " + tc.code + "\nMessage: missing\nRequestId: req-missing")}}
 			_, err := caller.CallRaw(context.Background(), tc.api, map[string]any{"tagValue": "team-1"})
 			var app *ecerrors.AppError
 			action := ecerrors.ActionFromError(tc.api, err)
