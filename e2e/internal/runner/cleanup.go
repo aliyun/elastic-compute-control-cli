@@ -83,6 +83,7 @@ type cleanupItem struct {
 	volumeFixtureDeleteProtocol       int
 	volumeFixtureDeleteAttempted      bool
 	teamCreateIntent                  *teamCreateIntent
+	subscriptionAudit                 *subscriptionBucketAudit
 }
 
 // ownedTeamChildCleanup reports whether a confirmed Team finalizer must clear
@@ -118,6 +119,9 @@ type cleanup struct {
 	quotaReservations             []*cleanupItem
 	quotaBinding                  *report.QuotaCredentialBinding
 	volumeFixtureBinding          *report.QuotaCredentialBinding
+	subscriptionBaseline          *report.SubscriptionBucketBaseline
+	subscriptionAnchor            *report.SubscriptionBucketAnchor
+	stackInstanceNodes            map[string]string
 	volumeFixtureBucket           string
 	volumeTeamRetirementUncertain bool
 	// Direct reservation unit tests use a fake Team without provisioned OSS/RAM.
@@ -380,10 +384,10 @@ func (c *cleanup) pushPendingCacheCreate(scope *[]*cleanupItem, name, cmd, role 
 }
 
 func (c *cleanup) pushItem(scope *[]*cleanupItem, name, cmd, role string, lockKeys []string, cacheCreatePending, teamCreateConfirmed, quotaBound bool, binding ...*journalfile.TemplateCreateIntent) (*cleanupItem, error) {
-	return c.pushItemWithFixture(scope, name, cmd, role, lockKeys, cacheCreatePending, teamCreateConfirmed, quotaBound, nil, "", nil, binding...)
+	return c.pushItemWithFixture(scope, name, cmd, role, lockKeys, cacheCreatePending, teamCreateConfirmed, quotaBound, nil, "", nil, nil, binding...)
 }
 
-func (c *cleanup) pushItemWithFixture(scope *[]*cleanupItem, name, cmd, role string, lockKeys []string, cacheCreatePending, teamCreateConfirmed, quotaBound bool, teamBinding *report.QuotaCredentialBinding, fixtureKind string, teamIntent *teamCreateIntent, binding ...*journalfile.TemplateCreateIntent) (*cleanupItem, error) {
+func (c *cleanup) pushItemWithFixture(scope *[]*cleanupItem, name, cmd, role string, lockKeys []string, cacheCreatePending, teamCreateConfirmed, quotaBound bool, teamBinding *report.QuotaCredentialBinding, fixtureKind string, teamIntent *teamCreateIntent, subscriptionAudit *subscriptionBucketAudit, binding ...*journalfile.TemplateCreateIntent) (*cleanupItem, error) {
 	if strings.TrimSpace(cmd) == "" {
 		return nil, fmt.Errorf("cleanup finalizer is empty")
 	}
@@ -430,6 +434,10 @@ func (c *cleanup) pushItemWithFixture(scope *[]*cleanupItem, name, cmd, role str
 		return nil, fmt.Errorf("Volume Team finalizer lost its exact create intent")
 	}
 	it := &cleanupItem{scope: name, cmd: cmd, role: role, lockKeys: keys, cacheCreatePending: cacheCreatePending, teamCreateConfirmed: teamCreateConfirmed, quotaBound: quotaBound, volumeTeamBound: teamBinding != nil, volumeTeamBinding: teamBinding, volumeFixtureKind: fixtureKind, volumeFixturePending: fixtureKind != "", teamCreateIntent: teamIntent, teamProviderTemplateCleanup: teamIntent != nil && teamIntent.TeamProviderTemplateCleanup}
+	if subscriptionAudit != nil {
+		auditCopy := *subscriptionAudit
+		it.subscriptionAudit = &auditCopy
+	}
 	if fixtureKind != "" {
 		it.volumeFixtureDispatchProtocol = 1
 	}
@@ -493,9 +501,16 @@ func (c *cleanup) pushItemWithFixture(scope *[]*cleanupItem, name, cmd, role str
 		// Creation ownership outlives a case scope, including --keep runs.
 		c.ownedTemplates = append(c.ownedTemplates, it)
 	}
-	c.manifest = append(c.manifest, report.Resource{
+	manifestEntry := report.Resource{
 		Scope: name, Teardown: cmd, RegionRole: role, Region: cfg.Region, ExecutionID: c.journalMeta.ExecutionID,
-	})
+	}
+	if it.subscriptionAudit != nil {
+		manifestEntry.SubscriptionBucketNodeID = it.subscriptionAudit.nodeID
+		manifestEntry.SubscriptionBucketDeclaredOption = it.subscriptionAudit.declaredOption
+		manifestEntry.SubscriptionBucketStripped = it.subscriptionAudit.stripped
+		manifestEntry.SubscriptionBucketRetainedReason = it.subscriptionAudit.retainedReason
+	}
+	c.manifest = append(c.manifest, manifestEntry)
 	if !cacheCreatePending && !it.volumeFixturePending {
 		err = c.appendJournalItemLocked(it)
 		if err != nil && teamCreateConfirmed {
@@ -797,6 +812,9 @@ func (c *cleanup) journalValues(item *cleanupItem) (report.CleanupJournal, repor
 		journal.QuotaBinding = c.quotaBinding
 		journal.VolumeFixtureBinding = c.volumeFixtureBinding
 		journal.VolumeFixtureBucket = c.volumeFixtureBucket
+		journal.SubscriptionBucketBaseline = c.subscriptionBaseline
+		journal.SubscriptionBucketAnchor = c.subscriptionAnchor
+		journal.StackInstanceNodes = c.stackInstanceNodes
 	}
 	if journal.VolumeFixtureBinding != nil {
 		journal.JournalPath = cleanupJournalPath(c.journal, item.role)
@@ -817,6 +835,12 @@ func (c *cleanup) journalValues(item *cleanupItem) (report.CleanupJournal, repor
 		VolumeFixtureCreateRequestID: item.volumeFixtureCreateRequestID, VolumeFixtureCreateResponseSHA256: item.volumeFixtureCreateResponseSHA256, VolumeFixtureCreateValidated: item.volumeFixtureCreateValidated, VolumeFixtureRoleID: item.volumeFixtureRoleID,
 		VolumeFixturePolicyCreateDate: item.volumeFixturePolicyCreateDate, VolumeFixtureBucketCreationDate: item.volumeFixtureBucketCreationDate,
 		VolumeFixtureDeleteProtocol: item.volumeFixtureDeleteProtocol, VolumeFixtureDeleteAttempted: item.volumeFixtureDeleteAttempted,
+	}
+	if item.subscriptionAudit != nil {
+		entry.SubscriptionBucketNodeID = item.subscriptionAudit.nodeID
+		entry.SubscriptionBucketDeclaredOption = item.subscriptionAudit.declaredOption
+		entry.SubscriptionBucketStripped = item.subscriptionAudit.stripped
+		entry.SubscriptionBucketRetainedReason = item.subscriptionAudit.retainedReason
 	}
 	path := cleanupJournalPath(c.journal, item.role)
 	if c.journalPaths != nil {
@@ -930,6 +954,29 @@ func mergeJournalMetadata(journal *report.CleanupJournal, desired report.Cleanup
 			return fmt.Errorf("Volume fixture journal anchor changed")
 		}
 		journal.JournalPath = desired.JournalPath
+	}
+	if desired.SubscriptionBucketBaseline != nil {
+		if journal.SubscriptionBucketBaseline != nil && !reflect.DeepEqual(journal.SubscriptionBucketBaseline, desired.SubscriptionBucketBaseline) {
+			return fmt.Errorf("cleanup journal subscription bucket baseline changed")
+		}
+		journal.SubscriptionBucketBaseline = desired.SubscriptionBucketBaseline
+	}
+	if desired.SubscriptionBucketAnchor != nil {
+		if journal.SubscriptionBucketAnchor != nil && !reflect.DeepEqual(journal.SubscriptionBucketAnchor, desired.SubscriptionBucketAnchor) {
+			return fmt.Errorf("cleanup journal subscription bucket anchor changed")
+		}
+		journal.SubscriptionBucketAnchor = desired.SubscriptionBucketAnchor
+	}
+	if len(desired.StackInstanceNodes) > 0 {
+		if journal.StackInstanceNodes == nil {
+			journal.StackInstanceNodes = make(map[string]string, len(desired.StackInstanceNodes))
+		}
+		for node, instance := range desired.StackInstanceNodes {
+			if prior, exists := journal.StackInstanceNodes[node]; exists && prior != instance {
+				return fmt.Errorf("cleanup journal stack instance node %q binding changed", node)
+			}
+			journal.StackInstanceNodes[node] = instance
+		}
 	}
 	for _, field := range []struct {
 		name    string

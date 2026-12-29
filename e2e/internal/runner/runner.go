@@ -1044,16 +1044,7 @@ func ossBucketName(runID, executionID string, startedAt time.Time) string {
 }
 
 func resourcePrefix(runName string) string {
-	const maxRunes = 40
-	runes := []rune(strings.TrimSpace(runName))
-	if len(runes) <= maxRunes {
-		return string(runes)
-	}
-	digest := sha256.Sum256([]byte(runName))
-	suffix := fmt.Sprintf("-%x", digest[:4])
-	prefixRunes := runes[:maxRunes-len([]rune(suffix))]
-	prefix := strings.TrimRight(string(prefixRunes), "-")
-	return prefix + suffix
+	return scenario.ResourcePrefix(runName)
 }
 
 func validateStackVolumeCommand(command string) error {
@@ -1327,6 +1318,10 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 			// Let an in-flight acceptance return its ID even on a graceful stop.
 			dispatch = context.WithoutCancel(ctx)
 		}
+		var subscriptionWindowStart time.Time
+		if ps.ID == subscriptionInstanceNodeID {
+			subscriptionWindowStart = cl.prepareSubscriptionBucketBaseline(ctx, stepCfg, opt.StepTimeout)
+		}
 		sctx, cancel := context.WithTimeout(dispatch, opt.StepTimeout)
 		res := execpkg.Run(sctx, stepCfg, cmd)
 		cancel()
@@ -1361,6 +1356,13 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 		// Register teardown as soon as the resource may exist.
 		if ps.Teardown != "" && fixtureKind == "" {
 			td, terr := vars.Render(ps.Teardown, captureInto(data, res, ps.At, ps.Capture))
+			var audit *subscriptionBucketAudit
+			if terr == nil && ps.ID == subscriptionInstanceNodeID {
+				td, audit, terr = stripSubscriptionTeardownOption(td)
+				if terr != nil {
+					terr = fmt.Errorf("strip default OSS bucket delete option: %w", terr)
+				}
+			}
 			if terr != nil {
 				if res.Err == nil && res.Exit == 0 {
 					step.Status, step.Error = report.StatusError, "render teardown: "+terr.Error()
@@ -1368,7 +1370,7 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 					failures[ps.ID] = step.Error
 					continue
 				}
-			} else if err := cl.push(scope, "stack", td, "primary", nil); err != nil {
+			} else if err := cl.pushStackTeardown(scope, "stack", td, "primary", audit); err != nil {
 				step.Status, step.Error = report.StatusError, "cleanup journal: "+err.Error()
 				sc.Steps = append(sc.Steps, step)
 				failures[ps.ID] = step.Error
@@ -1418,6 +1420,10 @@ func provisionStack(ctx context.Context, opt Options, execCfg execpkg.Config, cl
 				failures[ps.ID] = err.Error()
 				continue
 			}
+		}
+		if ps.ID == subscriptionInstanceNodeID {
+			instanceID, _ := stackVars[subscriptionInstanceNodeID].(string)
+			cl.bindSubscriptionBucket(ctx, stepCfg, instanceID, subscriptionWindowStart, stackVars)
 		}
 		if ps.ID == "volume_oss_bucket_info" {
 			if err := validVolumeFixtureBucketInfo(cl, stackVars, res); err != nil {
@@ -2947,7 +2953,7 @@ func runStepUnfenced(ctx context.Context, opt Options, execCfg execpkg.Config, c
 				}
 			} else if teamIntent != nil {
 				confirmed := res.Err == nil && res.Exit == 0
-				_, err = cl.pushItemWithFixture(scope, caseScope(data), td, st.TeardownRegion, lockKeys, false, confirmed, teamIntent.QuotaBinding != nil, teamIntent.VolumeBinding, "", teamIntent)
+				_, err = cl.pushItemWithFixture(scope, caseScope(data), td, st.TeardownRegion, lockKeys, false, confirmed, teamIntent.QuotaBinding != nil, teamIntent.VolumeBinding, "", teamIntent, nil)
 				if err != nil {
 					sr.Status, sr.Error = report.StatusError, "cleanup journal: "+err.Error()
 					return sr, false

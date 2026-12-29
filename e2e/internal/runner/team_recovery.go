@@ -1600,7 +1600,7 @@ func reconcileTeamCreate(cfg execpkg.Config, cl *cleanup, scope *[]*cleanupItem,
 	if err != nil {
 		return err
 	}
-	if _, err := cl.pushItemWithFixture(scope, caseScope(data), command, st.TeardownRegion, locks, false, true, intent.QuotaBinding != nil, intent.VolumeBinding, "", intent); err != nil {
+	if _, err := cl.pushItemWithFixture(scope, caseScope(data), command, st.TeardownRegion, locks, false, true, intent.QuotaBinding != nil, intent.VolumeBinding, "", intent, nil); err != nil {
 		return fmt.Errorf("journal recovered Team: %w; retained recovery intent %s", err, intent.path)
 	}
 	if err := settleVolumeTeamCreate(cl, intent, matchedID); err != nil {

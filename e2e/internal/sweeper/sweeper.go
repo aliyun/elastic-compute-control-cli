@@ -130,6 +130,10 @@ type ReplayOptions struct {
 	Config  execpkg.Config
 	RunID   string
 	Surface string
+	// CasesDir locates the real case YAML used to derive legal run_name
+	// scopes for the subscription delete-option replay gate. Empty uses
+	// "cases", matching the run command default.
+	CasesDir string
 	// Package tests may model an exclusive fake-provider scope.
 	fixtureMutationScope func(report.CleanupJournal, report.Resource, execpkg.Config) bool
 }
@@ -317,6 +321,7 @@ func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, j
 	entries := journal.Entries
 	originalEntries := append([]report.Resource(nil), entries...)
 	result := &Result{}
+	subscriptionGate := &subscriptionReplayGate{journal: journal, casesDir: opt.CasesDir}
 	// Process Volume children before Teams and retire the bucket before its RAM dependencies.
 	order := make([]int, 0, len(entries))
 	for pass := 0; pass < 4; pass++ {
@@ -414,6 +419,14 @@ func replayJournalEntries(ctx context.Context, path string, opt ReplayOptions, j
 			result.Details = append(result.Details, fmt.Sprintf("journal %s: invalid teardown: %v", entry.Scope, err))
 			// The invalid command may be a child whose parents are earlier.
 			break
+		}
+		// Legacy default-oss-bucket delete-option entries are fenced entry by
+		// entry before dispatch; suspicious entries are skipped, never breaking
+		// the rest of the journal.
+		if allowed, reason := subscriptionGate.allow(entry); !allowed {
+			result.Errors++
+			result.Details = append(result.Details, fmt.Sprintf("journal %s: %s", entry.Scope, reason))
+			continue
 		}
 		// A retained Volume fences its ancestors, but independent finalizers
 		// can still pass through their ordinary replay checks.

@@ -490,6 +490,13 @@ provision:
   # unverified; see issue #252) and removes every prerequisite in reverse order
   # after the task case joins. The task itself has no delete API and disappears
   # with the instance refund.
+  # The teardown declares --delete-option default-oss-bucket to record the
+  # cleanup intent, but the runner strips that option before the first durable
+  # journal write: no API can prove current exclusivity of the default bucket
+  # at delete time, so automatic bucket deletion stays disabled and the bucket
+  # is retained for the authorized cleanup-plan (see the IR252-04 cleanup
+  # chapter of docs/design/acr/artifact-subscription-task.md). --timeout 30m
+  # covers the async refund-to-release wait for this fixture only.
   - id: acr_instance_subscription_task
     resource: acr/instance
     mode: create
@@ -501,7 +508,9 @@ provision:
     at: $.instance
     capture:
       acr_instance_subscription_task: id
-    teardown: ecctl acr instance delete {{.acr_instance_subscription_task}} --site cn
+    teardown: >
+      ecctl acr instance delete {{.acr_instance_subscription_task}}
+      --site cn --delete-option default-oss-bucket --timeout 30m
 
   - id: acr_namespace_subscription_task
     resource: acr/namespace

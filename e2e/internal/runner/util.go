@@ -160,7 +160,7 @@ func caseName(s *scenario.Suite) string {
 }
 
 func caseSlug(resource string) string {
-	return strings.ReplaceAll(resource, "/", "-")
+	return scenario.CaseSlug(resource)
 }
 
 func caseScope(data map[string]any) string {

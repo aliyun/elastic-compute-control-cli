@@ -1,0 +1,322 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	execpkg "github.com/aliyun/elastic-compute-control-cli/e2e/internal/exec"
+	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/journalcmd"
+	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/report"
+	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/scenario"
+	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/sweeper"
+)
+
+const subscriptionTestFakeBin = `#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FAKE_LOG"
+case "$*" in
+  *"call sts GetCallerIdentity"*)
+    printf '{"response":{"AccountId":"1234567890123456","IdentityType":"RAMUser","UserId":"234567890123456789"}}\n' ;;
+  *"call oss ListBuckets"*)
+    if [[ "$*" == *'"Marker":"page2"'* ]]; then
+      printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-2"}]},"IsTruncated":"false"}}\n'
+    elif [ -n "$FAKE_TRUNCATE" ]; then
+      printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"true"}}\n'
+    else
+      printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"true","NextMarker":"page2"}}\n'
+    fi ;;
+  *"call oss GetBucketInfo"*)
+    sleep 1.1
+    printf '{"response":{"Bucket":{"Name":"cri-sub123-registry","Location":"oss-cn-hangzhou","CreationDate":"%s","Owner":{"ID":"1234567890123456"}}}}\n' "$(cat "$FAKE_CREATION")" ;;
+  *"acr instance create"*)
+    date -u +%Y-%m-%dT%H:%M:%SZ > "$FAKE_CREATION"
+    printf '{"instance":{"id":"cri-sub123","name":"run-ast","status":"RUNNING"}}\n' ;;
+  *"acr instance delete"*)
+    printf '{"deleted":true}\n' ;;
+  *) printf '{}\n' ;;
+esac
+`
+
+func writeSubscriptionFakeBin(t *testing.T, dir string) (fake, logPath, creationPath string) {
+	t.Helper()
+	fake = filepath.Join(dir, "ecctl")
+	logPath = filepath.Join(dir, "calls.log")
+	creationPath = filepath.Join(dir, "creation")
+	if err := os.WriteFile(fake, []byte(subscriptionTestFakeBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAKE_LOG", logPath)
+	t.Setenv("FAKE_CREATION", creationPath)
+	return fake, logPath, creationPath
+}
+
+func TestStripSubscriptionTeardownOption(t *testing.T) {
+	const rendered = "ecctl acr instance delete cri-sub123 --site cn --delete-option default-oss-bucket --timeout 30m"
+	stripped, audit, err := stripSubscriptionTeardownOption(rendered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stripped != "ecctl acr instance delete cri-sub123 --site cn --timeout 30m" {
+		t.Fatalf("stripped teardown = %q", stripped)
+	}
+	if audit == nil || !audit.stripped || audit.nodeID != subscriptionInstanceNodeID ||
+		audit.declaredOption != defaultOSSBucketDeleteOption || audit.retainedReason != subscriptionBucketRetainedReason {
+		t.Fatalf("audit = %+v", audit)
+	}
+	if err := journalcmd.ValidateDelete(stripped); err != nil {
+		t.Fatalf("stripped teardown is not replayable: %v", err)
+	}
+	if _, _, err := stripSubscriptionTeardownOption("ecctl acr repository delete crr-1 --force"); err == nil {
+		t.Fatal("non-instance-delete teardown was accepted")
+	}
+	if _, _, err := stripSubscriptionTeardownOption("ecctl acr instance delete cri-sub123 --delete-option"); err == nil {
+		t.Fatal("dangling delete option was accepted")
+	}
+	unchanged, noAudit, err := stripSubscriptionTeardownOption("ecctl acr instance delete cri-sub123 --site cn --timeout 30m")
+	if err != nil || noAudit != nil || unchanged != "ecctl acr instance delete cri-sub123 --site cn --timeout 30m" {
+		t.Fatalf("option-less teardown changed: %q audit=%+v err=%v", unchanged, noAudit, err)
+	}
+}
+
+func TestSubscriptionEvidenceAndStripBeforeFirstPersist(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	dir := canonicalCleanupTestDir(t)
+	journalPath := filepath.Join(dir, "cleanup-journal.json")
+	fake, logPath, creationPath := writeSubscriptionFakeBin(t, dir)
+	cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
+	cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, journalPath,
+		report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"},
+		func(string, ...any) {})
+
+	windowStart := cl.prepareSubscriptionBucketBaseline(context.Background(), cfg, 30*time.Second)
+	// The baseline is durable before any create dispatch.
+	body, err := os.ReadFile(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "--delete-option") {
+		t.Fatalf("baseline journal carries a delete option: %s", body)
+	}
+	var persisted report.CleanupJournal
+	if err := json.Unmarshal(body, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.SubscriptionBucketBaseline == nil || !persisted.SubscriptionBucketBaseline.Complete ||
+		len(persisted.SubscriptionBucketBaseline.Buckets) != 2 || persisted.SubscriptionBucketBaseline.PinnedAccountID != "1234567890123456" {
+		t.Fatalf("baseline = %+v", persisted.SubscriptionBucketBaseline)
+	}
+
+	// Simulate the create capture, then register the stripped teardown.
+	if err := os.WriteFile(creationPath, []byte(time.Now().UTC().Format(time.RFC3339)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rendered := "ecctl acr instance delete cri-sub123 --site cn --delete-option default-oss-bucket --timeout 30m"
+	stripped, audit, err := stripSubscriptionTeardownOption(rendered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scope []*cleanupItem
+	if err := cl.pushStackTeardown(&scope, "stack", stripped, "primary", audit); err != nil {
+		t.Fatal(err)
+	}
+	cl.bindSubscriptionBucket(context.Background(), cfg, "cri-sub123", windowStart, map[string]any{
+		subscriptionInstanceNodeID:   "cri-sub123",
+		"acr_custom_domain_instance": "cri-cd9",
+		"acr_instance_privatelink":   "cri-pls9",
+	})
+
+	body, err = os.ReadFile(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "--delete-option") {
+		t.Fatalf("durable journal carries a delete option: %s", body)
+	}
+	var journal report.CleanupJournal
+	if err := json.Unmarshal(body, &journal); err != nil {
+		t.Fatal(err)
+	}
+	if len(journal.Entries) != 1 {
+		t.Fatalf("entries = %+v", journal.Entries)
+	}
+	entry := journal.Entries[0]
+	if entry.Teardown != "ecctl acr instance delete cri-sub123 --site cn --timeout 30m" ||
+		!entry.SubscriptionBucketStripped || entry.SubscriptionBucketDeclaredOption != defaultOSSBucketDeleteOption ||
+		entry.SubscriptionBucketRetainedReason != subscriptionBucketRetainedReason || entry.SubscriptionBucketNodeID != subscriptionInstanceNodeID {
+		t.Fatalf("entry = %+v", entry)
+	}
+	anchor := journal.SubscriptionBucketAnchor
+	if anchor == nil || anchor.InstanceID != "cri-sub123" || anchor.Bucket != "cri-sub123-registry" ||
+		anchor.PinnedCreationDate == "" || anchor.BindingFailureReason != "" || anchor.PinnedAccountID != "1234567890123456" {
+		t.Fatalf("anchor = %+v", anchor)
+	}
+	if journal.StackInstanceNodes["acr_custom_domain_instance"] != "cri-cd9" ||
+		journal.StackInstanceNodes["acr_instance_privatelink"] != "cri-pls9" ||
+		journal.StackInstanceNodes[subscriptionInstanceNodeID] != "cri-sub123" {
+		t.Fatalf("node map = %+v", journal.StackInstanceNodes)
+	}
+
+	// Crash recovery: replay reads the stripped entry and never rebuilds the
+	// option from the audit fields (design counter-example 17a).
+	result, err := sweeper.ReplayJournalWithOptions(context.Background(), journalPath, sweeper.ReplayOptions{
+		Config: cfg, RunID: "run-1", Surface: "public", CasesDir: filepath.Join("..", "..", "cases"),
+	})
+	if err != nil || result == nil || result.Errors != 0 || result.Deleted != 1 {
+		t.Fatalf("replay: result=%+v err=%v", result, err)
+	}
+	calls, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
+		if strings.Contains(line, "--delete-option") || strings.Contains(line, "DeleteObject") || strings.Contains(line, "DeleteBucket") {
+			t.Fatalf("replay dispatched a bucket delete: %q", line)
+		}
+	}
+	if !strings.Contains(string(calls), "acr instance delete cri-sub123 --site cn --timeout 30m") {
+		t.Fatalf("replay did not dispatch the stripped teardown: %s", calls)
+	}
+}
+
+func TestSubscriptionBaselineIncompleteFailClosed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	dir := canonicalCleanupTestDir(t)
+	journalPath := filepath.Join(dir, "cleanup-journal.json")
+	fake, _, creationPath := writeSubscriptionFakeBin(t, dir)
+	t.Setenv("FAKE_TRUNCATE", "1")
+	cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
+	cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, journalPath,
+		report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"},
+		func(string, ...any) {})
+	windowStart := cl.prepareSubscriptionBucketBaseline(context.Background(), cfg, 30*time.Second)
+	if cl.subscriptionBaseline == nil || cl.subscriptionBaseline.Complete || cl.subscriptionBaseline.FailureReason == "" {
+		t.Fatalf("truncated baseline was not recorded incomplete: %+v", cl.subscriptionBaseline)
+	}
+	if err := os.WriteFile(creationPath, []byte(time.Now().UTC().Format(time.RFC3339)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cl.bindSubscriptionBucket(context.Background(), cfg, "cri-sub123", windowStart, map[string]any{subscriptionInstanceNodeID: "cri-sub123"})
+	if cl.subscriptionAnchor == nil || cl.subscriptionAnchor.BindingFailureReason == "" || cl.subscriptionAnchor.PinnedCreationDate != "" {
+		t.Fatalf("incomplete baseline did not block the creation pin: %+v", cl.subscriptionAnchor)
+	}
+	// The instance anchor still identifies the instance for replay attribution.
+	if cl.subscriptionAnchor.InstanceID != "cri-sub123" {
+		t.Fatalf("anchor lost the instance binding: %+v", cl.subscriptionAnchor)
+	}
+}
+
+func TestSubscriptionCreationDateSameSecondReread(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	for _, tc := range []struct {
+		name    string
+		script  string
+		wantErr bool
+	}{
+		{
+			name: "same-second reread pins the older creation",
+			script: `#!/usr/bin/env bash
+n=$(cat "$FAKE_COUNT" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "$FAKE_COUNT"
+if [ "$n" = "1" ]; then cd=$(date -u +%Y-%m-%dT%H:%M:%SZ); else cd=$(date -u -d '2 seconds ago' +%Y-%m-%dT%H:%M:%SZ); fi
+printf '{"response":{"Bucket":{"Name":"cri-sub123-registry","Location":"oss-cn-hangzhou","CreationDate":"%s","Owner":{"ID":"1234567890123456"}}}}\n' "$cd"
+`,
+		},
+		{
+			name: "persistent same-second fails closed",
+			script: `#!/usr/bin/env bash
+cd=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+printf '{"response":{"Bucket":{"Name":"cri-sub123-registry","Location":"oss-cn-hangzhou","CreationDate":"%s","Owner":{"ID":"1234567890123456"}}}}\n' "$cd"
+`,
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := canonicalCleanupTestDir(t)
+			fake := filepath.Join(dir, "ecctl")
+			if err := os.WriteFile(fake, []byte(tc.script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("FAKE_COUNT", filepath.Join(dir, "count"))
+			cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
+			cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, filepath.Join(dir, "journal.json"),
+				report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"}, func(string, ...any) {})
+			cl.subscriptionBaseline = &report.SubscriptionBucketBaseline{Complete: true, PinnedAccountID: "1234567890123456"}
+			windowStart := time.Now().UTC().Add(-5 * time.Second)
+			creation, err := cl.readSubscriptionBucketCreationDate(context.Background(), cfg, "cri-sub123-registry", windowStart)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err=%v wantErr=%v", err, tc.wantErr)
+			}
+			if !tc.wantErr && creation == "" {
+				t.Fatal("creation date was not pinned")
+			}
+		})
+	}
+}
+
+func TestSubscriptionStackWiringStripsOption(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	dir := canonicalCleanupTestDir(t)
+	journalPath := filepath.Join(dir, "cleanup-journal.json")
+	fake, _, _ := writeSubscriptionFakeBin(t, dir)
+	run, err := Run(context.Background(), Options{
+		StackFile:      filepath.Join("..", "..", "fixtures", "stack.yaml"),
+		CleanupJournal: journalPath,
+		RunName:        "ecctl-e2e-run-1",
+		RunID:          "run-1",
+		ExecutionID:    "execution-1",
+		Region:         "cn-hangzhou",
+		Surface:        "public",
+		EcctlBin:       fake,
+		StepTimeout:    30 * time.Second,
+		Keep:           true,
+		Suites: []*scenario.Suite{{
+			Surface:  scenario.SurfacePublic,
+			Resource: "acr/artifact-subscription-task",
+			Path:     "subscription-wiring.yaml",
+			Needs:    []string{subscriptionInstanceNodeID},
+			Steps: []scenario.Step{{
+				Name: "list",
+				Run:  "ecctl acr artifact-subscription-task list --instance {{.stack.acr_instance_subscription_task}}",
+				At:   "$.tasks",
+			}},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Failed() {
+		t.Fatalf("run failed: %+v", run.Cases)
+	}
+	body, err := os.ReadFile(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "--delete-option") {
+		t.Fatalf("wired journal carries a delete option: %s", body)
+	}
+	var journal report.CleanupJournal
+	if err := json.Unmarshal(body, &journal); err != nil {
+		t.Fatal(err)
+	}
+	if len(journal.Entries) != 1 || journal.Entries[0].Teardown != "ecctl acr instance delete cri-sub123 --site cn --timeout 30m" || !journal.Entries[0].SubscriptionBucketStripped {
+		t.Fatalf("entries = %+v", journal.Entries)
+	}
+	if journal.SubscriptionBucketAnchor == nil || journal.SubscriptionBucketAnchor.InstanceID != "cri-sub123" || journal.SubscriptionBucketAnchor.PinnedCreationDate == "" {
+		t.Fatalf("anchor = %+v", journal.SubscriptionBucketAnchor)
+	}
+	if journal.StackInstanceNodes[subscriptionInstanceNodeID] != "cri-sub123" {
+		t.Fatalf("node map = %+v", journal.StackInstanceNodes)
+	}
+}
