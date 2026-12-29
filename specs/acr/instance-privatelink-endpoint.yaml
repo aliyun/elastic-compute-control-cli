@@ -1,0 +1,353 @@
+schema_version: 2
+product: acr
+api_product: cr
+resource: privatelink-endpoint
+parent: instance
+kind: regional
+aliases: [ple]
+display_name:
+  en: instance privatelink-endpoint
+  zh-CN: 实例 PrivateLink 终端节点连接
+description:
+  en: Manage PrivateLink endpoint connections that access an ACR Enterprise Edition instance through a private endpoint service
+  zh-CN: 管理经 PrivateLink 终端节点服务私网访问 ACR 企业版实例的终端节点连接
+examples:
+  - ecctl acr instance privatelink-endpoint create --instance <cri-id> --service <creps-id> --vpc <vpc-id> --sg <sg-id> --zone zone-id=<zone-id>,vswitch=<vsw-id>
+  - ecctl acr instance privatelink-endpoint get <crep-id> --instance <cri-id> --service <creps-id>
+  - ecctl acr instance privatelink-endpoint list --instance <cri-id> --filter service=<creps-id>
+  - ecctl acr instance privatelink-endpoint delete <crep-id> --instance <cri-id> --service <creps-id>
+
+identity:
+  field: id
+  prefix: crep-
+  output_root:
+    one: privatelink_endpoint
+    many: privatelink_endpoints
+
+schema:
+  fields:
+    id:
+      type: string
+      description:
+        en: endpoint connection ID (EndpointId)
+        zh-CN: 终端节点连接 ID（EndpointId）
+    status:
+      type: string
+      enum: [PENDING, CREATING, RUNNING, DELETING, FAILED]
+      description:
+        en: endpoint connection status
+        zh-CN: 终端节点连接状态
+    instance:
+      type: string
+      description:
+        en: ACR Enterprise Edition instance ID (InstanceId)
+        zh-CN: ACR 企业版实例 ID（InstanceId）
+    service:
+      type: string
+      description:
+        en: PrivateLink endpoint service ID (ServiceId)
+        zh-CN: PrivateLink 终端节点服务 ID（ServiceId）
+    vpc:
+      type: string
+      description:
+        en: VPC ID where the endpoint is created (VpcId)
+        zh-CN: 终端节点所在专有网络 ID（VpcId）
+    security_group:
+      type: string
+      description:
+        en: security group ID associated with the endpoint (SecurityGroupId)
+        zh-CN: 终端节点关联的安全组 ID（SecurityGroupId）
+    zones:
+      type: array
+      description:
+        en: zone mappings of the endpoint; each item binds a zone to a vSwitch
+        zh-CN: 终端节点的可用区映射；每项将一个可用区绑定到一个交换机
+      items:
+        type: object
+        fields:
+          zone_id:
+            type: string
+            description:
+              en: zone ID (ZoneId)
+              zh-CN: 可用区 ID（ZoneId）
+          vswitch:
+            type: string
+            description:
+              en: vSwitch ID in the zone (VswitchId)
+              zh-CN: 该可用区内的交换机 ID（VswitchId）
+          ip:
+            type: string
+            description:
+              en: endpoint IP address in the zone (read-only)
+              zh-CN: 终端节点在该可用区的 IP 地址（只读）
+    owner_user_id:
+      type: string
+      description:
+        en: Alibaba Cloud account ID that owns the endpoint (read-only)
+        zh-CN: 终端节点所属阿里云账号 ID（只读）
+    create_time:
+      type: integer
+      description:
+        en: creation time (UNIX timestamp in milliseconds, read-only)
+        zh-CN: 创建时间（毫秒 UNIX 时间戳，只读）
+    modify_time:
+      type: integer
+      description:
+        en: last modification time (UNIX timestamp in milliseconds, read-only)
+        zh-CN: 最近修改时间（毫秒 UNIX 时间戳，只读）
+
+controls:
+  no_wait:
+    type: boolean
+    description:
+      en: return before waiter completion
+      zh-CN: 等待完成前返回
+  timeout:
+    type: duration
+    description:
+      en: wait timeout; defaults to the operation's waiter timeout (create 300s, delete 300s)
+      zh-CN: 等待超时时间；默认取操作 waiter 的超时（create 300s、delete 300s）
+  filter:
+    type: key_value
+    repeatable: true
+    description:
+      en: filter expression key=value
+      zh-CN: 过滤表达式 key=value
+  limit:
+    type: integer
+    default: 30
+    min: 1
+    max: 30
+    description:
+      en: maximum endpoint connections per page (1-30)
+      zh-CN: 每页最多返回的终端节点连接数（1~30）
+  next_token:
+    type: string
+    description:
+      en: token for the next result page
+      zh-CN: 下一页查询 Token
+
+probes:
+  detail:
+    api: GetPrivateLinkEndpoint
+    request:
+      InstanceId: $.instance
+      ServiceId: $.service
+      EndpointId: $.id
+    response:
+      item: $
+      request_id: $.RequestId
+      id: $.EndpointId
+      fields:
+        id: $.EndpointId
+        status: $.Status
+        instance: $.InstanceId
+        service: $.ServiceId
+        vpc: $.VpcId
+        security_group: $.SecurityGroupId
+        owner_user_id: $.OwnerUserId
+        create_time: $.CreateTime
+        modify_time: $.ModifyTime
+        zones:
+          from: $.Zones
+          each:
+            zone_id: $.ZoneId
+            vswitch: $.VswitchId
+            ip: $.Ip
+          default_empty_array: true
+  list:
+    api: ListPrivateLinkEndpoints
+    request:
+      InstanceId: $.instance
+      ServiceId: $.service
+      MaxResults: $.limit
+      NextToken: $.next_token
+    response:
+      items: $.Endpoints
+      total: $.TotalCount
+      next_token: $.NextToken
+      request_id: $.RequestId
+      id: $.EndpointId
+      fields:
+        id: $.EndpointId
+        status: $.Status
+        instance: $.InstanceId
+        service: $.ServiceId
+        vpc: $.VpcId
+        owner_user_id: $.OwnerUserId
+        create_time: $.CreateTime
+        modify_time: $.ModifyTime
+
+waiters:
+  running_after_create:
+    probe: detail
+    target: RUNNING
+    interval: 5s
+    timeout: 300s
+    pending:
+      - field: status
+        values: [PENDING, CREATING]
+    failure:
+      states: [FAILED]
+  absent_after_delete:
+    probe: detail
+    target: absent
+    interval: 5s
+    timeout: 300s
+
+bindings:
+  create_endpoint:
+    api: CreatePrivateLinkEndpoint
+    hooks:
+      before: [normalize_privatelink_zones]
+    request:
+      InstanceId: $.instance
+      ServiceId: $.service
+      SecurityGroupId: $.security_group
+      VpcId: $.vpc
+      Zones:
+        each: $.zones
+        fields:
+          ZoneId: $.zone_id
+          VswitchId: $.vswitch
+    require_all:
+      - request: InstanceId
+      - request: ServiceId
+      - request: SecurityGroupId
+      - request: VpcId
+      - request: Zones
+    id_from: $.EndpointId
+    request_id_from: $.RequestId
+    context_from:
+      status: $.Status
+    wait: running_after_create
+  delete_endpoint:
+    api: DeletePrivateLinkEndpoint
+    request:
+      InstanceId: $.instance
+      ServiceId: $.service
+      EndpointId: $.id
+    require_all:
+      - request: InstanceId
+      - request: ServiceId
+      - request: EndpointId
+    request_id_from: $.RequestId
+    wait: absent_after_delete
+
+operations:
+  create:
+    examples:
+      - ecctl acr instance privatelink-endpoint create --instance <cri-id> --service <creps-id> --vpc <vpc-id> --sg <sg-id> --zone zone-id=<zone-id>,vswitch=<vsw-id>
+      - ecctl acr instance privatelink-endpoint create --instance <cri-id> --service <creps-id> --vpc <vpc-id> --sg <sg-id> --zone zone-id=<zone-a>,vswitch=<vsw-a> --zone zone-id=<zone-b>,vswitch=<vsw-b> --no-wait
+    description:
+      en: Create a PrivateLink endpoint connection in a client VPC
+      zh-CN: 在客户端 VPC 中创建 PrivateLink 终端节点连接
+    help:
+      en: "The endpoint service must already be RUNNING (a VERIFYING service rejects the create with EndpointService.NotReady), the VPC must be in the same region as the instance, and each zone must support PrivateLink. The account must be allowlisted for ACR PrivateLink access control. Creating the endpoint bills PrivateLink endpoint ENIs and traffic. By default the command waits until the connection reaches RUNNING and reads it back; --no-wait returns only id/status without claiming readiness. There is no ClientToken idempotency parameter."
+      zh-CN: "终端节点服务须已处于 RUNNING（VERIFYING 状态的服务会以 EndpointService.NotReady 拒绝创建），VPC 须与实例同地域，且每个可用区须支持 PrivateLink。账号须已加入 ACR PrivateLink 访问控制白名单。创建终端节点按 PrivateLink 终端节点弹性网卡与流量计费。默认等待连接进入 RUNNING 并回读；--no-wait 仅返回 id/status，不声称就绪。API 无 ClientToken 幂等参数。"
+    input:
+      fields:
+        - instance:
+            required: true
+        - service:
+            required: true
+        - security_group:
+            required: true
+            flag_name: sg
+        - vpc:
+            required: true
+        - zones:
+            required: true
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: create_endpoint
+        wait_unless: input.no_wait
+      - probe: detail
+        ids:
+          - $context.id
+        as: final
+        unless: input.no_wait
+      - emit:
+          fields:
+            id: $context.id
+            status: $context.status
+        when: input.no_wait
+  delete:
+    examples:
+      - ecctl acr instance privatelink-endpoint delete <crep-id> --instance <cri-id> --service <creps-id>
+    description:
+      en: Delete a PrivateLink endpoint connection
+      zh-CN: 删除 PrivateLink 终端节点连接
+    help:
+      en: "Delete removes this private access entry only; it has no cascading child resources and no precheck, so there is no --force. Deleting interrupts private access through this endpoint but the connection can be recreated. The API accepts the delete asynchronously; by default the command polls get until the connection is gone (NotFound) and reports deleted. --no-wait reports only request acceptance."
+      zh-CN: "删除仅移除该私网访问入口，无级联子资源、无预检，因此不提供 --force。删除会中断经该终端节点的私网访问，但连接可重建恢复。API 异步受理删除；默认轮询 get 直至连接消失（NotFound）并报告 deleted。--no-wait 仅报告请求已受理。"
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - service:
+            required: true
+      controls:
+        - no_wait
+        - timeout
+    workflow:
+      - binding: delete_endpoint
+        wait_unless: input.no_wait
+      - emit:
+          fields:
+            id: $input.id
+      - emit:
+          deleted: true
+        unless: input.no_wait
+  get:
+    aliases: [show, describe]
+    examples:
+      - ecctl acr instance privatelink-endpoint get <crep-id> --instance <cri-id> --service <creps-id>
+    description:
+      en: Get a PrivateLink endpoint connection
+      zh-CN: 获取 PrivateLink 终端节点连接
+    input:
+      fields:
+        - id:
+            required: true
+            positional: true
+        - instance:
+            required: true
+        - service:
+            required: true
+    workflow:
+      - probe: detail
+        ids:
+          - $input.id
+        as: final
+  list:
+    examples:
+      - ecctl acr instance privatelink-endpoint list --instance <cri-id>
+      - ecctl acr instance privatelink-endpoint list --instance <cri-id> --filter service=<creps-id> --limit 1
+    description:
+      en: List PrivateLink endpoint connections of an instance
+      zh-CN: 列出实例的 PrivateLink 终端节点连接
+    input:
+      fields:
+        - instance:
+            required: true
+      controls:
+        - filter
+        - limit
+        - next_token
+    filters:
+      service:
+        target: service
+    workflow:
+      - probe: list
+        many: true
+    output:
+      fields:
+        privatelink_endpoints: $result.items
+        total: $result.total
+        pagination: $result.pagination

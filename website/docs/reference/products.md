@@ -45,7 +45,7 @@ Manage Container Service for Kubernetes (ACK) clusters across their full lifecyc
 
 Manage Container Registry enterprise edition resources
 
-**15 resources**
+**16 resources**
 
 | Resource | Description |
 |---|---|
@@ -59,6 +59,7 @@ Manage Container Registry enterprise edition resources
 | [event-rule](./resources/acr/event-rule.md) | Manage event center notification rules of an ACR Enterprise Edition instance by instance and RuleId (list rule summaries, derived get, update event type/scope/channel/config, delete, and attach event history) |
 | [instance](./resources/acr/instance.md) | Query Container Registry enterprise edition instances |
 | [namespace](./resources/acr/namespace.md) | Manage Container Registry enterprise edition namespaces |
+| [instance privatelink-endpoint](./resources/acr/instance-privatelink-endpoint.md) | Manage PrivateLink endpoint connections that access an ACR Enterprise Edition instance through a private endpoint service |
 | [instance privatelink-endpoint-service](./resources/acr/instance-privatelink-endpoint-service.md) | Manage PrivateLink endpoint services of Container Registry enterprise edition instances |
 | [repository release](./resources/acr/repository-release.md) | Manage Helm Chart releases (versions) in a Chart repository of an ACR Enterprise Edition instance |
 | [repository](./resources/acr/repository.md) | Manage image repositories in an ACR Enterprise Edition instance |
