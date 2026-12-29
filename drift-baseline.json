@@ -6727,6 +6727,7 @@
       "binding": "delete_to_absent",
       "api": "DeleteSnapshot",
       "parameters": [
+        "DryRun",
         "Force",
         "SnapshotId"
       ],

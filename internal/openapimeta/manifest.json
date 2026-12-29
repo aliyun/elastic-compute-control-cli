@@ -1,18 +1,18 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "ce2b8b2f37eef0c30089f299c710508dbff1eef0",
-  "index_sha256": "db871c5a7c61fbdd361d8e2bed3b9b007a50f65771042783fafe86cd49aad89a",
+  "revision": "67a082c1c06813b0830f2b74e70a07e90d749388",
+  "index_sha256": "4067f475dc631dba4b9796f5cbc8026b9316bcf3c6ab7d04c52031d1f3646231",
   "products": 366,
-  "operations": 28272,
-  "files": 28640,
-  "uncompressed_bytes": 206352830,
+  "operations": 28291,
+  "files": 28659,
+  "uncompressed_bytes": 206657772,
   "default_versions": [
     {
       "code": "acc",
       "canonical_code": "acc",
       "version": "2024-04-02",
-      "operations": 4
+      "operations": 5
     },
     {
       "code": "AccessAnalyzer",
@@ -36,7 +36,7 @@
       "code": "Ada",
       "canonical_code": "ada",
       "version": "2026-07-01",
-      "operations": 42
+      "operations": 48
     },
     {
       "code": "adb",
@@ -396,7 +396,7 @@
       "code": "Cbn",
       "canonical_code": "cbn",
       "version": "2017-09-12",
-      "operations": 171
+      "operations": 172
     },
     {
       "code": "CC5G",
@@ -558,7 +558,7 @@
       "code": "CS",
       "canonical_code": "cs",
       "version": "2015-12-15",
-      "operations": 150
+      "operations": 153
     },
     {
       "code": "csas",
@@ -762,7 +762,7 @@
       "code": "Dysmsapi",
       "canonical_code": "dysmsapi",
       "version": "2018-05-01",
-      "operations": 6
+      "operations": 7
     },
     {
       "code": "Dytnsapi",
@@ -828,7 +828,7 @@
       "code": "Ecs",
       "canonical_code": "ecs",
       "version": "2014-05-26",
-      "operations": 304
+      "operations": 307
     },
     {
       "code": "ecs-workbench",
@@ -1578,7 +1578,7 @@
       "code": "pai-dlc",
       "canonical_code": "pai-dlc",
       "version": "2020-12-03",
-      "operations": 56
+      "operations": 57
     },
     {
       "code": "pai-dsw",
@@ -1962,7 +1962,7 @@
       "code": "Sls",
       "canonical_code": "sls",
       "version": "2020-12-30",
-      "operations": 279
+      "operations": 282
     },
     {
       "code": "Smartag",
