@@ -366,23 +366,90 @@ func TestSubscriptionReplayStackAttribution(t *testing.T) {
 			"acr_instance_subscription_task": subTestAnchorID,
 			"acr_custom_domain_instance":     "cri-cd9",
 			"acr_instance_privatelink":       "cri-pls9",
+			"acr_privatelink_instance":       "cri-pl4",
 		},
 		Entries: []report.Resource{
 			subTestEntry("stack", "ecctl acr instance delete cri-cd9 --site cn --region ap-southeast-1"),
 			subTestEntry("stack", "ecctl acr instance delete cri-pls9 --site cn --timeout 30m"),
 			subTestEntry("stack", "ecctl acr instance delete "+subTestAnchorID+" --site cn --timeout 30m"),
 			subTestEntry("stack", "ecctl acr instance delete cri-pls9 --site cn --delete-option default-oss-bucket --timeout 30m"),
+			subTestEntry("stack", "ecctl acr instance delete cri-pl4 --site cn --timeout 10m"),
+			subTestEntry("stack", "ecctl acr instance delete cri-pl4 --site cn --delete-option default-oss-bucket --timeout 10m"),
 			independent,
 		},
 	}
 	result, dispatched, _ := replaySubscriptionJournal(t, journal, subTestCasesDir)
-	if result.Errors != 1 || result.Deleted != 4 {
+	if result.Errors != 2 || result.Deleted != 5 {
 		t.Fatalf("result=%+v dispatched=%q", result, dispatched)
 	}
 	if !subDispatched(dispatched, "cri-independent2") {
 		t.Fatalf("independent entry was harmed: %q", dispatched)
 	}
 	assertNoBucketDelete(t, dispatched)
+}
+
+// TestSubscriptionReplayFourthStackNode proves compatibility with the canonical
+// PrivateLink refund finalizer added by main 3d7b5edf (design counter-example 30,
+// ninth round). The canonical --region refund entry is reconciled by the journal
+// ACR gate before this gate (Errors+break, zero dispatch); a non-canonical
+// option entry without --region targeting the fourth node is isolated here; and
+// the existing instance / artifact-build-rule teardowns (no --region) keep their
+// independent behavior because the main classifier does not match them.
+func TestSubscriptionReplayFourthStackNode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	t.Run("canonical fourth-node refund is reconciled before replay", func(t *testing.T) {
+		canonical := subTestEntry("stack", "ecctl acr instance delete cri-pl4 --site cn --region cn-beijing --timeout 10m --delete-option default-oss-bucket")
+		journal := report.CleanupJournal{
+			SubscriptionBucketAnchor: subTestAnchor(),
+			StackInstanceNodes:       map[string]string{"acr_instance_subscription_task": subTestAnchorID, "acr_privatelink_instance": "cri-pl4"},
+			Entries:                  []report.Resource{canonical},
+		}
+		result, dispatched, remaining := replaySubscriptionJournal(t, journal, subTestCasesDir)
+		if result.Errors != 1 || result.Deleted != 0 || strings.TrimSpace(dispatched) != "" {
+			t.Fatalf("canonical refund was dispatched: result=%+v dispatched=%q", result, dispatched)
+		}
+		if len(remaining.Entries) != 1 || remaining.Entries[0].Teardown != canonical.Teardown {
+			t.Fatalf("canonical refund was not retained for reconciliation: %+v", remaining.Entries)
+		}
+		assertNoBucketDelete(t, dispatched)
+	})
+	t.Run("non-canonical fourth-node option is isolated", func(t *testing.T) {
+		independent := realCaseOptionEntry(t, "acr/artifact-build-rule", "cri-independent2")
+		nonCanonical := subTestEntry("stack", "ecctl acr instance delete cri-pl4 --site cn --delete-option default-oss-bucket --timeout 10m")
+		journal := report.CleanupJournal{
+			SubscriptionBucketAnchor: subTestAnchor(),
+			StackInstanceNodes:       map[string]string{"acr_instance_subscription_task": subTestAnchorID, "acr_privatelink_instance": "cri-pl4"},
+			Entries:                  []report.Resource{nonCanonical, independent},
+		}
+		result, dispatched, remaining := replaySubscriptionJournal(t, journal, subTestCasesDir)
+		if result.Errors != 1 || result.Deleted != 1 {
+			t.Fatalf("result=%+v dispatched=%q", result, dispatched)
+		}
+		if !subDispatched(dispatched, "cri-independent2") {
+			t.Fatalf("independent entry was harmed: %q", dispatched)
+		}
+		if len(remaining.Entries) != 1 || remaining.Entries[0].Teardown != nonCanonical.Teardown {
+			t.Fatalf("non-canonical fourth-node option was not retained: %+v", remaining.Entries)
+		}
+		assertNoBucketDelete(t, dispatched)
+	})
+	t.Run("independent case teardowns without region keep original behavior", func(t *testing.T) {
+		instanceEntry := realCaseOptionEntry(t, "acr/instance", "cri-independent1")
+		ruleEntry := realCaseOptionEntry(t, "acr/artifact-build-rule", "cri-independent2")
+		journal := report.CleanupJournal{
+			SubscriptionBucketAnchor: subTestAnchor(),
+			Entries:                  []report.Resource{instanceEntry, ruleEntry},
+		}
+		result, dispatched, _ := replaySubscriptionJournal(t, journal, subTestCasesDir)
+		if result.Errors != 0 || result.Deleted != 2 {
+			t.Fatalf("independent teardowns were harmed: result=%+v dispatched=%q", result, dispatched)
+		}
+		if !subDispatched(dispatched, "cri-independent1") || !subDispatched(dispatched, "cri-independent2") {
+			t.Fatalf("independent case entries did not dispatch: %q", dispatched)
+		}
+	})
 }
 
 func TestSubscriptionReplayOldJournalSiblings(t *testing.T) {

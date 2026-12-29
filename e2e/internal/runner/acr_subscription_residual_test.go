@@ -161,3 +161,51 @@ func TestSubscriptionResidualDeleteSimulation(t *testing.T) {
 		})
 	}
 }
+
+// TestSubscriptionResidualUnifiedLastPage proves the residual inventory
+// assertions share the baseline's last-page evidence contract (design item 1,
+// ninth round: "统一适用 ListBuckets 与残留处置 ListObjects/ListObjectVersions/
+// ListMultipartUploads"). The live cleanup-plan executor reads these through the
+// same ossutil output layer that drops zero-value fields, so each row feeds the
+// shared subscriptionFinalPage decision the evidence tuple its real form yields:
+// count is Contents / Version+DeleteMarker / Upload, max is MaxKeys / MaxUploads,
+// and hasMarker reflects the API's continuation field(s) (paired markers must
+// both be present). Real empty lists complete; full pages without IsTruncated
+// and truncated pages without a marker stay fail-closed.
+func TestSubscriptionResidualUnifiedLastPage(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		api       string
+		truncated bool
+		missing   bool
+		hasMarker bool
+		count     int
+		max       int
+		wantFinal bool
+		wantErr   bool
+	}{
+		{name: "ListObjects real empty page", api: "ListObjects", missing: true, count: 0, max: 1000, wantFinal: true},
+		{name: "ListObjects explicit false final", api: "ListObjects", count: 3, max: 1000, wantFinal: true},
+		{name: "ListObjects truncated continues", api: "ListObjects", truncated: true, hasMarker: true, count: 1000, max: 1000},
+		{name: "ListObjects full page without IsTruncated is fail-closed", api: "ListObjects", missing: true, count: 1000, max: 1000, wantErr: true},
+		{name: "ListObjects missing IsTruncated with marker is not final", api: "ListObjects", missing: true, hasMarker: true, count: 3, max: 1000, wantErr: true},
+		{name: "ListObjectVersions real empty page", api: "ListObjectVersions", missing: true, count: 0, max: 1000, wantFinal: true},
+		{name: "ListObjectVersions version plus delete marker count", api: "ListObjectVersions", missing: true, count: 5, max: 1000, wantFinal: true},
+		{name: "ListObjectVersions truncated continues", api: "ListObjectVersions", truncated: true, hasMarker: true, count: 1000, max: 1000},
+		{name: "ListObjectVersions full page without IsTruncated is fail-closed", api: "ListObjectVersions", missing: true, count: 1000, max: 1000, wantErr: true},
+		{name: "ListMultipartUploads real empty page", api: "ListMultipartUploads", missing: true, count: 0, max: 1000, wantFinal: true},
+		{name: "ListMultipartUploads truncated continues", api: "ListMultipartUploads", truncated: true, hasMarker: true, count: 1000, max: 1000},
+		{name: "ListMultipartUploads full page without IsTruncated is fail-closed", api: "ListMultipartUploads", missing: true, count: 1000, max: 1000, wantErr: true},
+		{name: "truncated page without a marker is fail-closed", api: "ListObjects", truncated: true, count: 1000, max: 1000, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			final, err := subscriptionFinalPage(tc.truncated, tc.missing, tc.hasMarker, tc.count, tc.max)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("%s: err=%v wantErr=%v", tc.api, err, tc.wantErr)
+			}
+			if final != tc.wantFinal {
+				t.Fatalf("%s: final=%v want %v", tc.api, final, tc.wantFinal)
+			}
+		})
+	}
+}

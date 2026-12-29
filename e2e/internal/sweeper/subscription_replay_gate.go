@@ -92,7 +92,7 @@ func (g *subscriptionReplayGate) allow(entry report.Resource) (bool, string) {
 		return false, "delete-option target equals the subscription anchor; automatic bucket deletion is disabled for this fixture"
 	}
 	if entry.Scope == "stack" {
-		return false, "no stack node legitimately persists a default-oss-bucket delete option"
+		return false, "stack delete-option entry reaching the replay gate is non-canonical; canonical ACR refund entries are reconciled before replay and this option registration source is untrusted"
 	}
 	if g.fixtureInstanceSet()[target] {
 		return false, "delete-option target conflicts with another fixture instance binding"

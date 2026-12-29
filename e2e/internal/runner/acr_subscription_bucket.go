@@ -17,10 +17,12 @@ import (
 	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/report"
 )
 
-// The subscription-task fixture is the only stack node whose teardown declares
-// the default-OSS-bucket delete option. The option is stripped before the first
-// durable journal write because no API can prove current exclusivity of the
-// bucket at delete time (see docs/design/acr/artifact-subscription-task.md).
+// The subscription-task fixture declares the default-OSS-bucket delete option
+// in its teardown, but the option is stripped before the first durable journal
+// write because no API can prove current exclusivity of the bucket at delete
+// time (see docs/design/acr/artifact-subscription-task.md). The canonical
+// PrivateLink refund finalizer keeps its own --region option and is reconciled
+// by the journal ACR gate, not by this strip.
 const (
 	subscriptionInstanceNodeID       = "acr_instance_subscription_task"
 	defaultOSSBucketDeleteOption     = "default-oss-bucket"
@@ -127,11 +129,14 @@ func (c *cleanup) prepareSubscriptionBucketBaseline(ctx context.Context, cfg exe
 }
 
 // listSubscriptionBaselineBuckets pages ListBuckets to the end. Every page must
-// succeed and only an explicit, uncontradicted final page (IsTruncated=false and
-// no continuation marker) completes the inventory. Missing, malformed or
-// self-contradictory pagination evidence, a truncated page without a marker, or
-// any page failure is an error so the baseline is recorded incomplete and
-// residual cleanup stays fail-closed.
+// succeed and only a proven final page completes the inventory. The external
+// ossutil output layer drops zero-value fields, so a complete single page may
+// carry only Buckets/Owner with no IsTruncated; a genuinely absent IsTruncated
+// completes only with positive count evidence (count < MaxKeys) and no
+// continuation marker. Malformed or self-contradictory evidence, a truncated
+// page without a marker, a full page without IsTruncated, or any page failure is
+// an error so the baseline is recorded incomplete and residual cleanup stays
+// fail-closed.
 func (c *cleanup) listSubscriptionBaselineBuckets(ctx context.Context, cfg execpkg.Config) ([]string, error) {
 	var buckets []string
 	marker := ""
@@ -154,7 +159,8 @@ func (c *cleanup) listSubscriptionBaselineBuckets(ctx context.Context, cfg execp
 		if response == nil {
 			return nil, fmt.Errorf("ListBuckets page %d returned no response", page+1)
 		}
-		truncated, err := subscriptionBucketTruncation(response["IsTruncated"])
+		rawTruncated, truncatedPresent := response["IsTruncated"]
+		truncated, missingTruncation, err := subscriptionBucketTruncation(rawTruncated, truncatedPresent)
 		if err != nil {
 			return nil, fmt.Errorf("ListBuckets page %d: %w", page+1, err)
 		}
@@ -167,15 +173,13 @@ func (c *cleanup) listSubscriptionBaselineBuckets(ctx context.Context, cfg execp
 		if err != nil {
 			return nil, fmt.Errorf("ListBuckets page %d: %w", page+1, err)
 		}
-		if truncated {
-			if next == "" {
-				return nil, fmt.Errorf("ListBuckets page %d is truncated without a continuation marker", page+1)
-			}
+		final, err := subscriptionFinalPage(truncated, missingTruncation, next != "", len(pageNames), subscriptionBucketListMaxKeys)
+		if err != nil {
+			return nil, fmt.Errorf("ListBuckets page %d: %w", page+1, err)
+		}
+		if !final {
 			marker = next
 			continue
-		}
-		if next != "" {
-			return nil, fmt.Errorf("ListBuckets page %d claims a final page but carries a continuation marker", page+1)
 		}
 		return buckets, nil
 	}
@@ -217,22 +221,53 @@ func subscriptionBucketPageNames(response map[string]any, truncated bool) ([]str
 	return names, nil
 }
 
-// subscriptionBucketTruncation accepts only explicit boolean or string
-// true/false pagination evidence. A missing, empty or otherwise malformed value
-// is an error so an unclear page never counts as a complete final page.
-func subscriptionBucketTruncation(value any) (bool, error) {
+// subscriptionBucketTruncation classifies IsTruncated pagination evidence. An
+// explicit boolean or string true/false is recognized. A genuinely absent field
+// is reported as missing (the ossutil output layer drops the zero value on a
+// complete page) and only completes a page through positive count evidence in
+// subscriptionFinalPage; a present but unrecognizable value stays an error so an
+// unclear page never counts as a complete final page.
+func subscriptionBucketTruncation(value any, present bool) (truncated bool, missing bool, err error) {
+	if !present {
+		return false, true, nil
+	}
 	switch typed := value.(type) {
 	case bool:
-		return typed, nil
+		return typed, false, nil
 	case string:
 		if strings.EqualFold(typed, "true") {
-			return true, nil
+			return true, false, nil
 		}
 		if strings.EqualFold(typed, "false") {
-			return false, nil
+			return false, false, nil
 		}
 	}
-	return false, fmt.Errorf("missing or malformed IsTruncated pagination evidence")
+	return false, false, fmt.Errorf("malformed IsTruncated pagination evidence")
+}
+
+// subscriptionFinalPage is the unified last-page evidence decision (design item
+// 1, ninth round) shared by the ListBuckets baseline and the residual
+// ListObjects/ListObjectVersions/ListMultipartUploads assertions. A truncated
+// page needs a continuation marker and continues paging. A final page needs no
+// continuation marker and either an explicit IsTruncated=false or, when the
+// field is absent, positive count evidence (count < max). A full page without
+// IsTruncated stays fail-closed because a dropped truncated page cannot be
+// excluded. It returns final=true for a proven final page, final=false with a
+// nil error to continue paging, or an error for incomplete evidence.
+func subscriptionFinalPage(truncated, missingTruncation, hasMarker bool, count, max int) (bool, error) {
+	if truncated {
+		if !hasMarker {
+			return false, fmt.Errorf("truncated page without a continuation marker")
+		}
+		return false, nil
+	}
+	if hasMarker {
+		return false, fmt.Errorf("continuation marker without a complete final page")
+	}
+	if missingTruncation && count >= max {
+		return false, fmt.Errorf("missing IsTruncated with a full page (count=%d, max=%d)", count, max)
+	}
+	return true, nil
 }
 
 // subscriptionBucketContinuationMarker returns the usable continuation marker
@@ -271,7 +306,7 @@ func (c *cleanup) bindSubscriptionBucket(ctx context.Context, cfg execpkg.Config
 	}
 	bucket := instanceID + "-registry"
 	nodes := map[string]string{subscriptionInstanceNodeID: instanceID}
-	for _, node := range []string{"acr_custom_domain_instance", "acr_instance_privatelink"} {
+	for _, node := range []string{"acr_custom_domain_instance", "acr_instance_privatelink", "acr_privatelink_instance"} {
 		if value, ok := stackVars[node].(string); ok && value != "" {
 			nodes[node] = value
 		}
@@ -291,10 +326,16 @@ func (c *cleanup) bindSubscriptionBucket(ctx context.Context, cfg execpkg.Config
 		BoundAt:        time.Now().UTC(),
 	}
 	var reasons []string
-	if baseline == nil || !baseline.Complete {
-		reasons = append(reasons, "pre-create bucket baseline is incomplete")
-	} else {
+	if baseline != nil {
 		anchor.PinnedAccountID = baseline.PinnedAccountID
+	}
+	if baseline == nil || !baseline.Complete {
+		reason := "pre-create bucket baseline is incomplete"
+		if baseline != nil && baseline.FailureReason != "" {
+			reason += ": " + baseline.FailureReason
+		}
+		reasons = append(reasons, reason)
+	} else {
 		anchor.BaselineSHA256 = baseline.InventorySHA256
 		for _, name := range baseline.Buckets {
 			if name == bucket {

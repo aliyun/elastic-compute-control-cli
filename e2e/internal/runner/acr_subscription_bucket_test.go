@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,10 +22,11 @@ const subscriptionTestFakeBin = `#!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FAKE_LOG"
 case "$*" in
   *"call sts GetCallerIdentity"*)
+    if [ -n "$FAKE_STS_FAIL" ]; then exit 1; fi
     printf '{"response":{"AccountId":"1234567890123456","IdentityType":"RAMUser","UserId":"234567890123456789"}}\n' ;;
   *"call oss ListBuckets"*)
     if [[ "$*" == *'"Marker":"page2"'* ]]; then
-      printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-2"}]},"IsTruncated":"false"}}\n'
+      printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-2"}]},"Owner":{"ID":"1234567890123456","DisplayName":"test"}}}\n'
     elif [ -n "$FAKE_TRUNCATE" ]; then
       printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"true"}}\n'
     else
@@ -214,6 +216,74 @@ func TestSubscriptionBaselineIncompleteFailClosed(t *testing.T) {
 	}
 }
 
+// TestSubscriptionBindingFailureReasonHonest proves the derived binding reason
+// never invents an independent STS failure (design counter-example 29, ninth
+// round). An incomplete baseline with a successful pin carries the baseline
+// FailureReason and keeps the pinned account; only a genuinely unavailable pin
+// reports "trusted STS pin unavailable".
+func TestSubscriptionBindingFailureReasonHonest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	for _, tc := range []struct {
+		name         string
+		stsFail      bool
+		truncate     bool
+		wantReason   string
+		notReason    string
+		wantPinnedID string
+	}{
+		{
+			name:         "incomplete baseline with a successful pin carries the baseline reason",
+			truncate:     true,
+			wantReason:   "pre-create bucket baseline is incomplete: baseline bucket inventory failed",
+			notReason:    "trusted STS pin unavailable",
+			wantPinnedID: "1234567890123456",
+		},
+		{
+			name:         "genuinely unavailable pin reports the STS reason",
+			stsFail:      true,
+			wantReason:   "trusted STS pin unavailable",
+			wantPinnedID: "",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := canonicalCleanupTestDir(t)
+			fake, _, creationPath := writeSubscriptionFakeBin(t, dir)
+			if tc.stsFail {
+				t.Setenv("FAKE_STS_FAIL", "1")
+			}
+			if tc.truncate {
+				t.Setenv("FAKE_TRUNCATE", "1")
+			}
+			cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
+			cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, filepath.Join(dir, "journal.json"),
+				report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"}, func(string, ...any) {})
+			windowStart := cl.prepareSubscriptionBucketBaseline(context.Background(), cfg, 30*time.Second)
+			if cl.subscriptionBaseline == nil || cl.subscriptionBaseline.Complete {
+				t.Fatalf("baseline should be incomplete: %+v", cl.subscriptionBaseline)
+			}
+			if err := os.WriteFile(creationPath, []byte(time.Now().UTC().Format(time.RFC3339)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cl.bindSubscriptionBucket(context.Background(), cfg, "cri-sub123", windowStart, map[string]any{subscriptionInstanceNodeID: "cri-sub123"})
+			anchor := cl.subscriptionAnchor
+			if anchor == nil || anchor.BindingFailureReason == "" {
+				t.Fatalf("binding failure was not recorded: %+v", anchor)
+			}
+			if !strings.Contains(anchor.BindingFailureReason, tc.wantReason) {
+				t.Fatalf("reason %q does not carry %q", anchor.BindingFailureReason, tc.wantReason)
+			}
+			if tc.notReason != "" && strings.Contains(anchor.BindingFailureReason, tc.notReason) {
+				t.Fatalf("reason %q invents %q", anchor.BindingFailureReason, tc.notReason)
+			}
+			if anchor.PinnedAccountID != tc.wantPinnedID {
+				t.Fatalf("pinned account = %q want %q", anchor.PinnedAccountID, tc.wantPinnedID)
+			}
+		})
+	}
+}
+
 func TestSubscriptionCreationDateSameSecondReread(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake uses a bash script")
@@ -328,7 +398,7 @@ case "$*" in
     printf '{"response":{"AccountId":"1234567890123456","IdentityType":"RAMUser","UserId":"234567890123456789"}}\n' ;;
   *"call oss ListBuckets"*)
     if [[ "$*" == *'"Marker":"page2"'* ]]; then
-      printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-2"}]},"IsTruncated":"false"}}\n'
+      printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-2"}]},"Owner":{"ID":"1234567890123456","DisplayName":"test"}}}\n'
     elif [ -n "$FAKE_PAGE1_FAIL" ]; then
       exit 1
     else
@@ -338,11 +408,23 @@ case "$*" in
 esac
 `
 
-// TestSubscriptionBaselinePaginationEvidence proves that only an explicit,
-// uncontradicted final page records a complete baseline. Missing, malformed or
-// self-contradictory pagination evidence (and page failures) stay incomplete so
-// residual cleanup remains fail-closed; true empty lists and normal multi-page
-// inventories still complete.
+// fullSubscriptionBucketPage renders a ListBuckets page that fills MaxKeys with
+// no IsTruncated and no continuation marker: the dropped-truncated-page shape
+// that must stay fail-closed (design counter-example 28, ninth round).
+func fullSubscriptionBucketPage() string {
+	items := make([]string, subscriptionBucketListMaxKeys)
+	for index := range items {
+		items[index] = fmt.Sprintf(`{"Name":"bucket-%04d"}`, index)
+	}
+	return `{"response":{"Buckets":{"Bucket":[` + strings.Join(items, ",") + `]},"Owner":{"ID":"1234567890123456"}}}`
+}
+
+// TestSubscriptionBaselinePaginationEvidence proves that only a proven final
+// page records a complete baseline. The external ossutil output layer drops
+// zero-value fields, so a real complete single page (Buckets/Owner only) and a
+// real empty list complete through positive count evidence; a full page without
+// IsTruncated, malformed or self-contradictory evidence, and page failures stay
+// incomplete so residual cleanup remains fail-closed (design counter-example 28).
 func TestSubscriptionBaselinePaginationEvidence(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake uses a bash script")
@@ -413,6 +495,26 @@ func TestSubscriptionBaselinePaginationEvidence(t *testing.T) {
 			name:        "normal multi-page inventory",
 			page1:       `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"true","NextMarker":"page2"}}`,
 			wantBuckets: []string{"existing-bucket-1", "existing-bucket-2"},
+		},
+		{
+			name:        "real complete single page carries only Buckets and Owner",
+			page1:       `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"Owner":{"ID":"1234567890123456","DisplayName":"test"}}}`,
+			wantBuckets: []string{"existing-bucket-1"},
+		},
+		{
+			name:        "real empty list without a bucket container or IsTruncated",
+			page1:       `{"response":{"Owner":{"ID":"1234567890123456"}}}`,
+			wantBuckets: []string{},
+		},
+		{
+			name:    "missing IsTruncated with a full page is fail-closed",
+			page1:   fullSubscriptionBucketPage(),
+			wantErr: true,
+		},
+		{
+			name:    "missing IsTruncated with a continuation marker is not a final page",
+			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"Owner":{"ID":"1234567890123456"},"NextMarker":"page2"}}`,
+			wantErr: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
