@@ -320,3 +320,137 @@ func TestSubscriptionStackWiringStripsOption(t *testing.T) {
 		t.Fatalf("node map = %+v", journal.StackInstanceNodes)
 	}
 }
+
+const subscriptionPaginationFakeBin = `#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$FAKE_LOG"
+case "$*" in
+  *"call sts GetCallerIdentity"*)
+    printf '{"response":{"AccountId":"1234567890123456","IdentityType":"RAMUser","UserId":"234567890123456789"}}\n' ;;
+  *"call oss ListBuckets"*)
+    if [[ "$*" == *'"Marker":"page2"'* ]]; then
+      printf '{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-2"}]},"IsTruncated":"false"}}\n'
+    elif [ -n "$FAKE_PAGE1_FAIL" ]; then
+      exit 1
+    else
+      printf '%s\n' "$FAKE_PAGE1"
+    fi ;;
+  *) printf '{}\n' ;;
+esac
+`
+
+// TestSubscriptionBaselinePaginationEvidence proves that only an explicit,
+// uncontradicted final page records a complete baseline. Missing, malformed or
+// self-contradictory pagination evidence (and page failures) stay incomplete so
+// residual cleanup remains fail-closed; true empty lists and normal multi-page
+// inventories still complete.
+func TestSubscriptionBaselinePaginationEvidence(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	for _, tc := range []struct {
+		name        string
+		page1       string
+		page1Fail   bool
+		wantBuckets []string
+		wantErr     bool
+	}{
+		{
+			name:    "missing IsTruncated with NextMarker is not a final page",
+			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"NextMarker":"page2"}}`,
+			wantErr: true,
+		},
+		{
+			name:    "explicit false with NextMarker is contradictory",
+			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"false","NextMarker":"page2"}}`,
+			wantErr: true,
+		},
+		{
+			name:    "unrecognized IsTruncated is malformed",
+			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"yes","NextMarker":"page2"}}`,
+			wantErr: true,
+		},
+		{
+			name:    "numeric IsTruncated is malformed",
+			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":1,"NextMarker":"page2"}}`,
+			wantErr: true,
+		},
+		{
+			name:    "truncated without a continuation marker",
+			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"true"}}`,
+			wantErr: true,
+		},
+		{
+			name:    "malformed NextMarker",
+			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"true","NextMarker":7}}`,
+			wantErr: true,
+		},
+		{
+			name:    "contradictory continuation markers",
+			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"true","NextMarker":"page2","NextContinuationToken":"other"}}`,
+			wantErr: true,
+		},
+		{
+			name:      "page failure records an incomplete baseline",
+			page1Fail: true,
+			wantErr:   true,
+		},
+		{
+			name:        "true empty list without a bucket container",
+			page1:       `{"response":{"IsTruncated":"false"}}`,
+			wantBuckets: []string{},
+		},
+		{
+			name:        "true empty list with an empty bucket array",
+			page1:       `{"response":{"Buckets":{"Bucket":[]},"IsTruncated":false}}`,
+			wantBuckets: []string{},
+		},
+		{
+			name:        "explicit false with an empty NextMarker is a final page",
+			page1:       `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"false","NextMarker":""}}`,
+			wantBuckets: []string{"existing-bucket-1"},
+		},
+		{
+			name:        "normal multi-page inventory",
+			page1:       `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"IsTruncated":"true","NextMarker":"page2"}}`,
+			wantBuckets: []string{"existing-bucket-1", "existing-bucket-2"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := canonicalCleanupTestDir(t)
+			fake := filepath.Join(dir, "ecctl")
+			if err := os.WriteFile(fake, []byte(subscriptionPaginationFakeBin), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("FAKE_LOG", filepath.Join(dir, "calls.log"))
+			t.Setenv("FAKE_PAGE1", tc.page1)
+			if tc.page1Fail {
+				t.Setenv("FAKE_PAGE1_FAIL", "1")
+			}
+			cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
+			cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, filepath.Join(dir, "journal.json"),
+				report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"}, func(string, ...any) {})
+			cl.prepareSubscriptionBucketBaseline(context.Background(), cfg, 30*time.Second)
+			baseline := cl.subscriptionBaseline
+			if baseline == nil {
+				t.Fatal("baseline was not recorded")
+			}
+			if tc.wantErr {
+				if baseline.Complete || baseline.FailureReason == "" {
+					t.Fatalf("unsafe pagination evidence was recorded complete: %+v", baseline)
+				}
+				return
+			}
+			if !baseline.Complete || baseline.FailureReason != "" {
+				t.Fatalf("valid pagination evidence was recorded incomplete: %+v", baseline)
+			}
+			if len(baseline.Buckets) != len(tc.wantBuckets) {
+				t.Fatalf("buckets = %v want %v", baseline.Buckets, tc.wantBuckets)
+			}
+			for index, name := range tc.wantBuckets {
+				if baseline.Buckets[index] != name {
+					t.Fatalf("buckets = %v want %v", baseline.Buckets, tc.wantBuckets)
+				}
+			}
+		})
+	}
+}

@@ -151,6 +151,98 @@ func subDispatched(dispatched, target string) bool {
 	return strings.Contains(dispatched, "acr instance delete "+target+" ")
 }
 
+// realCaseScope derives a case run_name from the real YAML through the
+// production CaseSlug path, for a case whose teardown does not declare the
+// default-oss-bucket option (so its scope must not legitimize an option entry).
+func realCaseScope(t *testing.T, resource string) string {
+	t.Helper()
+	suites, err := scenario.LoadDir(subTestCasesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, suite := range suites {
+		if suite.Resource == resource {
+			return "ecctl-e2e-" + subTestRunID + "-" + scenario.CaseSlug(suite.Resource)
+		}
+	}
+	t.Fatalf("resource %q is not a registered case", resource)
+	return ""
+}
+
+// TestSubscriptionReplayStrictBinding proves that an option-bearing entry is
+// isolated (retained, zero dispatch) when its run/region binding is missing or
+// conflicts, when its scope is a real case that does not declare the option, or
+// when its instance target is not a unique canonical cri- id. Independent
+// instance / artifact-build-rule cleanup compatibility is covered separately.
+func TestSubscriptionReplayStrictBinding(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	for _, tc := range []struct {
+		name   string
+		mutate func(entry report.Resource) report.Resource
+	}{
+		{
+			name: "region role differs from the journal",
+			mutate: func(entry report.Resource) report.Resource {
+				entry.RegionRole = "secondary"
+				return entry
+			},
+		},
+		{
+			name: "empty region",
+			mutate: func(entry report.Resource) report.Resource {
+				entry.Region = ""
+				return entry
+			},
+		},
+		{
+			name: "real scope that does not declare the option",
+			mutate: func(entry report.Resource) report.Resource {
+				entry.Scope = realCaseScope(t, "acr/namespace")
+				return entry
+			},
+		},
+		{
+			name: "non-canonical target",
+			mutate: func(entry report.Resource) report.Resource {
+				entry.Teardown = strings.Replace(entry.Teardown, "cri-independent1", "instance-alias", 1)
+				return entry
+			},
+		},
+		{
+			name: "extra positional target",
+			mutate: func(entry report.Resource) report.Resource {
+				entry.Teardown = strings.Replace(entry.Teardown, "cri-independent1", "cri-independent1 cri-extra", 1)
+				return entry
+			},
+		},
+		{
+			name: "unknown delete-option value",
+			mutate: func(entry report.Resource) report.Resource {
+				entry.Teardown = strings.Replace(entry.Teardown, "default-oss-bucket", "mystery-option", 1)
+				return entry
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			entry := tc.mutate(realCaseOptionEntry(t, "acr/instance", "cri-independent1"))
+			journal := report.CleanupJournal{
+				SubscriptionBucketAnchor: subTestAnchor(),
+				Entries:                  []report.Resource{entry},
+			}
+			result, dispatched, remaining := replaySubscriptionJournal(t, journal, subTestCasesDir)
+			if result.Errors != 1 || result.Deleted != 0 || strings.TrimSpace(dispatched) != "" {
+				t.Fatalf("suspicious entry was dispatched: result=%+v dispatched=%q", result, dispatched)
+			}
+			if len(remaining.Entries) != 1 || remaining.Entries[0].Teardown != entry.Teardown {
+				t.Fatalf("suspicious entry was not retained: %+v", remaining.Entries)
+			}
+			assertNoBucketDelete(t, dispatched)
+		})
+	}
+}
+
 func TestSubscriptionReplayRejectsAnchorTarget(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fake uses a bash script")

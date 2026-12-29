@@ -52,8 +52,9 @@ func (g *subscriptionReplayGate) allow(entry report.Resource) (bool, string) {
 	for _, option := range options {
 		if option == defaultOSSBucketReplayOption {
 			hasOption = true
-			break
+			continue
 		}
+		return false, fmt.Sprintf("delete-option entry carries an unknown option value %q", option)
 	}
 	if !hasOption {
 		return true, ""
@@ -61,11 +62,17 @@ func (g *subscriptionReplayGate) allow(entry report.Resource) (bool, string) {
 	if g.journal.RunID == "" {
 		return false, "journal run metadata is missing; the delete-option entry cannot be attributed"
 	}
-	if g.journal.ExecutionID != "" && entry.ExecutionID != g.journal.ExecutionID {
-		return false, "delete-option entry execution binding differs from the journal"
+	if g.journal.ExecutionID == "" || entry.ExecutionID != g.journal.ExecutionID {
+		return false, "delete-option entry execution binding is missing or differs from the journal"
 	}
-	if g.journal.Region != "" && entry.Region != "" && entry.Region != g.journal.Region {
-		return false, "delete-option entry region differs from the journal"
+	if g.journal.Region == "" || entry.Region == "" || entry.Region != g.journal.Region {
+		return false, "delete-option entry region binding is missing or differs from the journal"
+	}
+	if g.journal.RegionRole == "" || entry.RegionRole == "" || entry.RegionRole != g.journal.RegionRole {
+		return false, "delete-option entry region role binding is missing or differs from the journal"
+	}
+	if !subscriptionCanonicalTarget(entry.Teardown, target) {
+		return false, "delete-option target is not a unique canonical cri- instance id"
 	}
 	g.load()
 	if g.loadErr != nil {
@@ -96,9 +103,48 @@ func (g *subscriptionReplayGate) allow(entry report.Resource) (bool, string) {
 	return true, ""
 }
 
-// load derives the legal run_name set from the real case YAML through the same
-// production CaseSlug used by the runner. Hand-written scope constants are
-// forbidden; a registry load failure fail-closes every delete-option entry.
+// subscriptionCanonicalTarget proves the entry deletes exactly one canonical
+// cri- instance: the positional target carries the cri- prefix with safe id
+// characters, and every later token is a flag or its value (no extra positional).
+func subscriptionCanonicalTarget(teardown, target string) bool {
+	const prefix = "cri-"
+	if !strings.HasPrefix(target, prefix) || len(target) == len(prefix) {
+		return false
+	}
+	for _, char := range target[len(prefix):] {
+		if !(char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' || char == '-' || char == '_') {
+			return false
+		}
+	}
+	tokens, err := shlex.Split(teardown)
+	if err != nil || len(tokens) < 5 || tokens[4] != target {
+		return false
+	}
+	expectValue := false
+	for _, token := range tokens[5:] {
+		if expectValue {
+			if strings.HasPrefix(token, "-") {
+				return false
+			}
+			expectValue = false
+			continue
+		}
+		if !strings.HasPrefix(token, "-") {
+			return false
+		}
+		if !strings.Contains(token, "=") {
+			expectValue = true
+		}
+	}
+	return !expectValue
+}
+
+// load derives the legal run_name set only from real case YAML whose teardown
+// actually declares the default-oss-bucket delete option, through the same
+// production CaseSlug used by the runner. A case that never declares the option
+// (e.g. acr/namespace) cannot legitimize an option-bearing entry. Hand-written
+// scope constants are forbidden; a registry load failure fail-closes every
+// delete-option entry.
 func (g *subscriptionReplayGate) load() {
 	if g.loaded {
 		return
@@ -115,8 +161,31 @@ func (g *subscriptionReplayGate) load() {
 	}
 	g.runNames = make(map[string]bool, len(suites))
 	for _, suite := range suites {
-		g.runNames["ecctl-e2e-"+g.journal.RunID+"-"+scenario.CaseSlug(suite.Resource)] = true
+		if suiteDeclaresBucketOption(suite) {
+			g.runNames["ecctl-e2e-"+g.journal.RunID+"-"+scenario.CaseSlug(suite.Resource)] = true
+		}
 	}
+}
+
+// suiteDeclaresBucketOption reports whether any step teardown of the real case
+// declares the default-oss-bucket delete option, parsed through the production
+// journalcmd helper (the unrendered template still exposes the option tokens).
+func suiteDeclaresBucketOption(suite *scenario.Suite) bool {
+	for _, step := range suite.Steps {
+		if step.Teardown == "" {
+			continue
+		}
+		_, options, ok, err := journalcmd.ParseInstanceDeleteOption(step.Teardown)
+		if err != nil || !ok {
+			continue
+		}
+		for _, option := range options {
+			if option == defaultOSSBucketReplayOption {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // resolveAnchor derives the subscription instance anchor from the additive

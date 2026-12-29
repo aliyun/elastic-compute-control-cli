@@ -127,8 +127,11 @@ func (c *cleanup) prepareSubscriptionBucketBaseline(ctx context.Context, cfg exe
 }
 
 // listSubscriptionBaselineBuckets pages ListBuckets to the end. Every page must
-// succeed and the final page must carry no continuation marker; any truncation
-// or page failure is an error so the baseline is recorded incomplete.
+// succeed and only an explicit, uncontradicted final page (IsTruncated=false and
+// no continuation marker) completes the inventory. Missing, malformed or
+// self-contradictory pagination evidence, a truncated page without a marker, or
+// any page failure is an error so the baseline is recorded incomplete and
+// residual cleanup stays fail-closed.
 func (c *cleanup) listSubscriptionBaselineBuckets(ctx context.Context, cfg execpkg.Config) ([]string, error) {
 	var buckets []string
 	marker := ""
@@ -151,31 +154,38 @@ func (c *cleanup) listSubscriptionBaselineBuckets(ctx context.Context, cfg execp
 		if response == nil {
 			return nil, fmt.Errorf("ListBuckets page %d returned no response", page+1)
 		}
-		pageNames, err := subscriptionBucketPageNames(response)
+		truncated, err := subscriptionBucketTruncation(response["IsTruncated"])
+		if err != nil {
+			return nil, fmt.Errorf("ListBuckets page %d: %w", page+1, err)
+		}
+		pageNames, err := subscriptionBucketPageNames(response, truncated)
 		if err != nil {
 			return nil, fmt.Errorf("ListBuckets page %d: %w", page+1, err)
 		}
 		buckets = append(buckets, pageNames...)
-		truncated := subscriptionBucketFieldTrue(response["IsTruncated"])
-		next, _ := response["NextMarker"].(string)
-		if next == "" {
-			next, _ = response["NextContinuationToken"].(string)
+		next, err := subscriptionBucketContinuationMarker(response)
+		if err != nil {
+			return nil, fmt.Errorf("ListBuckets page %d: %w", page+1, err)
 		}
-		if !truncated {
-			return buckets, nil
+		if truncated {
+			if next == "" {
+				return nil, fmt.Errorf("ListBuckets page %d is truncated without a continuation marker", page+1)
+			}
+			marker = next
+			continue
 		}
-		if next == "" {
-			return nil, fmt.Errorf("ListBuckets page %d is truncated without a continuation marker", page+1)
+		if next != "" {
+			return nil, fmt.Errorf("ListBuckets page %d claims a final page but carries a continuation marker", page+1)
 		}
-		marker = next
+		return buckets, nil
 	}
 	return nil, fmt.Errorf("ListBuckets exceeded %d pages", subscriptionBucketListMaxPages)
 }
 
-func subscriptionBucketPageNames(response map[string]any) ([]string, error) {
+func subscriptionBucketPageNames(response map[string]any, truncated bool) ([]string, error) {
 	container, ok := response["Buckets"].(map[string]any)
 	if !ok {
-		if subscriptionBucketFieldTrue(response["IsTruncated"]) {
+		if truncated {
 			return nil, fmt.Errorf("truncated page without a bucket container")
 		}
 		return nil, nil
@@ -207,15 +217,47 @@ func subscriptionBucketPageNames(response map[string]any) ([]string, error) {
 	return names, nil
 }
 
-func subscriptionBucketFieldTrue(value any) bool {
+// subscriptionBucketTruncation accepts only explicit boolean or string
+// true/false pagination evidence. A missing, empty or otherwise malformed value
+// is an error so an unclear page never counts as a complete final page.
+func subscriptionBucketTruncation(value any) (bool, error) {
 	switch typed := value.(type) {
 	case bool:
-		return typed
+		return typed, nil
 	case string:
-		return strings.EqualFold(typed, "true")
-	default:
-		return false
+		if strings.EqualFold(typed, "true") {
+			return true, nil
+		}
+		if strings.EqualFold(typed, "false") {
+			return false, nil
+		}
 	}
+	return false, fmt.Errorf("missing or malformed IsTruncated pagination evidence")
+}
+
+// subscriptionBucketContinuationMarker returns the usable continuation marker
+// and rejects malformed or contradictory marker evidence. An absent or empty
+// marker means no continuation; two different non-empty markers conflict.
+func subscriptionBucketContinuationMarker(response map[string]any) (string, error) {
+	marker := ""
+	for _, field := range []string{"NextMarker", "NextContinuationToken"} {
+		raw, present := response[field]
+		if !present || raw == nil {
+			continue
+		}
+		text, ok := raw.(string)
+		if !ok {
+			return "", fmt.Errorf("malformed %s pagination evidence", field)
+		}
+		if text == "" {
+			continue
+		}
+		if marker != "" && marker != text {
+			return "", fmt.Errorf("contradictory continuation markers in pagination evidence")
+		}
+		marker = text
+	}
+	return marker, nil
 }
 
 // bindSubscriptionBucket pins the run-owned instance to its derived default
