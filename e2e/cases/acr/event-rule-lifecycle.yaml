@@ -8,12 +8,22 @@
 #     whose notification target is an isolated placeholder. The rule is
 #     authorized for deletion this run; delete is the cleanup and it is not
 #     restored afterwards.
+#     event_config carries the isolated placeholder notification config that
+#     verbatim reproduces the rule's existing EVENT_BRIDGE channel and target,
+#     so the successful update stays idempotent for the paired EventBridge
+#     rule. It is injected only through the executor's private prerequisites.
 # Sequence: list summaries -> derived get (+ absent negative) -> get
-# --with-records -> list --records history page -> update (+ client-validation
-# negatives) -> delete -> absent readback. UpdateEventCenterRule readback uses
+# --with-records -> list --records history page -> same-name update submitting
+# the EVENT_BRIDGE channel and isolated event_config -> post-update pair
+# reverification -> rename-only update -> client-validation negatives ->
+# delete -> absent readback. UpdateEventCenterRule readback uses
 # ListEventCenterRuleName, which only exposes RuleId/RuleName, so the case
-# asserts presence/name and a successful update action; event type/scope are
-# validated client-side (enum/conditional) and by API acceptance, not read back.
+# asserts presence/name and a successful update action; event type/scope/
+# channel/config are validated client-side (enum/conditional), by offline
+# request assertions, and by API acceptance, not read back. The same-name
+# update keeps the original name so get --with-eventbridge can reverify the
+# original pair fingerprint after the update; the rename stays a separate
+# step and is never followed by a pair reread under the new name.
 # Prerequisites must include explicit allow_pair_delete plus the approved
 # original eventbridge_rule_name and eventbridge_fingerprint. Verify both
 # before journaling. The same idempotent teardown requires absence on both
@@ -119,6 +129,34 @@ steps:
       --instance {{.prerequisites.acr.instance.instance_id}}
       --event-type cr:Artifact:BuildCompleted
       --event-scope INSTANCE
+      --rule-name {{.pair_original_name}}
+      --event-channel EVENT_BRIDGE
+      --event-config '{{.prerequisites.acr.event_rule.event_config}}'
+    at: $.event_rule
+    expect:
+      rule_id: {eq: "{{.prerequisites.acr.event_rule.rule_id}}"}
+      rule_name: {eq: "{{.pair_original_name}}"}
+    assert:
+      - 'len($.actions[?(@.action_name == "UpdateEventCenterRule")]) == 1'
+      - 'len($.actions[?(@.action_name == "ListEventCenterRuleName")]) >= 1'
+
+  - name: verify pair after update
+    depends_on: [update rule]
+    run: >
+      ecctl acr event-rule get {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}} --with-eventbridge
+    at: $.event_rule
+    expect:
+      rule_id: {eq: "{{.prerequisites.acr.event_rule.rule_id}}"}
+      rule_name: {eq: "{{.pair_original_name}}"}
+      eventbridge_rule_name: {eq: "{{.pair_original_name}}"}
+      eventbridge_fingerprint: {eq: "{{.pair_fingerprint}}"}
+
+  - name: rename rule
+    depends_on: [verify pair after update]
+    run: >
+      ecctl acr event-rule update {{.prerequisites.acr.event_rule.rule_id}}
+      --instance {{.prerequisites.acr.instance.instance_id}}
       --rule-name {{.resource_prefix}}-er
     at: $.event_rule
     expect:
@@ -129,7 +167,7 @@ steps:
       - 'len($.actions[?(@.action_name == "ListEventCenterRuleName")]) >= 1'
 
   - name: update namespace scope without namespaces is rejected
-    depends_on: [update rule]
+    depends_on: [rename rule]
     run: >
       ecctl acr event-rule update {{.prerequisites.acr.event_rule.rule_id}}
       --instance {{.prerequisites.acr.instance.instance_id}}

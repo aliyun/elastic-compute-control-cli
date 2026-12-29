@@ -20,7 +20,11 @@ var redactors = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)((?:access[_-]?key(?:id|secret)?|secret|security[_-]?token|password|token|client-key-data|client-certificate-data|certificate-authority-data)\s*[:=]\s*)\S+`),
 }
 
-var privateConfigFlag = regexp.MustCompile(`--(?:runtime|build)-config['"]?(?:=|[ \t\r\n]+)`)
+var privateConfigFlag = regexp.MustCompile(`--(?:runtime|build|event)-config['"]?(?:=|[ \t\r\n]+)`)
+
+func privateConfigKey(key string) bool {
+	return key == "--runtime-config" || key == "--build-config" || key == "--event-config"
+}
 
 func scrub(s string) string {
 	if structured, ok := scrubStructuredJSON(s); ok {
@@ -110,7 +114,7 @@ func scrubPrivateConfigArguments(s string, render func(string) (string, error)) 
 			if resolved {
 				key, _ = privateConfigRenderedKey(renderedWord)
 			}
-			if key == "--runtime-config" || key == "--build-config" {
+			if privateConfigKey(key) {
 				return s[:start] + key + "=***"
 			}
 			// Diagnostics need not be complete shell commands. Preserve the
@@ -130,7 +134,7 @@ func scrubPrivateConfigArguments(s string, render func(string) (string, error)) 
 		if resolved {
 			key, inline = privateConfigRenderedKey(renderedWord)
 		}
-		if key != "--runtime-config" && key != "--build-config" {
+		if !privateConfigKey(key) {
 			offset = end
 			continue
 		}
@@ -270,7 +274,7 @@ func privateConfigRenderedKey(rendered string) (string, bool) {
 		}
 		end, complete := privateConfigArgumentEnd(rendered, start, 0)
 		key := privateConfigInlineKey(rendered[start:end])
-		if key == "--runtime-config" || key == "--build-config" {
+		if privateConfigKey(key) {
 			return key, true
 		}
 		words, err := shlex.Split(rendered[start:end])
@@ -279,7 +283,7 @@ func privateConfigRenderedKey(rendered string) (string, bool) {
 		}
 		if len(words) == 1 {
 			key, _, inline := strings.Cut(words[0], "=")
-			if key == "--runtime-config" || key == "--build-config" {
+			if privateConfigKey(key) {
 				return key, inline || privateConfigWordStart(rendered, end) < len(rendered)
 			}
 		}
