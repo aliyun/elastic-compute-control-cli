@@ -2,6 +2,7 @@ package runner
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -205,6 +206,141 @@ func TestSubscriptionResidualUnifiedLastPage(t *testing.T) {
 			}
 			if final != tc.wantFinal {
 				t.Fatalf("%s: final=%v want %v", tc.api, final, tc.wantFinal)
+			}
+		})
+	}
+}
+
+// residualContinuation models the cleanup-plan's per-API continuation-cursor
+// verification (design item 1, ninth round: "按各 OSS 接口分别核验截断及成对游标").
+// ListBuckets uses NextMarker; ListObjects(v2) uses NextContinuationToken;
+// ListObjectVersions uses the paired NextKeyMarker+NextVersionIdMarker;
+// ListMultipartUploads uses the paired NextKeyMarker+NextUploadIdMarker. A paired
+// cursor with only one half present is incomplete evidence and stays fail-closed.
+func residualContinuation(api string, response map[string]any) (bool, error) {
+	switch api {
+	case "ListBuckets":
+		marker, err := subscriptionBucketContinuationMarker(response)
+		return marker != "", err
+	case "ListObjects":
+		return residualSingleCursor(response, "NextContinuationToken")
+	case "ListObjectVersions":
+		return residualPairedCursor(response, "NextKeyMarker", "NextVersionIdMarker")
+	case "ListMultipartUploads":
+		return residualPairedCursor(response, "NextKeyMarker", "NextUploadIdMarker")
+	default:
+		return false, fmt.Errorf("unknown residual list API %q", api)
+	}
+}
+
+func residualSingleCursor(response map[string]any, field string) (bool, error) {
+	raw, present := response[field]
+	if !present || raw == nil {
+		return false, nil
+	}
+	text, ok := raw.(string)
+	if !ok {
+		return false, fmt.Errorf("malformed %s pagination evidence", field)
+	}
+	return text != "", nil
+}
+
+func residualPairedCursor(response map[string]any, keyField, valueField string) (bool, error) {
+	key, err := residualSingleCursor(response, keyField)
+	if err != nil {
+		return false, err
+	}
+	value, err := residualSingleCursor(response, valueField)
+	if err != nil {
+		return false, err
+	}
+	if key != value {
+		return false, fmt.Errorf("paired continuation markers %s/%s are incomplete", keyField, valueField)
+	}
+	return key, nil
+}
+
+// residualLastPage feeds the shared subscriptionFinalPage decision the evidence
+// tuple a real ossutil response yields for the given API, so the residual
+// inventory assertions verify truncation and continuation per interface.
+func residualLastPage(api string, response map[string]any, count, max int) (bool, error) {
+	rawTruncated, present := response["IsTruncated"]
+	truncated, missing, err := subscriptionBucketTruncation(rawTruncated, present)
+	if err != nil {
+		return false, err
+	}
+	hasMarker, err := residualContinuation(api, response)
+	if err != nil {
+		return false, err
+	}
+	return subscriptionFinalPage(truncated, missing, hasMarker, count, max)
+}
+
+// TestSubscriptionResidualPerAPICursors verifies truncation and paired cursors
+// per OSS interface against real response shapes: short truncated pages continue
+// paging, contradictory or half-present paired cursors and full pages without
+// IsTruncated stay fail-closed, and real empty/final pages complete. An unsafe
+// page never reports final=true, so the residual inventory cannot be treated as
+// complete and the bucket is retained (zero deletes).
+func TestSubscriptionResidualPerAPICursors(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		api       string
+		response  map[string]any
+		count     int
+		max       int
+		wantFinal bool
+		wantErr   bool
+	}{
+		{name: "ListBuckets short truncated page continues", api: "ListBuckets",
+			response: map[string]any{"IsTruncated": "true", "NextMarker": "m"}, count: 3, max: 1000},
+		{name: "ListBuckets contradictory markers rejected", api: "ListBuckets",
+			response: map[string]any{"IsTruncated": "true", "NextMarker": "a", "NextContinuationToken": "b"}, count: 3, max: 1000, wantErr: true},
+		{name: "ListBuckets real final page completes", api: "ListBuckets",
+			response: map[string]any{"Owner": map[string]any{"ID": "1234567890123456"}}, count: 3, max: 1000, wantFinal: true},
+		{name: "ListObjects short truncated page continues", api: "ListObjects",
+			response: map[string]any{"IsTruncated": "true", "NextContinuationToken": "t"}, count: 2, max: 1000},
+		{name: "ListObjects real empty page completes", api: "ListObjects",
+			response: map[string]any{}, count: 0, max: 1000, wantFinal: true},
+		{name: "ListObjects full page without IsTruncated is fail-closed", api: "ListObjects",
+			response: map[string]any{}, count: 1000, max: 1000, wantErr: true},
+		{name: "ListObjects truncated without a marker is fail-closed", api: "ListObjects",
+			response: map[string]any{"IsTruncated": "true"}, count: 1000, max: 1000, wantErr: true},
+		{name: "ListObjectVersions paired cursor continues", api: "ListObjectVersions",
+			response: map[string]any{"IsTruncated": "true", "NextKeyMarker": "k", "NextVersionIdMarker": "v"}, count: 1000, max: 1000},
+		{name: "ListObjectVersions short paired page continues", api: "ListObjectVersions",
+			response: map[string]any{"IsTruncated": "true", "NextKeyMarker": "k", "NextVersionIdMarker": "v"}, count: 4, max: 1000},
+		{name: "ListObjectVersions missing version marker is fail-closed", api: "ListObjectVersions",
+			response: map[string]any{"IsTruncated": "true", "NextKeyMarker": "k"}, count: 5, max: 1000, wantErr: true},
+		{name: "ListObjectVersions missing key marker is fail-closed", api: "ListObjectVersions",
+			response: map[string]any{"IsTruncated": "true", "NextVersionIdMarker": "v"}, count: 5, max: 1000, wantErr: true},
+		{name: "ListObjectVersions real final page completes", api: "ListObjectVersions",
+			response: map[string]any{}, count: 5, max: 1000, wantFinal: true},
+		{name: "ListObjectVersions full page without IsTruncated is fail-closed", api: "ListObjectVersions",
+			response: map[string]any{}, count: 1000, max: 1000, wantErr: true},
+		{name: "ListObjectVersions malformed cursor is fail-closed", api: "ListObjectVersions",
+			response: map[string]any{"IsTruncated": "true", "NextKeyMarker": 7, "NextVersionIdMarker": "v"}, count: 5, max: 1000, wantErr: true},
+		{name: "ListMultipartUploads paired cursor continues", api: "ListMultipartUploads",
+			response: map[string]any{"IsTruncated": "true", "NextKeyMarker": "k", "NextUploadIdMarker": "u"}, count: 1000, max: 1000},
+		{name: "ListMultipartUploads missing upload marker is fail-closed", api: "ListMultipartUploads",
+			response: map[string]any{"IsTruncated": "true", "NextKeyMarker": "k"}, count: 5, max: 1000, wantErr: true},
+		{name: "ListMultipartUploads missing key marker is fail-closed", api: "ListMultipartUploads",
+			response: map[string]any{"IsTruncated": "true", "NextUploadIdMarker": "u"}, count: 5, max: 1000, wantErr: true},
+		{name: "ListMultipartUploads real empty page completes", api: "ListMultipartUploads",
+			response: map[string]any{}, count: 0, max: 1000, wantFinal: true},
+		{name: "ListMultipartUploads full page without IsTruncated is fail-closed", api: "ListMultipartUploads",
+			response: map[string]any{}, count: 1000, max: 1000, wantErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			final, err := residualLastPage(tc.api, tc.response, tc.count, tc.max)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("%s: err=%v wantErr=%v", tc.api, err, tc.wantErr)
+			}
+			if final != tc.wantFinal {
+				t.Fatalf("%s: final=%v want %v", tc.api, final, tc.wantFinal)
+			}
+			if err != nil && final {
+				t.Fatalf("%s: unsafe page reported final=true", tc.api)
 			}
 		})
 	}

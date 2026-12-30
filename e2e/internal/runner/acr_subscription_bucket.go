@@ -138,7 +138,7 @@ func (c *cleanup) prepareSubscriptionBucketBaseline(ctx context.Context, cfg exe
 // an error so the baseline is recorded incomplete and residual cleanup stays
 // fail-closed.
 func (c *cleanup) listSubscriptionBaselineBuckets(ctx context.Context, cfg execpkg.Config) ([]string, error) {
-	var buckets []string
+	buckets := make([]string, 0)
 	marker := ""
 	for page := 0; page < subscriptionBucketListMaxPages; page++ {
 		request := map[string]any{"MaxKeys": subscriptionBucketListMaxKeys}
@@ -186,19 +186,38 @@ func (c *cleanup) listSubscriptionBaselineBuckets(ctx context.Context, cfg execp
 	return nil, fmt.Errorf("ListBuckets exceeded %d pages", subscriptionBucketListMaxPages)
 }
 
+// subscriptionBucketPageNames extracts the bucket names from a ListBuckets page.
+// A present Buckets container must be a map holding a Bucket array/object; an
+// array, string, or a container with only unknown keys is malformed evidence and
+// stays fail-closed. When the container is absent (ossutil drops the zero-value
+// empty container), a legitimate empty inventory still carries the Owner block,
+// so an unrecognized response (e.g. only unknown Items) is never accepted as an
+// empty inventory. A legitimate empty page returns a non-nil empty slice so the
+// baseline records a stable inventory digest.
 func subscriptionBucketPageNames(response map[string]any, truncated bool) ([]string, error) {
-	container, ok := response["Buckets"].(map[string]any)
-	if !ok {
+	rawContainer, hasContainer := response["Buckets"]
+	if !hasContainer {
 		if truncated {
 			return nil, fmt.Errorf("truncated page without a bucket container")
 		}
-		return nil, nil
+		if _, ok := response["Owner"].(map[string]any); !ok {
+			return nil, fmt.Errorf("bucket inventory response has neither a bucket container nor an owner block")
+		}
+		return []string{}, nil
 	}
-	raw := container["Bucket"]
+	container, ok := rawContainer.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("unexpected Buckets container shape")
+	}
+	raw, hasBucket := container["Bucket"]
+	if !hasBucket || raw == nil {
+		if len(container) != 0 {
+			return nil, fmt.Errorf("bucket container without a Bucket entry array")
+		}
+		return []string{}, nil
+	}
 	var items []any
 	switch typed := raw.(type) {
-	case nil:
-		return nil, nil
 	case []any:
 		items = typed
 	case map[string]any:

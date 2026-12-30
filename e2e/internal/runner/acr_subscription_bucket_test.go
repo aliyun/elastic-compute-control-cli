@@ -297,7 +297,7 @@ func TestSubscriptionCreationDateSameSecondReread(t *testing.T) {
 			name: "same-second reread pins the older creation",
 			script: `#!/usr/bin/env bash
 n=$(cat "$FAKE_COUNT" 2>/dev/null || echo 0); n=$((n+1)); echo "$n" > "$FAKE_COUNT"
-if [ "$n" = "1" ]; then cd=$(date -u +%Y-%m-%dT%H:%M:%SZ); else cd=$(date -u -d '2 seconds ago' +%Y-%m-%dT%H:%M:%SZ); fi
+if [ "$n" = "1" ]; then cd=$(date -u +%Y-%m-%dT%H:%M:%SZ); else cd=$(cat "$FAKE_CREATION_OLDER"); fi
 printf '{"response":{"Bucket":{"Name":"cri-sub123-registry","Location":"oss-cn-hangzhou","CreationDate":"%s","Owner":{"ID":"1234567890123456"}}}}\n' "$cd"
 `,
 		},
@@ -317,6 +317,14 @@ printf '{"response":{"Bucket":{"Name":"cri-sub123-registry","Location":"oss-cn-h
 				t.Fatal(err)
 			}
 			t.Setenv("FAKE_COUNT", filepath.Join(dir, "count"))
+			// The older creation timestamp is precomputed in Go so the fake
+			// never depends on GNU date -d (portable across date implementations).
+			olderPath := filepath.Join(dir, "creation-older")
+			older := time.Now().UTC().Add(-2 * time.Second).Format(time.RFC3339)
+			if err := os.WriteFile(olderPath, []byte(older), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("FAKE_CREATION_OLDER", olderPath)
 			cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
 			cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, filepath.Join(dir, "journal.json"),
 				report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"}, func(string, ...any) {})
@@ -477,8 +485,8 @@ func TestSubscriptionBaselinePaginationEvidence(t *testing.T) {
 			wantErr:   true,
 		},
 		{
-			name:        "true empty list without a bucket container",
-			page1:       `{"response":{"IsTruncated":"false"}}`,
+			name:        "true empty list with owner evidence and explicit false",
+			page1:       `{"response":{"Owner":{"ID":"1234567890123456"},"IsTruncated":"false"}}`,
 			wantBuckets: []string{},
 		},
 		{
@@ -514,6 +522,31 @@ func TestSubscriptionBaselinePaginationEvidence(t *testing.T) {
 		{
 			name:    "missing IsTruncated with a continuation marker is not a final page",
 			page1:   `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-1"}]},"Owner":{"ID":"1234567890123456"},"NextMarker":"page2"}}`,
+			wantErr: true,
+		},
+		{
+			name:    "Buckets as an array is rejected",
+			page1:   `{"response":{"Buckets":[{"Name":"existing-bucket-1"}],"Owner":{"ID":"1234567890123456"}}}`,
+			wantErr: true,
+		},
+		{
+			name:    "Buckets as a string is rejected",
+			page1:   `{"response":{"Buckets":"oops","Owner":{"ID":"1234567890123456"}}}`,
+			wantErr: true,
+		},
+		{
+			name:    "response with only unknown Items is rejected",
+			page1:   `{"response":{"Items":[{"Name":"existing-bucket-1"}]}}`,
+			wantErr: true,
+		},
+		{
+			name:    "Buckets container with only unknown Items is rejected",
+			page1:   `{"response":{"Buckets":{"Items":[{"Name":"existing-bucket-1"}]},"Owner":{"ID":"1234567890123456"}}}`,
+			wantErr: true,
+		},
+		{
+			name:    "empty inventory without owner evidence is rejected",
+			page1:   `{"response":{"IsTruncated":"false"}}`,
 			wantErr: true,
 		},
 	} {
@@ -552,6 +585,52 @@ func TestSubscriptionBaselinePaginationEvidence(t *testing.T) {
 				if baseline.Buckets[index] != name {
 					t.Fatalf("buckets = %v want %v", baseline.Buckets, tc.wantBuckets)
 				}
+			}
+		})
+	}
+}
+
+// TestSubscriptionEmptyInventoryStableDigest proves a legitimate empty bucket
+// inventory (owner-only real form, explicit false, empty Bucket array, or empty
+// Buckets container) completes the baseline AND records a stable
+// InventorySHA256, so the residual cleanup evidence chain keeps a digest even
+// when the account has no buckets (maintainer 2026-12-30 repair item 1).
+func TestSubscriptionEmptyInventoryStableDigest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	// sha256 of the empty joined inventory; stable across runs and shapes.
+	const emptyDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	for _, tc := range []struct {
+		name  string
+		page1 string
+	}{
+		{name: "owner-only real form", page1: `{"response":{"Owner":{"ID":"1234567890123456"}}}`},
+		{name: "owner-only with explicit false", page1: `{"response":{"Owner":{"ID":"1234567890123456"},"IsTruncated":"false"}}`},
+		{name: "empty Bucket array", page1: `{"response":{"Buckets":{"Bucket":[]},"Owner":{"ID":"1234567890123456"},"IsTruncated":false}}`},
+		{name: "empty Buckets container", page1: `{"response":{"Buckets":{},"Owner":{"ID":"1234567890123456"},"IsTruncated":false}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := canonicalCleanupTestDir(t)
+			fake := filepath.Join(dir, "ecctl")
+			if err := os.WriteFile(fake, []byte(subscriptionPaginationFakeBin), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("FAKE_LOG", filepath.Join(dir, "calls.log"))
+			t.Setenv("FAKE_PAGE1", tc.page1)
+			cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
+			cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, filepath.Join(dir, "journal.json"),
+				report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"}, func(string, ...any) {})
+			cl.prepareSubscriptionBucketBaseline(context.Background(), cfg, 30*time.Second)
+			baseline := cl.subscriptionBaseline
+			if baseline == nil || !baseline.Complete || baseline.FailureReason != "" {
+				t.Fatalf("legitimate empty inventory was not complete: %+v", baseline)
+			}
+			if len(baseline.Buckets) != 0 {
+				t.Fatalf("empty inventory carried buckets: %v", baseline.Buckets)
+			}
+			if baseline.InventorySHA256 != emptyDigest {
+				t.Fatalf("empty inventory digest = %q want stable %q", baseline.InventorySHA256, emptyDigest)
 			}
 		})
 	}
