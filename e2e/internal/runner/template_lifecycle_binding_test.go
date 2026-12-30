@@ -2428,6 +2428,160 @@ func TestNativeDryRunRedactsCompletePrivateArguments(t *testing.T) {
 	}
 }
 
+// --event-config carries the isolated notification config and must be masked
+// as a whole before interpolation, exactly like --runtime-config/--build-config.
+// The executed argv keeps the full JSON; only the displayed/reported command is
+// scrubbed. This mirrors TestNativeDryRunRedactsCompletePrivateArguments.
+func TestNativeDryRunRedactsEventConfigArguments(t *testing.T) {
+	const marker = "dummy-private-ER04cfg"
+	privateConfig := `{"notifyMethod":"https","notifyConfig":{"Url":"https://isolated.example.invalid/hook","Secret":"` + marker + `"}}`
+	values := []string{
+		"'{}''" + marker + "'", "'{}'" + marker, "'{}'\"" + marker + " suffix\"",
+		"{}'" + marker + "'", "\"{}\"'" + marker + "'", "'{}'\\ " + marker,
+		"'***''" + marker + "'", "***\"" + marker + "\"", "'malformed " + marker + "'",
+		`{"number":1e10000,"value":"` + marker + ` with spaces"}`,
+		`'{"value":"quote'"'"'` + marker + `"}'`,
+		privateConfig,
+		`{"notifyMethod":"https","notifyConfig":{"Url":"https://isolated.example.invalid/a b","Secret":"` + marker + `"}}`,
+	}
+	const flag = "--event-config"
+	var commands []string
+	for _, separator := range []string{" ", "="} {
+		for _, value := range values {
+			commands = append(commands, "ecctl acr event-rule update crecr-one --instance cri-one "+flag+separator+value+" --rule-name public-name")
+		}
+	}
+	for _, value := range []string{"{}", "***"} {
+		commands = append(commands, "ecctl acr event-rule update crecr-one --instance cri-one '"+flag+"="+value+"''"+marker+"' --rule-name public-name")
+	}
+	for _, separator := range []string{" ", "=", "\t", "\r", "\n", "\r\n", " \t\r\n ", " # ignored\n"} {
+		prefix := strings.TrimSuffix(flag, "-config")
+		for _, flagToken := range []string{flag, "'" + flag + "'", "\"" + flag + "\"", prefix + `"-config"`, prefix + `\-config`, prefix + `'-config'`, strings.Replace(flag, "--", `'-''-'`, 1)} {
+			for _, value := range []string{"'" + privateConfig + "'", "'" + privateConfig + "''" + marker + "'", "'***''" + marker + "'", "@./public-config.json"} {
+				commands = append(commands, "ecctl acr event-rule update crecr-one --instance cri-one "+flagToken+separator+value+" --rule-name public-name")
+			}
+		}
+	}
+	commands = append(commands, "ecctl acr event-rule update crecr-one --instance cri-one --event-config @./public-config.json --rule-name public-name")
+	dir := t.TempDir()
+	cases := filepath.Join(dir, "cases", "t")
+	if err := os.MkdirAll(cases, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var suite strings.Builder
+	suite.WriteString("resource: t/thing\nsteps:\n")
+	for index, command := range commands {
+		quoted, err := json.Marshal(command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&suite, "  - name: private-%d\n    run: %s\n", index, quoted)
+	}
+	head := "ecctl acr event-rule update crecr-one --instance cri-one " + flag
+	tail := "'" + privateConfig + "' --rule-name public-name"
+	fmt.Fprintf(&suite, "  - name: literal-block\n    run: |\n      %s\n      %s\n", head, tail)
+	commands = append(commands, head+"\n"+tail+"\n")
+	if err := os.WriteFile(filepath.Join(cases, "thing.yaml"), []byte(suite.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run, err := Run(context.Background(), Options{CasesDir: filepath.Join(dir, "cases"), InputsDir: filepath.Join(dir, "inputs"), RunName: "event-config-dry-run", RunID: "event-config-dry-run", DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(run.Cases) != 1 || len(run.Cases[0].Steps) != len(commands) || run.Summary.Skipped != 1 {
+		t.Fatalf("actual dry-run did not render all private arguments: %+v", run)
+	}
+	for index, step := range run.Cases[0].Steps {
+		if !strings.Contains(commands[index], marker) && !strings.Contains(commands[index], "@./public-config.json") {
+			t.Fatalf("private argument fixture lost its positive marker control at %d", index)
+		}
+		if strings.Contains(step.Command, marker) || !strings.Contains(step.Command, "--rule-name public-name") {
+			t.Fatalf("dry-run recorded a private value or lost public flags at %d: %q", index, step.Command)
+		}
+	}
+	run.Redact()
+	var redacted []string
+	for index, step := range run.Cases[0].Steps {
+		if strings.Contains(step.Command, marker) || !strings.Contains(step.Command, "--rule-name public-name") {
+			t.Errorf("private token leaked or public flags disappeared at %d: %s", index, step.Command)
+		}
+		if strings.Contains(commands[index], "@./public-config.json") && step.Command != commands[index] {
+			t.Error("redaction changed the public @file reference")
+		}
+		diagnostic := report.Scrub("retry: " + commands[index])
+		if strings.Contains(diagnostic, marker) || !strings.Contains(diagnostic, "--rule-name public-name") {
+			t.Errorf("private flag spelling bypassed diagnostic redaction at %d: %s", index, diagnostic)
+		}
+		redacted = append(redacted, step.Command)
+	}
+	run.Redact()
+	for index, step := range run.Cases[0].Steps {
+		if step.Command != redacted[index] {
+			t.Errorf("repeated private argument redaction changed public suffix: %s", step.Command)
+		}
+	}
+	for _, artifact := range []struct {
+		name  string
+		write func(*report.Run, string) error
+	}{{"report.json", report.WriteJSON}, {"report.html", report.WriteHTML}} {
+		path := filepath.Join(dir, artifact.name)
+		if err := artifact.write(run, path); err != nil {
+			t.Fatal(err)
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(body), marker) || !strings.Contains(string(body), "public-name") {
+			t.Errorf("dry-run artifact leaked private token or lost public flags: %s", artifact.name)
+		}
+	}
+}
+
+// Run.Redact must scrub --event-config across every reported surface, not just
+// the step command: stdout/stderr/error/check detail, manifest teardown and
+// region/execution attempt reasons, idempotently.
+func TestEventConfigRedactCoversReportSurfaces(t *testing.T) {
+	const marker = "dummy-private-ER04cfg"
+	private := `--event-config '{"notifyMethod":"https","notifyConfig":{"Secret":"` + marker + `"}}' --rule-name public-name`
+	run := &report.Run{
+		Cases: []report.Case{{
+			Error: "case failed: " + private,
+			Steps: []report.Step{{
+				Name:    "update rule",
+				Command: "ecctl acr event-rule update crecr-one --instance cri-one " + private,
+				Stdout:  "stdout " + private,
+				Stderr:  "stderr " + private,
+				Error:   "error " + private,
+				Checks:  []report.Check{{Path: "$.rule_name", Detail: "detail " + private}},
+			}},
+		}},
+		Manifest:       []report.Resource{{Scope: "case", Teardown: "ecctl acr event-rule delete crecr-one --instance cri-one " + private}},
+		RegionAttempts: []report.RegionAttempt{{Region: "cn-beijing", Reason: "region " + private}},
+		Executions: []report.Execution{{
+			Error:    "execution " + private,
+			Cases:    []report.Case{{Steps: []report.Step{{Command: "ecctl acr event-rule update crecr-one --instance cri-one " + private}}}},
+			Manifest: []report.Resource{{Scope: "case", Teardown: "ecctl acr event-rule delete crecr-one --instance cri-one " + private}},
+			Attempts: []report.ExecutionAttempt{{Status: "failed", Reason: "attempt " + private}},
+		}},
+	}
+	run.Redact()
+	run.Redact()
+	body, err := json.Marshal(run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), marker) {
+		t.Fatalf("Run.Redact leaked the isolated config: %s", body)
+	}
+	if !strings.Contains(string(body), "public-name") {
+		t.Fatalf("Run.Redact dropped public flags: %s", body)
+	}
+	if diagnostic := report.Scrub("retry: " + private); strings.Contains(diagnostic, marker) || !strings.Contains(diagnostic, "--rule-name public-name") {
+		t.Fatalf("Scrub leaked the isolated config: %s", diagnostic)
+	}
+}
+
 func TestNativeFinalizerRequiresOriginalLedgerBundle(t *testing.T) {
 	for _, kind := range []string{"missing-bundle", "erased-references", "ancestor-rebound"} {
 		for _, explicit := range []bool{false, true} {

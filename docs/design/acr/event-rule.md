@@ -43,6 +43,42 @@ kind：`regional`；identity.field：`id`；identity.prefix：`crecr-`（RuleId 
 
 **离线验证方案**：逐项补回归测试并以计数 caller 断言 0 云调用——01 在现有 `TestValidateEventRuleUpdateEventConfig` 增 null/标量/数组用例（断言 `InvalidEventConfig`、exit 1），并加 engine 级 update 用例证明 null 时 0 调用；02/03 各加 hook 级与 engine 级用例（非法组合断言对应码、exit 1、`len(caller.calls)==0`；合法模式断言正常调用序列），并覆盖「显式默认值不拒绝」「records/with-records 模式不受影响」。拒绝路径不触发任何 probe/binding 云调用。
 
+## 本轮续办范围（2026-12-29 · ACR-ER-04 实测补验 · 续办单 c63c8f9c）
+
+上一轮（3fe1647d）已随 PR #332 合并 main（merge commit `b02b1855`）。本轮承接 ARUN 续办回执（binding `5e4bb5f6…`，pending 仅此一项）的唯一待办验收 **ACR-ER-04 · 补验 event-config 与 EVENT_BRIDGE 的实测更新**。维护者经确认卡 `dc4a668f` / 回复 `6751a06b`（2026-12-29 20:04）确认恢复准备；该确认**仅启动续办，不授权**云变更、实测、更新、删除或清理。验收原文（逐字沿用原始签署登记，不改写）：
+
+> 获得专用一次性规则、隔离通知目标和 update/delete 授权后，提交 EVENT_BRIDGE 与隔离占位 event-config，确认更新成功及 rule_id/rule_name 回读，不主动触发通知；删除后按原 RuleId 用 get/list 确认消失。
+
+**缺口本质**：首轮 `249live2` 的 canonical update（下文第 5 步）仅提交 `--event-type`/`--event-scope`/`--rule-name`，EVENT_BRIDGE 与 event-config 只有离线请求断言、未经实测提交（原始 non-blocking 残余风险）；非法 JSON 负例与 249live2 均不能覆盖 04。本轮**仅补验 04、保留原 CLI 契约**：四操作 spec schema、hook、错误码与调用序列不变；改动为 canonical 用例成功 update 路径扩展、runner 私有 `--event-config` 展示脱敏扩展（见下）与覆盖登记重绑定（用例指纹变化后按新 live 运行重绑）。
+
+**成功用例（渠道+配置，保持原名）**：专用一次性规则以 EVENT_BRIDGE 渠道与隔离占位目标控制台创建；04 update 同时提交 `--event-channel EVENT_BRIDGE` 与合法隔离 `--event-config`（JSON 对象，notifyMethod 属 http/https/dingding，notifyConfig 指向隔离占位目标，不指向真实生产回调），渠道与配置**逐字复现规则既有渠道与隔离目标**（经执行端私有 prerequisites 注入，不写入仓库/设计/公开材料），事件类型/范围保持基线（BuildCompleted/INSTANCE），使 update 对配对目标幂等。04 **保持原名**：显式提交 `--rule-name <原名>`（同名替换），按**原名**回读 `rule_id`/`rule_name`；既有改名覆盖保留为独立场景步（E2E 第 7 步）与既有离线测试，CLI 契约不变。
+
+**离线断言**：
+- 实际请求：计数 caller/请求捕获断言 UpdateEventCenterRule 同时携带 `EventChannel=EVENT_BRIDGE` 与 `EventConfig=<提交 JSON 字符串>`（query JSON 字符串，编码与锁内元数据一致），调用序列恰为一次 UpdateEventCenterRule + 回读 ListEventCenterRuleName。
+- 脱敏：隔离占位地址/密钥不在步骤命令/`actions[]`/报告/日志回显完整值。既有整参数遮蔽仅覆盖 `--runtime-config`/`--build-config`、**不覆盖 `--event-config`**（维护者 87871833 虚构地址离线复现，本节点同基线 8787183 复核确认），按下节扩展 runner 遮蔽键集；断言输出不含原始敏感值与内部测试标记、真实请求字段不丢失。
+- 兼容性：合法渠道+配置路径与既有契约一致（成功 update + 回读）；非法 JSON（InvalidEventConfig）、NAMESPACE 缺 namespaces（MissingParameter）负例与 records/with-records 有效路径不变。
+- 判定分离：更新成功以 API 结果（Code 200/RequestId/RuleId）判定；规则存在与名称一致以 rule_id/rule_name 回读判定（ListEventCenterRuleName 仅返回这两字段）。**不声称能回读渠道/配置**——公开读接口不返回 event_config/event_channel。
+
+**私有 event-config 的实际命令/展示分离（runner 脱敏扩展）**：runner 本有双路径——实际执行用 `vars.Render(st.Run)` 的未遮蔽命令（`runStep`），展示/报告经 `renderReportCommand` → `report.RenderCommand` 先在 authored source 遮蔽完整私有参数再插值渲染。本轮把 `--event-config` 纳入同一整参数遮蔽键集（`e2e/internal/report/redact.go` 的 `privateConfigFlag` 正则、`scrubPrivateConfigArguments` 键判断与 `privateConfigInlineKey` 回退同步扩展），复用插值前遮蔽机制，不新增独立脱敏分支；执行路径不经遮蔽，真实请求字段不丢失。非法 JSON 负例同样整参数遮蔽（fail-closed），exit 1/`InvalidEventConfig` 断言不受影响。覆盖矩阵（沿用 `TestNativeDryRunRedactsCompletePrivateArguments` 模式新增 `--event-config` 用例）：空格/等号传参（含 Tab/CR/LF 分隔）、引号包裹 flag 与相邻引号段、含单双引号 JSON、未引号含空格 JSON（json.Decoder 续读边界）、畸形插值/渲染失败（`***` 兜底，不回退私有原文）、dry-run 与依赖失败跳过路径、`Scrub` 诊断日志、`Run.Redact` 的 Command/Stdout/Stderr/Error/Checks.Detail、manifest teardown 与 attempt reason、JSON/HTML 报告产物、重复 Redact 幂等。离线验证：执行 argv 与计数 caller 仍逐字携带完整 `EventConfig` JSON；输出不含隔离占位地址与 `__ECCTL_PRIVATE_BEGIN__`/`__ECCTL_PRIVATE_END__` 等内部标记；runtime/build-config 遮蔽与既有 redactors 行为不变、公开 flag 不误遮蔽、既有测试全过。
+
+**保证更新不改变原配对目标与指纹**：
+- 机制：04 仅重提同一渠道与复现既有目标的隔离配置、基线事件类型/范围、**保持原名**，故事件模式/目标/指纹按设计不变。**04 不改名的原因**：`snapshot_event_pair`（`specs/acr/event-pair.go`）按 ACR **当前名**查 GetRule，指纹 ARN 绑定含原名的 `eventbus/default/rule/<name>`；ACR 改名不同步 EventBridge，改名后按新名查原配对必失败（EventPairPending），更新后复核不成立。改名场景的配对核验走 delete 路径（`check_event_pair`/`cleanup_event_pair` 按原 RuleId 取当前名、EventBridge 侧用原名快照+改名前指纹），由第 7 步与既有离线测试覆盖。
+- 写前持久化：首次写操作（update）前经 reserve pair cleanup 步把联合清理记录（原名+更新前指纹+固定地域/surface/二进制摘要）持久化到 run-scoped `--cleanup-journal`，快照核验通过才派发写操作。
+- 更新后复核：04 保持原名，`get --with-eventbridge` 按**原名**命中同一配对重读，断言指纹与更新前基线逐项一致；不一致（含服务端重建配对致 CreatedTimestamp 变化）→ **停止并保留记录**交维护者，**不自动重绑、不强删**。
+- 响应丢失：update/delete 响应丢失只做有限次数只读对账（get/list+配对重读），不重发同一 mutation。
+- 中断恢复：journal 回放先对账实际状态，跳过已完成 ACR 删除；按原地域/surface/二进制摘要恢复。
+- 单侧消失：单侧 NotFound 不核销；两端分别回读均 absent 才核销同一条记录。
+- 归属无法核实：固定身份/单实例/单一事件源类型/目标无法核验时按 EventPairMismatch/EventPairPending 停止并保留记录，不自动重绑或强删。
+- 消失确认：删除后按**原 RuleId** get/list 确认消失（get NotFound exit 4、list 按原 RuleId 过滤为 0）；联合清理核对两端（acr_absent 与 eventbridge_absent 同真）。
+- teardown/回放不越过原配对核验：teardown 固定形状 `ecctl acr event-rule delete <原RuleId> --instance <cri-id> --cleanup-eventbridge --eventbridge-rule-name <原名> --eventbridge-fingerprint <更新前指纹>`，`journalcmd` 只接受该形状。失败后 runner 自动 teardown 与中断后回放执行的都是同一条登记命令；配对核验在命令自身的 `check_event_pair`/`cleanup_event_pair` hook 内（ACR 删除前按原名重算指纹、EventBridge 删除前再核对），不依赖 runner 调度，任何失败/回放路径都不越过核验。指纹变化/原名被其他 RuleId 占用（同名替换）→ EventPairMismatch 停止保留记录、不发 DeleteRule；读失败/证据不足 → EventPairPending 保留待办。
+- 本轮新增离线测试：①同名替换——engine 级 update 显式提交同名 `--rule-name`，断言请求 `RuleName=<原名>`、回读原名（扩展 `TestEventRuleUpdateReadback`）；原名被其他 RuleId 占用 → EventPairMismatch 零 DeleteRule（沿用 `TestEventPairCleanup` replace / `TestEventPairRejectsUnsafeCleanup` new-id）。②指纹变化——更新后复核指纹与基线不一致（CreatedTimestamp/目标/事件模式）→ 停止保留记录、不重绑不强删（扩展 recreated/target/event 模式至更新后复核）。③回读失败——update 回读 ListEventCenterRuleName 失败透传；配对重读 GetRule/ListRules 失败 → EventPairPending、journal 保留（沿用 fail/GetRule/ListRules）。④中断——update 后/双端删除间中断 → 自动 teardown/回放仍经原指纹核验、幂等不重复 mutation、单侧 NotFound 不核销（扩展 timeout/fail 与 runner journal 回放测试）。⑤脱敏——按上节矩阵新增 `--event-config` 用例。
+
+**授权边界（本次仅改设计）**：不授权云操作、实测、更新、删除、清理、推送、合并或发布。实测前须在本单列明确切一次性规则（RuleId）、配对 EventBridge 规则（原名+指纹）、隔离通知目标与操作范围（update/delete/联合清理），另取得维护者绑定当前 live 节点的 `approve_acr_event_pair` 结构化批准（常规新卡路径；当前节点不在 archived-pair 只读策略内）。不主动触发通知，不披露真实地址或密钥；缺专用规则/隔离目标或归属无法核实时建立人工 Gate，不盲目重试、不扫删无关规则。
+
+**离线验证方案**：生产改动预期为 canonical 用例扩展、`e2e/internal/report/redact.go` 的 `--event-config` 遮蔽扩展与覆盖登记（不改 spec/hook/CLI 契约）；离线跑 `make -C e2e lint`、spec lint 与全能力面检查（无新增 offline/invalid），补两字段实际请求/脱敏/兼容性断言与上述①–⑤用例。实测揭示客户端缺陷时按 finding 流程回退实施，不预设。live 按原授权与轮次门禁逐项 live-pass 并确认清理。
+
+**第三稿修订（2026-12-29，回应 `5002774c`）**：①04 保持原名按原名回读（改名后按当前名查不到原配对），改名覆盖保留为第 7 步与既有离线测试、CLI 契约不变；补测同名替换/指纹变化/回读失败/中断，teardown 与回放均经登记命令自身的原配对核验。②`--event-config` 纳入整参数遮蔽键集、插值前遮蔽，覆盖空格/等号、含引号 JSON、失败/跳过路径、日志报告；离线验证请求字段不丢失、无测试标记、兼容现有脱敏。04 成功用例与授权边界沿用第二稿。
+
 ## 设计目标与范围
 
 覆盖 Issue #249 验收的 4 个公开 API，收敛为 4 个 CLI 操作（list/get/update/delete），事件历史作为查询的附加视图：
@@ -236,12 +272,17 @@ canonical 用例 `e2e/cases/acr/event-rule-lifecycle.yaml`（一个资源一个 
 2. `get <crecr-rule-id> --instance <cri-id> --with-eventbridge` 核对专用规则、原名、事件和授权指纹。不存在 ID 的普通查询返回 NotFound。
 3. `get <crecr-rule-id> --instance <cri-id> --with-records`：附加事件历史视图（可为空 `records[]`），分页字段存在。
 4. `list --records --instance <cri-id> [--filter rule-id=<crecr-rule-id>] --limit 1`：实例级历史页码分页、total/pagination 断言。
-5. `update <crecr-rule-id> --instance <cri-id> --event-type <type> --event-scope INSTANCE --rule-name <run-id-name>`：回读只断言规则仍存在且 `rule_id`/`rule_name` 与提交一致（ListEventCenterRuleName 仅返回这两个字段）；事件类型/范围/配置不做回读断言，其提交正确性由离线请求断言与 UpdateEventCenterRule 的 API 结果判定；条件必填负例（`--event-scope NAMESPACE` 缺 `--namespaces`）exit 1；非法 `--event-config` JSON exit 1。
-6. 以上述联合删除命令清理。确认两个 absent 字段及 ACR get/list 回读。普通删除已不存在的规则返回 NotFound。
+5. `update <crecr-rule-id> --instance <cri-id> --event-type cr:Artifact:BuildCompleted --event-scope INSTANCE --rule-name <original-name> --event-channel EVENT_BRIDGE --event-config <isolated-placeholder-config>`（ACR-ER-04：成功 update 同时提交渠道与合法隔离配置，复现专用规则既有渠道与隔离目标，取值经私有 prerequisites 注入；**保持原名**——`--rule-name` 显式提交原名做同名替换）：回读只断言规则仍存在且 `rule_id`/`rule_name` 与提交一致（按**原名**回读；ListEventCenterRuleName 仅返回这两个字段）；事件类型/范围/渠道/配置不做回读断言，其提交正确性由离线请求断言（两字段实际请求、脱敏、兼容性）与 UpdateEventCenterRule 的 API 结果判定。
+6. `get <crecr-rule-id> --instance <cri-id> --with-eventbridge` 更新后复核：04 保持原名，按原名命中同一配对，断言 `eventbridge_rule_name`/`eventbridge_fingerprint` 与更新前基线逐项一致（不一致 → 停止并保留记录，不自动重绑、不强删）。
+7. `update <crecr-rule-id> --instance <cri-id> --rule-name <run-id-name>`（既有改名场景保留为独立步：仅改名，回读断言新名；改名后不做 `get --with-eventbridge` 配对重读——其按 ACR 当前名查 GetRule，改名后查不到原配对）。后续联合删除仍用改名前原名快照：`check_event_pair`/`cleanup_event_pair` 按原 RuleId 取当前名、EventBridge 侧用原名 + 原指纹核验，改名本身不触发 EventPairMismatch。
+8. 条件必填负例（`--event-scope NAMESPACE` 缺 `--namespaces`）exit 1；非法 `--event-config` JSON exit 1（客户端拒绝，0 云调用）。
+9. 以上述联合删除命令清理（原名 + 更新前指纹）。确认两个 absent 字段及 ACR get/list 回读。普通删除已不存在的规则返回 NotFound。
 
 本轮在私有 prerequisites.acr.event_rule 中提供 rule_id、eventbridge_rule_name、eventbridge_fingerprint，明确获得两端授权后才设置 allow_pair_delete=true。绑定同一运行的 --cleanup-journal，禁止 --keep。先验证快照，再在首次写操作前持久化联合删除命令。按原始地域、surface 和二进制摘要恢复。哪个服务已清理以查询结果为准。两端分别回读并核销同一条记录，单侧 NotFound 不得核销。不得用原始 API 替代登记命令，不扫删其他规则，不直接操作通知目标或受保护实例。
 
-**live 授权前置（当前状态）**：维护者已确认执行端签发服务与 STS 身份核验恢复，凭证不再构成阻塞。本轮（续办 29cf1512）为仅离线修复 + 证据复用轮：`249live2` 已使用维护者授权的专用一次性规则完成实测与双端清理（规则已删除、清理日记 0 项），本轮**不执行新增 live 运行、零云调用**，直接复用该实测与清理证据。设计批准与凭证可用均**不授权**更新/删除规则、发送通知或新增 live；配对证据复用须在承接 live 节点取得绑定该节点与新候选的 `approve_acr_event_pair` 结构化批准（零云复用绑定卡），并离线证明新候选与 249live2 候选的消费面等价。证据不足或等价性无法证明时，保留阻塞并说明精确缺口，不以复用伪装重跑，不请求新的写入或删除权限。
+**live 授权前置（29cf1512 轮历史记录）**：维护者已确认执行端签发服务与 STS 身份核验恢复，凭证不再构成阻塞。29cf1512 轮为仅离线修复 + 证据复用轮：`249live2` 已使用维护者授权的专用一次性规则完成实测与双端清理（规则已删除、清理日记 0 项），该轮**不执行新增 live 运行、零云调用**，直接复用该实测与清理证据。设计批准与凭证可用均**不授权**更新/删除规则、发送通知或新增 live；配对证据复用须在承接 live 节点取得绑定该节点与新候选的 `approve_acr_event_pair` 结构化批准（零云复用绑定卡），并离线证明新候选与 249live2 候选的消费面等价。证据不足或等价性无法证明时，保留阻塞并说明精确缺口，不以复用伪装重跑，不请求新的写入或删除权限。
+
+**live 授权前置（c63c8f9c 轮 · ACR-ER-04 · 当前状态）**：本轮为实测补验轮，区别于 29cf1512/3fe1647d 离线轮。维护者 2026-12-29 20:04 回复 `6751a06b` 仅确认恢复准备，**不授权**云变更/实测/更新/删除/清理。实测前须在本单列明确切的一次性规则（RuleId）、配对 EventBridge 规则（原名 + 指纹）、隔离通知目标与操作范围，另行取得维护者绑定当前 live 节点的 `approve_acr_event_pair` 结构化批准（常规新卡路径）。首轮 249live2 规则已删除，本轮须由维护者提供新的专用一次性规则（控制台创建，EVENT_BRIDGE 渠道 + 隔离占位目标）及与之匹配的隔离配置；执行 Agent 无法自建（无公开 Create API）。不得主动触发通知，不披露真实地址或密钥。设计批准**不授权**实测；缺少专用规则/隔离目标或归属无法核实时建立人工 Gate。
 
 ## 待核实契约（live 观察项，不阻塞设计）
 
@@ -252,6 +293,7 @@ canonical 用例 `e2e/cases/acr/event-rule-lifecycle.yaml`（一个资源一个 
 - ListEventCenterRecord PageSize 实际上限/默认（文档示例 30）；CreateTime/UpdateTime 毫秒时间戳语义。
 - 各操作 Code/IsSuccess 实际类型与成功值（List/Delete string success、Update integer 200）的 live 一致性。
 - 受保护实例是否已开通 EventBridge、是否存在可用专用规则（live 预检）。
+- 同名 update 同时提交 `--event-channel EVENT_BRIDGE` 与合法隔离 `--event-config` 的服务端实际接受性，及配对 EventBridge 目标/指纹是否保持不变（含服务端是否重建配对规则致 CreatedTimestamp 变化）；指纹变化时按协议停止并保留记录，不自动重绑、不强删（ACR-ER-04 live 观察项）。
 
 ## 暂不进入主命令面的 API
 
