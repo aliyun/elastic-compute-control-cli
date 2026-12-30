@@ -644,6 +644,55 @@ func TestEventRuleUpdateNoWaitSkipsReadback(t *testing.T) {
 	}
 }
 
+// ACR-ER-04: a same-name update may submit the EVENT_BRIDGE channel and an
+// isolated event_config together. The request must carry both fields verbatim
+// plus the original RuleName; readback only exposes rule_id/rule_name.
+func TestEventRuleUpdateSameNameChannelConfig(t *testing.T) {
+	resource := loadEventRuleSpec(t)
+	const config = `{"notifyMethod":"https","notifyConfig":{"Url":"https://isolated.example.invalid/hook"}}`
+	caller := &eventRuleCaller{steps: []eventRuleStep{
+		{response: map[string]any{"RequestId": "req-update", "Code": 200, "RuleId": "crecr-1"}},
+		{response: eventRuleNamesResponse(eventRuleName("crecr-1", "original"))},
+		{response: eventRuleNamesResponse(eventRuleName("crecr-1", "original"))},
+	}}
+	result, err := engine.NewExecutor(resource, caller).Execute(context.Background(), engine.Request{
+		Action: "update",
+		Input: map[string]any{
+			"id": "crecr-1", "instance": "cri-1",
+			"rule_name":     "original",
+			"event_type":    "cr:Artifact:BuildCompleted",
+			"event_scope":   "INSTANCE",
+			"event_channel": "EVENT_BRIDGE",
+			"event_config":  config,
+		},
+	})
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if result.Item["rule_id"] != "crecr-1" || result.Item["rule_name"] != "original" || len(result.Item) != 2 {
+		t.Fatalf("readback must stay the clean id/name view: %#v", result.Item)
+	}
+	wantCalls := []string{"UpdateEventCenterRule", "ListEventCenterRuleName", "ListEventCenterRuleName"}
+	if len(caller.calls) != len(wantCalls) {
+		t.Fatalf("calls = %#v, want %#v", caller.calls, wantCalls)
+	}
+	for index, api := range wantCalls {
+		if caller.calls[index] != api {
+			t.Fatalf("calls = %#v, want %#v", caller.calls, wantCalls)
+		}
+	}
+	request := caller.requests[0]
+	if request["RuleName"] != "original" || request["RuleId"] != "crecr-1" || request["InstanceId"] != "cri-1" {
+		t.Fatalf("update request lost identity/name: %#v", request)
+	}
+	if request["EventChannel"] != "EVENT_BRIDGE" || request["EventConfig"] != config {
+		t.Fatalf("update request must carry channel and config verbatim: %#v", request)
+	}
+	if request["EventType"] != "cr:Artifact:BuildCompleted" || request["EventScope"] != "INSTANCE" {
+		t.Fatalf("update request must keep the baseline event type/scope: %#v", request)
+	}
+}
+
 func TestEventRuleUpdateArraysBindAsJSONArray(t *testing.T) {
 	resource := loadEventRuleSpec(t)
 	binding := resource.Bindings["update_event_rule"]
