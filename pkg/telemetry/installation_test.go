@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestActiveInstallationHashIsStableDistinctAndDoesNotExposeStoredToken(t *testing.T) {
@@ -47,6 +48,9 @@ func TestActiveInstallationHashConcurrentCallersShareOneValue(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows intentionally disables installation persistence")
 	}
+	productionTimeout := identityLockTimeout
+	identityLockTimeout = 10 * time.Second
+	t.Cleanup(func() { identityLockTimeout = productionTimeout })
 	configPath := secureConfigPath(t)
 	const workers = 4
 	start := make(chan struct{})
