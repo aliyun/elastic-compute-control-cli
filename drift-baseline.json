@@ -4970,6 +4970,7 @@
         "AutoRenewPeriod",
         "ClientToken",
         "ClockOptions.PtpStatus",
+        "CpuOptions.AllowedCpuPlatforms",
         "CpuOptions.Core",
         "CpuOptions.NestedVirtualization",
         "CpuOptions.Numa",
@@ -5584,6 +5585,7 @@
       "binding": "update_attributes",
       "api": "ModifyInstanceAttribute",
       "parameters": [
+        "CpuOptions.AllowedCpuPlatforms",
         "CpuOptions.Core",
         "CpuOptions.NestedVirtualization",
         "CpuOptions.ThreadsPerCore",

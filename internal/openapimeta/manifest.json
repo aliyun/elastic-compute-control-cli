@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "67a082c1c06813b0830f2b74e70a07e90d749388",
-  "index_sha256": "4067f475dc631dba4b9796f5cbc8026b9316bcf3c6ab7d04c52031d1f3646231",
+  "revision": "411170813a1165211199a35ae72fde998bc4e335",
+  "index_sha256": "cfc31b35f30c983f6aeed1c354997928cf927ea0e1ec10e554b1c5e335d9f57b",
   "products": 366,
-  "operations": 28291,
-  "files": 28659,
-  "uncompressed_bytes": 206657772,
+  "operations": 28312,
+  "files": 28680,
+  "uncompressed_bytes": 207079486,
   "default_versions": [
     {
       "code": "acc",
@@ -198,7 +198,7 @@
       "code": "airticketOpen",
       "canonical_code": "airticketopen",
       "version": "2023-01-17",
-      "operations": 66
+      "operations": 75
     },
     {
       "code": "AISC",
@@ -498,7 +498,7 @@
       "code": "Cms",
       "canonical_code": "cms",
       "version": "2019-01-01",
-      "operations": 169
+      "operations": 175
     },
     {
       "code": "cms-export",
@@ -804,7 +804,7 @@
       "code": "ebs",
       "canonical_code": "ebs",
       "version": "2021-07-30",
-      "operations": 68
+      "operations": 69
     },
     {
       "code": "ecd",
@@ -1722,7 +1722,7 @@
       "code": "quotas",
       "canonical_code": "quotas",
       "version": "2020-05-10",
-      "operations": 31
+      "operations": 32
     },
     {
       "code": "Qwen2BScan",
@@ -1884,7 +1884,7 @@
       "code": "Sas",
       "canonical_code": "sas",
       "version": "2018-12-03",
-      "operations": 1025
+      "operations": 1029
     },
     {
       "code": "SasClaw",
