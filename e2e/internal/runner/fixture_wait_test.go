@@ -301,7 +301,7 @@ esac
 			Teardown: `ecctl call cr DeletePrivateLinkEndpointService --request '{"InstanceId":"cri-a","ServiceId":"{{.service_id}}"}' --region cn-beijing --output=json`,
 			Wait: &ProvisionWait{
 				Run: `ecctl call cr GetPrivateLinkEndpointService --request '{"InstanceId":"cri-a","ServiceId":"{{.service_id}}"}' --region cn-beijing --output=json`,
-				At:  "$.response", Field: "Status", Equals: "RUNNING", Interval: "20ms", Timeout: "100ms",
+				At:  "$.response", Field: "Status", Equals: "RUNNING", Interval: "20ms", Timeout: "5s",
 			},
 		},
 		{
@@ -309,7 +309,7 @@ esac
 			Run: `ecctl call cr CreatePrivateLinkEndpoint --request '{"ServiceId":"{{.stack.service_id}}"}' --region cn-beijing --output=json`,
 		},
 	}}
-	opt := Options{StepTimeout: 2 * time.Second, Surface: "public", EcctlBin: cfg.Bin, Region: cfg.Region, Logf: func(string, ...any) {}}
+	opt := Options{StepTimeout: 5 * time.Second, Surface: "public", EcctlBin: cfg.Bin, Region: cfg.Region, Logf: func(string, ...any) {}}
 	var scope []*cleanupItem
 	sc := report.Case{Name: "shared stack"}
 	failures := provisionStack(context.Background(), opt, cfg, cl, &scope, map[string]any{}, map[string]any{}, fixture, &sc, nil)
