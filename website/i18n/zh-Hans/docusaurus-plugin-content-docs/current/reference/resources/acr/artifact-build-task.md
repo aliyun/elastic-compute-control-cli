@@ -39,7 +39,7 @@ ecctl acr artifact-build-task get <build-task-id> [flags]
 ecctl acr artifact-build-task cancel <build-task-id> [flags]
 ```
 
-取消加速制品构建任务；是否允许取消由服务端裁定，默认等待任务到达契约终态（SUCCESS/FAILED）后回读
+取消加速制品构建任务；是否允许取消由服务端裁定，默认等待任务到达契约终态（SUCCESS/FAILED/CANCELED）后回读
 
 - 类型：`mutation` · 风险：medium
 - 同步：等待 `terminal`（waiter `terminal_after_cancel`，超时 `300s`）；用 `--no-wait` 跳过等待。

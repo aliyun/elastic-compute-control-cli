@@ -39,7 +39,7 @@ Get an accelerated image build task
 ecctl acr artifact-build-task cancel <build-task-id> [flags]
 ```
 
-Cancel an accelerated artifact build task; the provider decides whether the task can be canceled, and by default the task is read back after it reaches a contract terminal state (SUCCESS/FAILED)
+Cancel an accelerated artifact build task; the provider decides whether the task can be canceled, and by default the task is read back after it reaches a contract terminal state (SUCCESS/FAILED/CANCELED)
 
 - Kind: `mutation` · Risk: medium
 - Synchronous: waits for `terminal` (waiter `terminal_after_cancel`, timeout `300s`); use `--no-wait` to skip.

@@ -2488,6 +2488,9 @@ func operationPaginationPayload(operation spec.Operation, input map[string]any, 
 		return tokenPaginationPayload(limit, len(result.Items), result.NextToken)
 	}
 	page := intInput(input, "page", defaultListPage)
+	if operation.Pagination.TotalSemantics == "remaining" {
+		return remainingPaginationPayload(page, limit, len(result.Items), result.Total)
+	}
 	return paginationPayload(page, limit, len(result.Items), result.Total, result.NextToken)
 }
 

@@ -1217,6 +1217,28 @@ operations:
 	}
 }
 
+func TestValidateOperationPaginationTotalSemantics(t *testing.T) {
+	base := ResourceSpec{
+		SchemaVersion: 2,
+		Product:       "ecs",
+		Resource:      "instance",
+		Kind:          "regional",
+		Schema:        ResourceSchema{Fields: map[string]SchemaField{"id": {Type: "string"}}},
+	}
+	for _, semantics := range []string{"", "global", "remaining"} {
+		spec := base
+		spec.Operations = map[string]Operation{"logs": {Pagination: OperationPagination{TotalSemantics: semantics}}}
+		if err := Validate(spec); err != nil {
+			t.Fatalf("pagination.total_semantics %q must be accepted: %v", semantics, err)
+		}
+	}
+	spec := base
+	spec.Operations = map[string]Operation{"logs": {Pagination: OperationPagination{TotalSemantics: "bogus"}}}
+	if err := Validate(spec); err == nil || !strings.Contains(err.Error(), "total_semantics") {
+		t.Fatalf("invalid pagination.total_semantics must be rejected, got %v", err)
+	}
+}
+
 func TestValidateRejectsInvalidResourceSpecs(t *testing.T) {
 	base := ResourceSpec{
 		SchemaVersion: 2,

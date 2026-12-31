@@ -376,6 +376,16 @@ type Operation struct {
 	Output      OperationOutput          `yaml:"output"`
 	Examples    []string                 `yaml:"examples"`
 	Aliases     []string                 `yaml:"aliases"`
+	Pagination  OperationPagination      `yaml:"pagination"`
+}
+
+// OperationPagination declares how an operation's server total relates to the
+// returned page. TotalSemantics is "global" (default, total is the overall
+// item count) or "remaining" (total is the count left from the requested
+// offset). Only the page-number derivation reads it; token pagination is
+// unaffected.
+type OperationPagination struct {
+	TotalSemantics string `yaml:"total_semantics"`
 }
 
 type Conflict struct {
@@ -1290,6 +1300,11 @@ func Validate(spec ResourceSpec) error {
 	}
 	for name, operation := range spec.Operations {
 		inputs := operationInputNames(operation)
+		switch operation.Pagination.TotalSemantics {
+		case "", "global", "remaining":
+		default:
+			return fmt.Errorf("operation %q pagination.total_semantics %q is not supported (want global or remaining)", name, operation.Pagination.TotalSemantics)
+		}
 		for i, requirement := range operation.RequireAny {
 			if requirement.Request == "" && requirement.Raw == "" && requirement.Each == "" {
 				return fmt.Errorf("operation %q require_any entry %d target is required", name, i)

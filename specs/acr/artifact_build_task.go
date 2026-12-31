@@ -14,9 +14,10 @@ func init() {
 // normalizeACRArtifactBuildTaskWaitStatus derives the waiter view the spec
 // schema cannot express: the waiter engine matches the generic status field
 // against the single target "terminal" with strings.EqualFold, while cancel
-// waits for TaskStatus to reach a contract terminal state. Only SUCCESS and
-// FAILED (case-insensitive, trimmed) map to terminal; PENDING/BUILDING keep
-// waiting as lowercase active states and empty/missing statuses stay empty.
+// waits for TaskStatus to reach a contract terminal state. SUCCESS, FAILED and
+// the live-observed post-cancel terminal CANCELED (case-insensitive, trimmed)
+// map to terminal; PENDING/BUILDING keep waiting as lowercase active states and
+// empty/missing statuses stay empty.
 // Any other non-empty status maps to the diagnostic token
 // "observed:<trimmed value>", which can never case-fold equal the target, so
 // unknown values (including provider variants of "terminal" itself) keep
@@ -44,7 +45,7 @@ func acrArtifactBuildTaskWaitState(taskStatus string) string {
 		return ""
 	case "PENDING", "BUILDING":
 		return strings.ToLower(trimmed)
-	case "SUCCESS", "FAILED":
+	case "SUCCESS", "FAILED", "CANCELED":
 		return "terminal"
 	default:
 		return "observed:" + trimmed

@@ -996,6 +996,42 @@ func TestPaginationAndInputStyleHelpers(t *testing.T) {
 	}
 }
 
+func TestOperationPaginationTotalSemanticsBranches(t *testing.T) {
+	remaining := spec.Operation{Pagination: spec.OperationPagination{TotalSemantics: "remaining"}}
+	truncated := operationPaginationPayload(remaining, map[string]any{"page": 2, "limit": 2},
+		engine.Result{Items: []map[string]any{{"id": "a"}, {"id": "b"}}, Total: 3})
+	if truncated["has_more"] != true || truncated["next_page"] != 3 || truncated["returned"] != 2 {
+		t.Fatalf("remaining truncated page must advertise next_page 3: %#v", truncated)
+	}
+	full := operationPaginationPayload(remaining, map[string]any{"page": 1, "limit": 2},
+		engine.Result{Items: make([]map[string]any, 39), Total: 39})
+	if full["has_more"] != false || full["next_page"] != nil {
+		t.Fatalf("remaining page that returned all remaining rows must not advertise next_page: %#v", full)
+	}
+	empty := operationPaginationPayload(remaining, map[string]any{"page": 1, "limit": 2}, engine.Result{Total: 0})
+	if empty["has_more"] != false || empty["next_page"] != nil {
+		t.Fatalf("remaining empty page must not advertise next_page: %#v", empty)
+	}
+
+	global := spec.Operation{}
+	globalLast := operationPaginationPayload(global, map[string]any{"page": 3, "limit": 2},
+		engine.Result{Items: []map[string]any{{"id": "a"}}, Total: 5})
+	if globalLast["has_more"] != false || globalLast["next_page"] != nil {
+		t.Fatalf("undeclared (global) last page must keep page*limit formula, no remaining tightening: %#v", globalLast)
+	}
+	globalFirst := operationPaginationPayload(global, map[string]any{"page": 1, "limit": 2},
+		engine.Result{Items: []map[string]any{{"id": "a"}, {"id": "b"}}, Total: 5})
+	if globalFirst["has_more"] != true || globalFirst["next_page"] != 2 {
+		t.Fatalf("undeclared (global) first page payload = %#v", globalFirst)
+	}
+	token := spec.Operation{Input: spec.OperationInput{Controls: spec.OperationFields{{Name: "next_token"}}}}
+	tokenPayload := operationPaginationPayload(token, map[string]any{"limit": 2},
+		engine.Result{Items: []map[string]any{{"id": "a"}}, NextToken: "tok"})
+	if tokenPayload["has_more"] != true || tokenPayload["next_token"] != "tok" || tokenPayload["next_page"] != nil {
+		t.Fatalf("token pagination must stay unchanged by total_semantics: %#v", tokenPayload)
+	}
+}
+
 func TestListPayloadIncludesTotalOnlyWhenProbeDeclaresIt(t *testing.T) {
 	resource := spec.ResourceSpec{
 		Product:  "ecs",

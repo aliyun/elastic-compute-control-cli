@@ -45,7 +45,7 @@ func TestNormalizeACRArtifactBuildTaskWaitStatus(t *testing.T) {
 	if !result.Filtered || len(result.Items) != len(items) {
 		t.Fatalf("result = %#v", result)
 	}
-	wantStatus := []string{"pending", "building", "terminal", "terminal", "terminal", "terminal", "observed:CANCELED", "observed:TERMINAL", "observed:terminal", "observed:SOMETHING_NEW", "", ""}
+	wantStatus := []string{"pending", "building", "terminal", "terminal", "terminal", "terminal", "terminal", "observed:TERMINAL", "observed:terminal", "observed:SOMETHING_NEW", "", ""}
 	for index, item := range result.Items {
 		if item["status"] != wantStatus[index] {
 			t.Fatalf("item %d status = %v, want %q", index, item["status"], wantStatus[index])
@@ -363,7 +363,7 @@ func TestACRArtifactBuildTaskCancelWaitRejectsUnknownAndEmptyStates(t *testing.T
 		response  map[string]any
 		wantState string
 	}{
-		{"canceled", artifactBuildTaskDetailResponse("CANCELED", "req-wait"), "observed:CANCELED"},
+		{"canceled_misspelled", artifactBuildTaskDetailResponse("CANCELLED", "req-wait"), "observed:CANCELLED"},
 		{"unknown", artifactBuildTaskDetailResponse("SOMETHING_NEW", "req-wait"), "observed:SOMETHING_NEW"},
 		{"empty", artifactBuildTaskDetailResponse("", "req-wait"), ""},
 		{"missing", map[string]any{"BuildTaskId": "i2a-1yu", "Code": "success", "IsSuccess": true, "RequestId": "req-wait"}, ""},
@@ -397,6 +397,72 @@ func TestACRArtifactBuildTaskCancelWaitAcceptsContractTerminalVariants(t *testin
 				t.Fatalf("readback must keep the raw TaskStatus %q: %#v", status, result.Item)
 			}
 		})
+	}
+}
+
+func TestACRArtifactBuildTaskCancelWaitAcceptsCanceledVariants(t *testing.T) {
+	for _, status := range []string{"CANCELED", "canceled", " CANCELED ", " Canceled "} {
+		t.Run(status, func(t *testing.T) {
+			waitResponse := artifactBuildTaskDetailResponse(status, "req-wait")
+			waitResponse["StartTime"] = 1767177602000
+			waitResponse["EndTime"] = 1767177656000
+			detailResponse := artifactBuildTaskDetailResponse(status, "req-detail")
+			detailResponse["StartTime"] = 1767177602000
+			detailResponse["EndTime"] = 1767177656000
+			caller := &artifactBuildTaskCaller{responses: []map[string]any{
+				{"Code": "success", "IsSuccess": true, "RequestId": "req-cancel"},
+				waitResponse,
+				detailResponse,
+			}}
+			result := executeArtifactBuildTask(t, caller, "cancel", map[string]any{"instance": "cri-1", "build_task_id": "i2a-1yu"})
+			wantCalls := []string{"CancelArtifactBuildTask", "GetArtifactBuildTask", "GetArtifactBuildTask"}
+			gotCalls := artifactBuildTaskCallNames(caller)
+			if len(gotCalls) != len(wantCalls) {
+				t.Fatalf("calls = %v, want %v", gotCalls, wantCalls)
+			}
+			for index, want := range wantCalls {
+				if gotCalls[index] != want {
+					t.Fatalf("calls = %v, want %v", gotCalls, wantCalls)
+				}
+			}
+			if result.Item["status"] != status {
+				t.Fatalf("readback must keep the raw TaskStatus %q verbatim (case and whitespace): %#v", status, result.Item)
+			}
+			if result.Item["status"] == "terminal" {
+				t.Fatalf("waiter view must not leak into the readback: %#v", result.Item)
+			}
+			if result.Item["start_time"] != 1767177602000 || result.Item["end_time"] != 1767177656000 {
+				t.Fatalf("readback must keep raw millisecond timestamps: %#v", result.Item)
+			}
+		})
+	}
+}
+
+func TestACRArtifactBuildTaskCancelTerminalNoOpAccepted(t *testing.T) {
+	caller := &artifactBuildTaskCaller{responses: []map[string]any{
+		{"Code": "success", "IsSuccess": true, "RequestId": "req-cancel"},
+		artifactBuildTaskDetailResponse("SUCCESS", "req-wait"),
+		artifactBuildTaskDetailResponse("SUCCESS", "req-detail"),
+	}}
+	result := executeArtifactBuildTask(t, caller, "cancel", map[string]any{"instance": "cri-1", "build_task_id": "i2a-1yu"})
+	wantCalls := []string{"CancelArtifactBuildTask", "GetArtifactBuildTask", "GetArtifactBuildTask"}
+	gotCalls := artifactBuildTaskCallNames(caller)
+	if len(gotCalls) != len(wantCalls) {
+		t.Fatalf("calls = %v, want %v", gotCalls, wantCalls)
+	}
+	if result.Item["status"] != "SUCCESS" {
+		t.Fatalf("terminal cancel no-op must keep the readback status SUCCESS: %#v", result.Item)
+	}
+}
+
+func TestACRArtifactBuildTaskGetPassesThroughMillisecondTimestamps(t *testing.T) {
+	response := artifactBuildTaskDetailResponse("SUCCESS", "req-detail")
+	response["StartTime"] = 1767177602000
+	response["EndTime"] = 1767177656000
+	caller := &artifactBuildTaskCaller{responses: []map[string]any{response}}
+	result := executeArtifactBuildTask(t, caller, "get", map[string]any{"instance": "cri-1", "build_task_id": "i2a-1yu"})
+	if result.Item["start_time"] != 1767177602000 || result.Item["end_time"] != 1767177656000 {
+		t.Fatalf("get must pass through 13-digit millisecond timestamps unchanged: %#v", result.Item)
 	}
 }
 

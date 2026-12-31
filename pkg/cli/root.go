@@ -1210,6 +1210,26 @@ func paginationPayload(page, limit, returned, total int, nextToken ...string) ma
 	return payload
 }
 
+// remainingPaginationPayload derives page-number pagination for operations
+// whose server total is the count remaining from the requested offset rather
+// than a global total. A next page exists only when this response returned
+// fewer rows than remain, so a server that ignores PageSize and returns all
+// remaining rows does not advertise a phantom next page, while a server that
+// truncates to PageSize still advances without dropping rows.
+func remainingPaginationPayload(page, limit, returned, total int) map[string]any {
+	hasMore := returned < total
+	payload := map[string]any{
+		"has_more": hasMore,
+		"limit":    limit,
+		"page":     page,
+		"returned": returned,
+	}
+	if hasMore {
+		payload["next_page"] = page + 1
+	}
+	return payload
+}
+
 func requestedOutputMode(args []string) (string, bool) {
 	return requestedFlagValue(args, "output")
 }
