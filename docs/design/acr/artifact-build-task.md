@@ -14,6 +14,7 @@
 - R3（2026-12-28）：按评审打回修订：区分加速制品构建任务/加速镜像构建规则/源码构建记录与 `BuildTaskId` 来源；等待归一收紧（仅契约终态结束等待、`observed:` 诊断令牌、先补真实 waiter 反例）；补充购买前检查；保留五项原验收。
 - R4（2026-12-31）：按 R6 单轮实测与同日恢复决定修订：`CANCELED` 纳入等待终态、毫秒时间戳、`logs` 实际分页行为、终态 cancel no-op 观察、`InternalError` 不作 `NotFound`、ACL 窗口/轮次更新（详见各节与「兼容性」）。
 - R5（2026-12-31）：按第四稿 `1069df438742` 评审打回修订，仅修订设计后重新送审，未授权开发/实测/付费/开网/变更验收：① 分页语义按操作显式声明（`logs` 声明 `remaining`，缺省 `global`），撤销 R4 全局 `returned < total` 收紧，修复漏行反例（5 行/`page=2`/`limit=2`/`TotalCount=3` 截断返回 2 行 → `next_page=3`）；② 原验收与拟议新断言分列（原第 2、4 项 R6 未通过，第 4 项「真实观察已取得，原拒绝断言未通过」；新断言把「受理但状态未变」与「真实拒绝」分别验证，待维护者审定）；③ 区分已证实撤销结果与待验证自动触发（R6 暂停到人工发信约 20 秒；自动触发改离线验证暂停/成功/失败/中断 + 守护兜底 + 回读）。
+- R6（第六稿，2026-12-31）：统一最终输出逐字保留原值（四变体同夹具），删冲突旧预期。未授权开发/实测/付费/开网/变更验收。
 
 API 产品码：`cr`；API 版本：`2018-12-01`；风格：RPC（query 参数，HTTP|HTTPS）。R1 设计基于固定元数据批次 `aeefa2238d97887bc998f6f446633e61ac87eeef`；R2 复核时（2026-12-22）主干提交为 `91f307b6e1cd5cb62dd65807cfa4189ac1935ec8`，元数据批次为 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`（364 产品 / 28078 操作；`cr/2018-12-01` 下 128 个文件含 `version.json.gz`，实际 127 个操作，仅 3 个携带 `BuildTaskId`），其中三个目标 API 的定义与 R1 批次逐字节一致，本资源不依赖新元数据批次。R3 复核（2026-12-28）：核验时主干由 `7038b7fe` 前移至 `3fab5fe524fba4819868667f7e6c8b2733fdb148`（仅 `version.txt` 发版 v0.5.0，零业务影响），候选已按常设规则重基到 `3fab5fe`（设计修订提交位于其上，不构成本设计的人工卡点）；元数据批次仍为 `0ad5159c3f0438bd776df27582e6c70335f1cf9c`，127 个操作全量复查与 `aliyun cr --help-all`（CLI 3.5.4）一致，三个目标 API 定义不变。R4 复核（2026-12-31）：核验时主干为 `b55545ce0c4a09e94827c3caab76ff35e61fa520`，固定元数据 pin `411170813a1165211199a35ae72fde998bc4e335`（366 产品 / 28312 操作）；`cr/2018-12-01` 仍为 128 个文件（含 `version.json`）、127 个操作，三个目标 API 定义相对 `0ad5159c` 逐字节一致（离线逐文件 sha256 比对相同），本资源不依赖新元数据批次的行为变化。
 
@@ -134,7 +135,7 @@ ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> [--no-w
 
 最终回读与 `get` 输出始终保留服务端原始 `TaskStatus`，归一仅作用于等待器视图。取消成功后回读 `CANCELED` 时命令 exit 0（等待到达契约终态），输出 `build_task.status` 如实为 `CANCELED`、`end_time` 如实保留（毫秒原值）；取消成功不代表构建成功。后续如需把其他新终态纳入等待目标，仍须先有契约或实测依据并修订设计重新送审，不得凭推测放宽。`--no-wait` 跳过等待并回读一次；`--timeout` 覆盖 waiter 超时。
 
-实施顺序（R4）：先补失败测试再改实现，且反例必须覆盖真实 waiter 路径（spec executor → `engine.wait` → `pkg/waiter.Wait`），不能只测 hook。用既有 fake-caller executor 测试基建（`engine.NewExecutor` + `SetTimeScaleForTest`）与 CLI 级 fake-caller 测试：① 取消后回读 `CANCELED`（含 `canceled`、`" CANCELED "` 大小写/空白变体）时，现状实现归 `observed:CANCELED` 并等待满超时 exit 3——先以该现状复现失败（断言应为 exit 0、最终回读 `status=CANCELED` 且含 `end_time`），再修改 hook 使 `CANCELED` 映射 `terminal`；② `TERMINAL`/`terminal`/`" terminal "` 目标冲突变体、其他未知状态、空串、缺失字段仍断言等待不得成功（超时 exit 3、`current_state` 保留原值/`observed:` 令牌、最终回读保留原始 `TaskStatus`）；③ `SUCCESS`/`FAILED`（含大小写/空白变体）结束等待、`PENDING`/`BUILDING` 继续轮询的正例保持通过。hook 单测同步更新（`CANCELED` → `terminal`，既有期望 `observed:CANCELED` 的断言随契约更新）。该修订只改变本资源等待视图归一，不修改 `pkg/engine`、`pkg/waiter`、spec waiter 定义与其他资源的等待语义，不改变请求参数映射、输出字段与错误透传。
+实施顺序（R4）：先补失败测试再改实现，且反例必须覆盖真实 waiter 路径（spec executor → `engine.wait` → `pkg/waiter.Wait`），不能只测 hook。用既有 fake-caller executor 测试基建（`engine.NewExecutor` + `SetTimeScaleForTest`）与 CLI 级 fake-caller 测试：① 同一探测与最终回读夹具逐一核对 `CANCELED`/`canceled`/`" CANCELED "`/`" Canceled "`：现状归 `observed:` 令牌（修剪空白、保留大小写）超时 exit 3——先复现失败（应 exit 0、等待视图归一 `terminal`、最终回读 `status` 逐字保留原值、含 `end_time`），再改 hook 映射 `terminal`；② `TERMINAL`/`terminal`/`" terminal "` 目标冲突变体、其他未知状态、空串、缺失字段仍断言等待不得成功（超时 exit 3、`current_state` 保留原值/`observed:` 令牌、最终回读保留原始 `TaskStatus`）；③ `SUCCESS`/`FAILED`（含大小写/空白变体）结束等待、`PENDING`/`BUILDING` 继续轮询的正例保持通过。hook 单测同步更新（`CANCELED` → `terminal`，既有期望 `observed:CANCELED` 的断言随契约更新）。该修订只改变本资源等待视图归一，不修改 `pkg/engine`、`pkg/waiter`、spec waiter 定义与其他资源的等待语义，不改变请求参数映射、输出字段与错误透传。
 
 ## 错误与退出码
 
@@ -162,7 +163,7 @@ ecctl acr artifact-build-task cancel <build-task-id> --instance <cri-id> [--no-w
 
 任务查询、日志查询与取消本身不产生新计费；付费前置是企业版实例本身。加速镜像制作（完整模式）要求标准版或高级版实例；基础版按文档仅支持仅索引模式，但 `CreateArtifactBuildRule` 在基础版上已实证返回 `INSTANCE_SPECIFICATION_NOT_SUPPORT`（与参数无关），因此 live 验证需要标准版或高级版实例；金融云/政务云地域不支持。
 
-本资源命令本身不创建实例、不创建构建规则、不推送镜像，不引入新的付费资源。live 验证的实例与任务前置有两种来源：（A）维护者提供的标准版/高级版实例与专用任务，零新增付费资源；（B）经维护者另行授权预算后，本轮自建运行专属标准版/高级版实例、仓库、测试镜像与加速规则（预付费，按实例退订契约同轮退订，默认 OSS 桶按归属证据链核验与残留处置）。方案 B 须先通过「验证与验收」的购买前检查（R4 按 2026-12-31 维护者决定更新）：任务 ID 由授权操作员经专用控制台读取并私有交接（R6 已证实可行，不再要求仅 CLI 取号）；推送窗口可临时允许 执行端实际出口所属最小可用 CIDR（授权上限 `/8`，优先出口所属 `/24` 或更窄；不再要求单一稳定 `/32`），单窗口 ≤5 分钟、独立超时撤销并回读、结束/失败/中断立即撤销；清理退订与退款对账可行（缺归属证明不删桶）。维护者 2026-12-31 决定同意沿用测试账号、北京高级版专属实例 1 个 1 个月不续费、按原预算核价/去重/余额核验，**仅限原五项验收的一轮实测**；R6 已消耗该轮授权（购 957.35 CNY、实退 -956.06 CNY、净实例敞口 1.29 CNY，OSS 按量另计），再购或再实测须维护者另行授权。设计批准本身不授权购买、创建付费资源、执行新的 live 轮次、取消或清理操作。
+本资源命令本身不创建实例、不创建构建规则、不推送镜像，不引入新的付费资源。live 验证的实例与任务前置有两种来源：（A）维护者提供的标准版/高级版实例与专用任务，零新增付费资源；（B）经维护者另行授权预算后，本轮自建运行专属标准版/高级版实例、仓库、测试镜像与加速规则（预付费，按实例退订契约同轮退订，默认 OSS 桶按归属证据链核验与残留处置）。方案 B 须先通过「验证与验收」的购买前检查（R4 按 2026-12-31 维护者决定更新）：任务 ID 由授权操作员经专用控制台读取并私有交接（R6 已证实可行，不再要求仅 CLI 取号）；推送窗口可临时允许 执行端实际出口所属最小可用 CIDR（授权上限 `/8`，优先出口所属 `/24` 或更窄；不再要求单一稳定 `/32`），单窗口 ≤5 分钟、独立超时撤销并回读、结束/失败/中断立即撤销；清理退订与退款对账可行（缺归属证明不删桶）。维护者 2026-12-31 决定同意沿用测试账号、北京高级版专属实例 1 个 1 个月不续费、按原预算核价/去重/余额核验，**仅限原五项验收的一轮实测**；R6 已消耗该轮授权，再购或再实测须维护者另行授权。
 
 ## 兼容性
 
@@ -199,14 +200,14 @@ R5（2026-12-31）按第四稿设计评审打回修订，仅修订设计后重�
 
 离线：spec lint、`make generate` 生成物核对、fake-caller 单测覆盖三个 API 的请求参数映射（`InstanceId`/`BuildTaskId`/`Page`/`PageSize`）、`get` 字段与嵌套对象映射、`logs` 分页与 `total`、cancel 的 `actions[]` 与回读视图、`--limit` 上限客户端拒绝（零云调用）、等待状态归一仅作用于等待器视图，以及 HTTP 200 业务失败归一。R3/R4/R5 离线断言（先补失败测试再修正实现）：
 
-- 等待归一（必须覆盖真实 waiter 路径，不能只测 hook；R4 更新终态集合）：`SUCCESS`/`FAILED`/`CANCELED`（含大小写/首尾空白变体）→ `terminal` 结束等待；`PENDING`/`BUILDING` → 活动态继续等待；其余未知状态 → `observed:` 诊断令牌，空串/缺失字段 → 空串，均不得判 `terminal`。executor 级与 CLI 级 cancel 等待正例：服务端回读 `CANCELED`/`canceled`/`" CANCELED "` 时 exit 0、最终回读 `status=CANCELED` 且含 `end_time`（毫秒原值）——这些正例须先在 R3 现状实现下失败（现状归 `observed:CANCELED` 等待满超时 exit 3），再修正 hook；`TERMINAL`/`terminal`/`" terminal "` 目标冲突变体、其他未知状态、空串、缺失字段仍断言等待不得成功（超时 exit 3、`current_state` 保留原值/`observed:` 令牌、最终回读保留原始 `TaskStatus`）；等待超时保留实际状态（exit 3），不伪造终态。
+- 等待归一（必须覆盖真实 waiter 路径，不能只测 hook；R4 更新终态集合）：`SUCCESS`/`FAILED`/`CANCELED`（含大小写/首尾空白变体）→ `terminal` 结束等待；`PENDING`/`BUILDING` → 活动态继续等待；其余未知状态 → `observed:` 诊断令牌，空串/缺失字段 → 空串，均不得判 `terminal`。executor 级与 CLI 级 cancel 等待正例：同一探测与最终回读夹具逐一核对 `CANCELED`/`canceled`/`" CANCELED "`/`" Canceled "`——exit 0、等待视图归一 `terminal`、最终回读 `status` 逐字保留原值、含 `end_time` 毫秒原值；须先在 R3 现状下失败（现状归 `observed:` 令牌超时 exit 3），再修正 hook；`TERMINAL`/`terminal`/`" terminal "` 目标冲突变体、其他未知状态、空串、缺失字段仍断言等待不得成功（超时 exit 3、`current_state` 保留原值/`observed:` 令牌、最终回读保留原始 `TaskStatus`）；等待超时保留实际状态（exit 3），不伪造终态。
 - logs 分页夹具（R5，按操作显式声明）：
   - `remaining`（本操作）漏行反例：共 5 行、`page=2 limit=2`、`TotalCount=3`（剩余）、按 `PageSize` 截断返回 2 行 → `returned=2 < total=3` → `has_more=true`、`next_page=3`；`page=3 limit=2`（偏移 4）返回第 5 行、`TotalCount=1` → `returned=1 == total` → `has_more=false`、无 `next_page`（不漏行）。
   - `remaining` R6 实测形态：`page=1 limit=2` 返回全部 39 行、`TotalCount=39` → `has_more=false`、无 `next_page`；`page=2 limit=2` 返回自第 3 行起 37 行、`TotalCount=37` → `has_more=false`、无 `next_page`；`total` 保留 `TotalCount` 原值、`pagination.page/limit` 回显请求参数。
   - `remaining` 末页 / 空页：`returned == total`（含均为 0）→ `has_more=false`、无 `next_page`。
   - `global`（缺省，其他资源）常规总数分页回归：`page=1 limit=2 returned=2 total=5` → `has_more=true`、`next_page=2`；末页 `page=3 limit=2 returned=1 total=5` → `has_more=false`；空页 `total=0` → false；token 分页 `next_token != ""` → `has_more=true`/`next_token`。断言这些路径逐字不变（R4 全局收紧已撤销）。
   - `Page`/`PageSize` 仍原样下发；未实测的大日志行为以 R6 语义为假设（见 `logs` 节）。
-- `CANCELED` 等待视图归一与最终输出原样保留**分别验证**（R5）：等待视图（hook + 真实 waiter 路径）把 `CANCELED`/`canceled`/`" CANCELED "` 归一为 `terminal` 结束等待；最终输出（`get` 与 cancel 回读）保留服务端原始 `TaskStatus` 逐字不变——如服务端返回 `" Canceled "`（混合大小写 + 首尾空白），等待视图判终态、最终 `build_task.status` 仍为 `" Canceled "`（不修剪、不改大小写）。两组断言分开，不以等待视图归一替代最终输出校验。
+- `CANCELED` 等待视图归一与最终输出原样保留**分别验证**（R5）：等待视图（hook + 真实 waiter 路径）把 `CANCELED`/`canceled`/`" CANCELED "`/`" Canceled "` 归一为 `terminal` 结束等待；最终输出（`get` 与 cancel 回读）保留服务端原始 `TaskStatus` 逐字不变——如服务端返回 `" Canceled "`（混合大小写 + 首尾空白），等待视图判终态、最终 `build_task.status` 仍为 `" Canceled "`（不修剪、不改大小写）。两组断言分开，不以等待视图归一替代最终输出校验。
 - 撤销自动触发（R5，离线）：推送程序在**暂停（before-upload / before-manifest）、上传完成、成功、失败、中断（SIGTERM/SIGINT）**时直接写出当窗撤销信号，不依赖人工轮询；守护独立超时保护（父进程被 SIGKILL 后仍按持久化 deadline 撤销）与两次间隔回读保留。离线以回环假 Registry + 假 cr 调用验证；**离线通过不等于 live 已证实**。R6 已证实的是撤销与回读结果，自动触发未被 R6 证实（暂停到人工发信约 20 秒）。
 - 时间戳透传（R4）：`start_time`/`end_time` 13 位毫秒整数原样透传（不换算、不截断、不改类型），schema 描述与 help 与实测一致。
 - 终态取消 no-op（R4）：服务端受理终态任务 `cancel`（`IsSuccess=true`）且回读状态保持 `SUCCESS` → exit 0、状态不变、输出如实回读；服务端拒绝时透传 `CloudAPIError`（exit 2），不臆测状态冲突码。
