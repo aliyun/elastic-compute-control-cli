@@ -5640,6 +5640,7 @@
       "api": "ModifyInstanceAutoRenewAttribute",
       "parameters": [
         "AutoRenew",
+        "DryRun",
         "Duration",
         "InstanceId",
         "PeriodUnit",

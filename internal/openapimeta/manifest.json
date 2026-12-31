@@ -1,12 +1,12 @@
 {
   "format_version": 2,
   "repository": "aliyun/aliyun-openapi-meta",
-  "revision": "411170813a1165211199a35ae72fde998bc4e335",
-  "index_sha256": "cfc31b35f30c983f6aeed1c354997928cf927ea0e1ec10e554b1c5e335d9f57b",
+  "revision": "056201d1604619451955a3a742b76eea10f96965",
+  "index_sha256": "01787d73203ec139da11be83f8cfc119a5ebef8f7be323708b2b4b9abc445273",
   "products": 366,
-  "operations": 28312,
-  "files": 28680,
-  "uncompressed_bytes": 207079486,
+  "operations": 28325,
+  "files": 28693,
+  "uncompressed_bytes": 207663049,
   "default_versions": [
     {
       "code": "acc",
@@ -282,7 +282,7 @@
       "code": "APIG",
       "canonical_code": "apig",
       "version": "2024-03-27",
-      "operations": 288
+      "operations": 290
     },
     {
       "code": "appflow",
@@ -900,13 +900,13 @@
       "code": "Eiam",
       "canonical_code": "eiam",
       "version": "2021-12-01",
-      "operations": 375
+      "operations": 376
     },
     {
       "code": "Eiam-developerapi",
       "canonical_code": "eiam-developerapi",
       "version": "2022-02-25",
-      "operations": 52
+      "operations": 53
     },
     {
       "code": "Eipanycast",
@@ -936,7 +936,7 @@
       "code": "emr-serverless-spark",
       "canonical_code": "emr-serverless-spark",
       "version": "2023-08-08",
-      "operations": 94
+      "operations": 99
     },
     {
       "code": "EMRASSISTANT",
@@ -1386,7 +1386,7 @@
       "code": "ModelStudio",
       "canonical_code": "modelstudio",
       "version": "2026-02-10",
-      "operations": 43
+      "operations": 45
     },
     {
       "code": "moguan-sdk",
@@ -1404,7 +1404,7 @@
       "code": "mse",
       "canonical_code": "mse",
       "version": "2019-05-31",
-      "operations": 270
+      "operations": 271
     },
     {
       "code": "mssp",
@@ -1794,7 +1794,7 @@
       "code": "RealTranslationAgent",
       "canonical_code": "realtranslationagent",
       "version": "2026-06-22",
-      "operations": 7
+      "operations": 8
     },
     {
       "code": "ResourceCenter",
