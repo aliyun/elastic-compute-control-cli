@@ -507,7 +507,7 @@ func TestVolumeTeamRegistrationRepairSettlesExactPendingName(t *testing.T) {
 				return errors.New("injected first registration failure")
 			}
 			var scope []*cleanupItem
-			item, err := cl.pushItemWithFixture(&scope, "case", "ecctl sandbox team delete team-owned --timeout 5m --output=json", "primary", nil, false, true, false, intent.VolumeBinding, "", intent)
+			item, err := cl.pushItemWithFixture(&scope, "case", "ecctl sandbox team delete team-owned --timeout 5m --output=json", "primary", nil, false, true, false, intent.VolumeBinding, "", intent, nil)
 			if err == nil || item == nil || !item.teamRegistrationFailed {
 				t.Fatalf("failed registration lost confirmed Team: item=%+v err=%v", item, err)
 			}
@@ -551,7 +551,7 @@ func TestLegacyIndependentVolumeTeamSettlementFailureRepairsAtomically(t *testin
 				t.Fatal(err)
 			}
 			var scope []*cleanupItem
-			item, err := cl.pushItemWithFixture(&scope, "case", "ecctl sandbox team delete team-owned --timeout 5m", "primary", nil, false, true, false, intent.VolumeBinding, "", intent)
+			item, err := cl.pushItemWithFixture(&scope, "case", "ecctl sandbox team delete team-owned --timeout 5m", "primary", nil, false, true, false, intent.VolumeBinding, "", intent, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

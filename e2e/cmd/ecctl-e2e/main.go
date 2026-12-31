@@ -1041,7 +1041,7 @@ func sweepReconcileTemplateCacheCmd() *cobra.Command {
 }
 
 func sweepReplayCmd() *cobra.Command {
-	var region, ecctlBin, surface, runID string
+	var region, ecctlBin, surface, runID, casesDir string
 	cmd := &cobra.Command{
 		Use:   "replay JOURNAL",
 		Short: "Replay a local cleanup journal in reverse creation order",
@@ -1050,7 +1050,7 @@ func sweepReplayCmd() *cobra.Command {
 			ctx, cancel := signalContext()
 			defer cancel()
 			res, err := sweeper.ReplayJournalWithOptions(ctx, args[0], sweeper.ReplayOptions{
-				Config: execpkg.Config{Bin: ecctlBin, Region: region}, RunID: runID, Surface: surface,
+				Config: execpkg.Config{Bin: ecctlBin, Region: region}, RunID: runID, Surface: surface, CasesDir: casesDir,
 			})
 			if err != nil {
 				return err
@@ -1070,6 +1070,7 @@ func sweepReplayCmd() *cobra.Command {
 	f.StringVar(&ecctlBin, "ecctl-bin", "", "ecctl binary to invoke (defaults to the journal binary)")
 	f.StringVar(&surface, "surface", "", "expected command surface: public|full")
 	f.StringVar(&runID, "run-id", "", "expected run id")
+	f.StringVar(&casesDir, "cases", "cases", "directory of case YAML files used to attribute legacy delete-option entries")
 	return cmd
 }
 

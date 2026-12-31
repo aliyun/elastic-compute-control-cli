@@ -128,7 +128,7 @@ func (c *cleanup) reserveVolumeFixture(scope *[]*cleanupItem, kind, createComman
 	if err := journalfile.ValidateVolumeFixtureTeardown(entry, journal); err != nil {
 		return nil, err
 	}
-	return c.pushItemWithFixture(scope, "stack", teardownCommand, "primary", nil, false, false, false, nil, kind, nil)
+	return c.pushItemWithFixture(scope, "stack", teardownCommand, "primary", nil, false, false, false, nil, kind, nil, nil)
 }
 
 // The pending entry and its remembered parent must still be the ones reserved

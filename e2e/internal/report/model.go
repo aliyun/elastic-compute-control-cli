@@ -84,6 +84,18 @@ type CleanupJournal struct {
 	QuotaBinding         *QuotaCredentialBinding `json:"quota_binding,omitempty"`
 	VolumeFixtureBinding *QuotaCredentialBinding `json:"volume_fixture_binding,omitempty"`
 	VolumeFixtureBucket  string                  `json:"volume_fixture_bucket,omitempty"`
+	// SubscriptionBucketBaseline pins the complete account bucket inventory
+	// collected before the subscription-task instance create dispatch. An
+	// incomplete baseline fail-closes every default-bucket delete option.
+	SubscriptionBucketBaseline *SubscriptionBucketBaseline `json:"subscription_bucket_baseline,omitempty"`
+	// SubscriptionBucketAnchor binds this run's subscription-task instance to
+	// its self-created default bucket. It is an attribution anchor only and
+	// never proves current exclusivity.
+	SubscriptionBucketAnchor *SubscriptionBucketAnchor `json:"subscription_bucket_anchor,omitempty"`
+	// StackInstanceNodes maps stack ACR instance node IDs to their captured
+	// instance IDs, persisted with the subscription anchor for replay
+	// attribution and disjointness checks.
+	StackInstanceNodes map[string]string `json:"stack_instance_nodes,omitempty"`
 	// VolumeTeamCreators pins the original credential of each Volume case Team.
 	VolumeTeamCreators map[string]*QuotaCredentialBinding `json:"volume_team_creators,omitempty"`
 	// An empty ID means the named Team create may have allocated without a
@@ -239,7 +251,7 @@ type Check struct {
 
 // Resource is a created resource recorded for the manifest.
 type Resource struct {
-	Scope                         string `json:"scope"` // "stack" or the case name
+	Scope                         string `json:"scope"` // "stack" or the case run_name (RunName + "-" + CaseSlug(resource)); "case" fallback
 	Teardown                      string `json:"teardown"`
 	RegionRole                    string `json:"region_role,omitempty"`
 	Region                        string `json:"region,omitempty"`
@@ -276,6 +288,47 @@ type Resource struct {
 	// After a role, bucket, policy, or attachment mutation could have reached the
 	// provider, later cleanup may only confirm absence without mutating a replacement.
 	VolumeFixtureDeleteAttempted bool `json:"volume_fixture_delete_attempted,omitempty"`
+	// Subscription bucket audit metadata is non-executable: it records that the
+	// subscription-task fixture declared a default-OSS-bucket delete option and
+	// that the runner stripped it before the first durable journal write. Replay
+	// must never reconstruct an executable command from these fields.
+	SubscriptionBucketNodeID         string `json:"subscription_bucket_node_id,omitempty"`
+	SubscriptionBucketDeclaredOption string `json:"subscription_bucket_declared_option,omitempty"`
+	SubscriptionBucketStripped       bool   `json:"subscription_bucket_stripped,omitempty"`
+	SubscriptionBucketRetainedReason string `json:"subscription_bucket_retained_reason,omitempty"`
+}
+
+// SubscriptionBucketBaseline records the pre-create account bucket inventory
+// for the subscription-task fixture. Complete is false when collection failed
+// or pagination was truncated; such a baseline blocks residual bucket cleanup.
+type SubscriptionBucketBaseline struct {
+	Complete        bool      `json:"complete"`
+	Buckets         []string  `json:"buckets,omitempty"`
+	InventoriedAt   time.Time `json:"inventoried_at"`
+	InventorySHA256 string    `json:"inventory_sha256,omitempty"`
+	PinnedAccountID string    `json:"pinned_account_id,omitempty"`
+	FailureReason   string    `json:"failure_reason,omitempty"`
+}
+
+// SubscriptionBucketAnchor binds the run-owned subscription instance to its
+// derived default bucket. PinnedCreationDate is set only after a successful
+// GetBucketInfo readback whose second is strictly later than the creation
+// second; a later same-name rebuild therefore always differs from the pin.
+// BindingFailureReason records why the evidence chain is incomplete; the
+// anchor still identifies the instance for replay attribution.
+type SubscriptionBucketAnchor struct {
+	RunID                string    `json:"run_id"`
+	ExecutionID          string    `json:"execution_id"`
+	NodeID               string    `json:"node_id"`
+	InstanceID           string    `json:"instance_id"`
+	Bucket               string    `json:"bucket"`
+	Region               string    `json:"region"`
+	PinnedAccountID      string    `json:"pinned_account_id,omitempty"`
+	BaselineSHA256       string    `json:"baseline_sha256,omitempty"`
+	RunWindowStart       time.Time `json:"run_window_start"`
+	BoundAt              time.Time `json:"bound_at"`
+	PinnedCreationDate   string    `json:"pinned_creation_date,omitempty"`
+	BindingFailureReason string    `json:"binding_failure_reason,omitempty"`
 }
 
 // Failed reports whether any case failed or errored.

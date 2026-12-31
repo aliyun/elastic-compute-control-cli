@@ -238,7 +238,7 @@ esac
 	}
 	var scope []*cleanupItem
 	command := `ecctl call oss DeleteBucket --request '{"Bucket":"` + bucket + `"}' --region cn-hangzhou`
-	item, err := cl.pushItemWithFixture(&scope, "stack", command, "primary", nil, false, false, false, nil, "bucket", nil)
+	item, err := cl.pushItemWithFixture(&scope, "stack", command, "primary", nil, false, false, false, nil, "bucket", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -937,7 +937,7 @@ esac
 				{"role", `ecctl call ram DeleteRole --region cn-hangzhou --request '{"RoleName":"` + bucket + `-role"}'`},
 			}
 			for _, ancestor := range ancestors {
-				item, err := cl.pushItemWithFixture(&scope, "stack", ancestor.command, "primary", nil, false, false, false, nil, ancestor.kind, nil)
+				item, err := cl.pushItemWithFixture(&scope, "stack", ancestor.command, "primary", nil, false, false, false, nil, ancestor.kind, nil, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1090,14 +1090,14 @@ func TestCreatedVolumeRoleIDIsDurableBeforeSettlement(t *testing.T) {
 			}
 			cl.journalParents = map[string]os.FileInfo{path: parent}
 			var scope []*cleanupItem
-			bucketItem, err := cl.pushItemWithFixture(&scope, "stack", `ecctl call oss DeleteBucket --request '{"Bucket":"`+bucket+`"}' --region cn-hangzhou`, "primary", nil, false, false, false, nil, "bucket", nil)
+			bucketItem, err := cl.pushItemWithFixture(&scope, "stack", `ecctl call oss DeleteBucket --request '{"Bucket":"`+bucket+`"}' --region cn-hangzhou`, "primary", nil, false, false, false, nil, "bucket", nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err := cl.settleVolumeFixture(bucketItem); err != nil {
 				t.Fatal(err)
 			}
-			roleItem, err := cl.pushItemWithFixture(&scope, "stack", `ecctl call ram DeleteRole --region cn-hangzhou --request '{"RoleName":"`+bucket+`-role"}'`, "primary", nil, false, false, false, nil, "role", nil)
+			roleItem, err := cl.pushItemWithFixture(&scope, "stack", `ecctl call ram DeleteRole --region cn-hangzhou --request '{"RoleName":"`+bucket+`-role"}'`, "primary", nil, false, false, false, nil, "role", nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1207,7 +1207,7 @@ esac
 				{"bucket", `ecctl call oss DeleteBucket --request '{"Bucket":"` + bucket + `"}' --region cn-hangzhou`},
 				{"role", `ecctl call ram DeleteRole --region cn-hangzhou --request '{"RoleName":"` + bucket + `-role"}'`},
 			} {
-				item, err := cl.pushItemWithFixture(&scope, "stack", ancestor.command, "primary", nil, false, false, false, nil, ancestor.kind, nil)
+				item, err := cl.pushItemWithFixture(&scope, "stack", ancestor.command, "primary", nil, false, false, false, nil, ancestor.kind, nil, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1303,7 +1303,7 @@ esac
 				{"role", `ecctl call ram DeleteRole --region cn-hangzhou --request '{"RoleName":"` + bucket + `-role"}'`},
 			}
 			for _, ancestor := range ancestors {
-				prior, err := cl.pushItemWithFixture(&scope, "stack", ancestor.command, "primary", nil, false, false, false, nil, ancestor.kind, nil)
+				prior, err := cl.pushItemWithFixture(&scope, "stack", ancestor.command, "primary", nil, false, false, false, nil, ancestor.kind, nil, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -1315,7 +1315,7 @@ esac
 				}
 			}
 			command := `ecctl call ram DeletePolicy --region cn-hangzhou --request '{"PolicyName":"` + bucket + `-read"}'`
-			item, err := cl.pushItemWithFixture(&scope, "stack", command, "primary", nil, false, false, false, nil, "policy", nil)
+			item, err := cl.pushItemWithFixture(&scope, "stack", command, "primary", nil, false, false, false, nil, "policy", nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -1532,7 +1532,7 @@ esac
 				if tc.skipAttachment && command.kind == "attachment" {
 					continue
 				}
-				item, err := cl.pushItemWithFixture(&scope, "stack", command.command, "primary", nil, false, false, false, nil, command.kind, nil)
+				item, err := cl.pushItemWithFixture(&scope, "stack", command.command, "primary", nil, false, false, false, nil, command.kind, nil, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
