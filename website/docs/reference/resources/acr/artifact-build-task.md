@@ -4,12 +4,12 @@ generated_by: "website/scripts/gen-reference.mjs"
 generated_command: "make build && npm --prefix website run gen:reference"
 title: acr artifact-build-task
 sidebar_label: artifact-build-task
-description: "Query details and build logs of accelerated image build tasks in an ACR Enterprise Edition instance and cancel an active task"
+description: "Query details and build logs of accelerated artifact build tasks (ArtifactBuildTask) in an ACR Enterprise Edition instance and cancel a task; distinct from accelerated image build rules (BuildRuleId) and repository source build records (BuildRecordId)"
 ---
 
 # acr artifact-build-task
 
-Query details and build logs of accelerated image build tasks in an ACR Enterprise Edition instance and cancel an active task
+Query details and build logs of accelerated artifact build tasks (ArtifactBuildTask) in an ACR Enterprise Edition instance and cancel a task; distinct from accelerated image build rules (BuildRuleId) and repository source build records (BuildRecordId)
 
 Run `ecctl acr artifact-build-task <action> -h` for usage, or `ecctl schema acr.artifact-build-task.<action> --full` for the complete, agent-readable spec of every parameter and behavior.
 
@@ -39,7 +39,7 @@ Get an accelerated image build task
 ecctl acr artifact-build-task cancel <build-task-id> [flags]
 ```
 
-Cancel an accelerated image build task; the provider decides whether the task can be canceled, and by default the task is read back after it leaves the active state
+Cancel an accelerated artifact build task; the provider decides whether the task can be canceled, and by default the task is read back after it reaches a contract terminal state (SUCCESS/FAILED/CANCELED)
 
 - Kind: `mutation` · Risk: medium
 - Synchronous: waits for `terminal` (waiter `terminal_after_cancel`, timeout `300s`); use `--no-wait` to skip.

@@ -34,7 +34,7 @@ ecctl acr repository artifact-build-rule get <crabr-id> --instance <cri-id> --re
 
 ## acr artifact-build-task
 
-Query details and build logs of accelerated image build tasks in an ACR Enterprise Edition instance and cancel an active task
+Query details and build logs of accelerated artifact build tasks (ArtifactBuildTask) in an ACR Enterprise Edition instance and cancel a task; distinct from accelerated image build rules (BuildRuleId) and repository source build records (BuildRecordId)
 
 ```bash
 ecctl acr artifact-build-task get <build-task-id> --instance <cri-id>

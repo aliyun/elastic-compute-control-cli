@@ -1,6 +1,7 @@
 package spec_resource
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/aliyun/elastic-compute-control-cli/pkg/engine"
@@ -141,11 +142,8 @@ func TestACRArtifactBuildTaskLogsDefaultsAndPagination(t *testing.T) {
 	if pagination["page"] != float64(1) || pagination["limit"] != float64(100) || pagination["returned"] != float64(2) {
 		t.Fatalf("pagination = %#v; stdout=%s", pagination, stdout)
 	}
-	if pagination["has_more"] != false {
-		t.Fatalf("page*limit covers total, has_more must be false: %#v", pagination)
-	}
-	if _, ok := pagination["next_page"]; ok {
-		t.Fatalf("last page must not advertise next_page: %#v", pagination)
+	if pagination["has_more"] != true || pagination["next_page"] != float64(2) {
+		t.Fatalf("remaining semantics: returned 2 < total 5 must advertise next_page 2: %#v; stdout=%s", pagination, stdout)
 	}
 }
 
@@ -295,6 +293,78 @@ func TestACRArtifactBuildTaskCancelWaitTimeout(t *testing.T) {
 	}
 }
 
+func TestACRArtifactBuildTaskCancelWaitTimeoutKeepsObservedState(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range []struct{ status, wantState string }{
+		{"TERMINAL", "observed:TERMINAL"},
+		{"terminal", "observed:terminal"},
+		{" terminal ", "observed:terminal"},
+		{"CANCELLED", "observed:CANCELLED"},
+		{"SOMETHING_NEW", "observed:SOMETHING_NEW"},
+	} {
+		t.Run(testCase.status, func(t *testing.T) {
+			fake := &fakeSpecCaller{
+				responses:             []map[string]any{{"RequestId": "req-cancel", "Code": "success", "IsSuccess": true}},
+				responseWhenExhausted: fakeACRArtifactBuildTask("i2a-1yu", testCase.status),
+			}
+			runCLI := acrArtifactBuildTaskCaller(t, fake)
+
+			stdout, _, code := runCLI("acr", "artifact-build-task", "cancel", "i2a-1yu", "--instance", "cri-123", "--timeout", "50ms", "--region", "cn-beijing")
+			if code != 3 {
+				t.Fatalf("cancel wait timeout exit %d, want 3; stdout=%s", code, stdout)
+			}
+			out := decodeObject(t, stdout)
+			errObj, _ := out["error"].(map[string]any)
+			if errObj["code"] != "WaitTimeout" || errObj["current_state"] != testCase.wantState {
+				t.Fatalf("error = %#v, want WaitTimeout with current_state %q; stdout=%s", errObj, testCase.wantState, stdout)
+			}
+			if _, ok := out["build_task"]; ok {
+				t.Fatalf("timeout must not fabricate a task view: %s", stdout)
+			}
+			if fake.calls[0].operation != "CancelArtifactBuildTask" {
+				t.Fatalf("calls = %#v", fake.calls)
+			}
+			for _, call := range fake.calls[1:] {
+				if call.operation != "GetArtifactBuildTask" {
+					t.Fatalf("calls = %#v, want only readbacks after cancel", fake.calls)
+				}
+			}
+		})
+	}
+}
+
+func TestACRArtifactBuildTaskSentinelInternalErrorStaysCloudAPIError(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range []struct {
+		action string
+		api    string
+		args   []string
+	}{
+		{"get", "GetArtifactBuildTask", []string{"acr", "artifact-build-task", "get", "abt-absent-sentinel", "--instance", "cri-123", "--region", "cn-beijing"}},
+		{"logs", "ListArtifactBuildTaskLog", []string{"acr", "artifact-build-task", "logs", "abt-absent-sentinel", "--instance", "cri-123", "--region", "cn-beijing"}},
+	} {
+		t.Run(testCase.action, func(t *testing.T) {
+			fake := &fakeSpecCaller{errors: []error{
+				ecerrors.Service("CloudAPIError", "internal", false,
+					ecerrors.WithRequestID("req-sentinel"),
+					ecerrors.WithRawCause("InternalError", "internal")),
+			}}
+			runCLI := acrArtifactBuildTaskCaller(t, fake)
+
+			stdout, _, code := runCLI(testCase.args...)
+			if code != 2 {
+				t.Fatalf("sentinel %s exit %d, want 2 (InternalError must not normalize to NotFound); stdout=%s", testCase.action, code, stdout)
+			}
+			if got := errorCode(t, stdout); got != "CloudAPIError" {
+				t.Fatalf("error.code = %q, want CloudAPIError; stdout=%s", got, stdout)
+			}
+			if len(fake.calls) != 1 || fake.calls[0].operation != testCase.api {
+				t.Fatalf("sentinel %s must stop after the read-only probe with no cancel write: %#v", testCase.action, fake.calls)
+			}
+		})
+	}
+}
+
 func TestACRArtifactBuildTaskCancelBusinessErrorPassesThrough(t *testing.T) {
 	t.Parallel()
 	fake := &fakeSpecCaller{errors: []error{
@@ -313,5 +383,133 @@ func TestACRArtifactBuildTaskCancelBusinessErrorPassesThrough(t *testing.T) {
 	}
 	if len(fake.calls) != 1 {
 		t.Fatalf("rejected cancel must stop before waiting: %#v", fake.calls)
+	}
+}
+
+func acrArtifactBuildTaskLogItems(count, startLine int) []any {
+	items := make([]any, 0, count)
+	for index := 0; index < count; index++ {
+		items = append(items, map[string]any{"LineNumber": startLine + index, "Message": fmt.Sprintf("line %d", startLine+index)})
+	}
+	return items
+}
+
+func TestACRArtifactBuildTaskCancelWaitsForCanceledVariants(t *testing.T) {
+	t.Parallel()
+	for _, status := range []string{"CANCELED", "canceled", " CANCELED ", " Canceled "} {
+		t.Run(status, func(t *testing.T) {
+			waitTask := fakeACRArtifactBuildTask("i2a-1yu", status)
+			waitTask["StartTime"] = 1767177602000
+			waitTask["EndTime"] = 1767177656000
+			detailTask := fakeACRArtifactBuildTask("i2a-1yu", status)
+			detailTask["StartTime"] = 1767177602000
+			detailTask["EndTime"] = 1767177656000
+			fake := &fakeSpecCaller{responses: []map[string]any{
+				{"RequestId": "req-cancel", "Code": "success", "IsSuccess": true},
+				waitTask,
+				detailTask,
+			}}
+			runCLI := acrArtifactBuildTaskCaller(t, fake)
+
+			stdout, stderr, code := runCLI("acr", "artifact-build-task", "cancel", "i2a-1yu", "--instance", "cri-123", "--timeout", "500ms", "--region", "cn-beijing")
+			if code != 0 {
+				t.Fatalf("cancel CANCELED variant exit %d stderr=%s stdout=%s", code, stderr, stdout)
+			}
+			out := decodeObject(t, stdout)
+			task, _ := out["build_task"].(map[string]any)
+			if task == nil || task["status"] != status {
+				t.Fatalf("final readback must keep raw TaskStatus %q verbatim (case and whitespace): %#v; stdout=%s", status, task, stdout)
+			}
+			if task["status"] == "terminal" {
+				t.Fatalf("waiter view must not leak into the final output: %#v", task)
+			}
+			if task["start_time"] != float64(1767177602000) || task["end_time"] != float64(1767177656000) {
+				t.Fatalf("final readback must keep raw millisecond timestamps: %#v", task)
+			}
+			if actions, _ := out["actions"].([]any); len(actions) == 0 {
+				t.Fatalf("cancel must report actions: %s", stdout)
+			}
+			if fake.calls[0].operation != "CancelArtifactBuildTask" {
+				t.Fatalf("calls = %#v", fake.calls)
+			}
+		})
+	}
+}
+
+func TestACRArtifactBuildTaskCancelTerminalNoOpAccepted(t *testing.T) {
+	t.Parallel()
+	fake := &fakeSpecCaller{responses: []map[string]any{
+		{"RequestId": "req-cancel", "Code": "success", "IsSuccess": true},
+		fakeACRArtifactBuildTask("i2a-1yu", "SUCCESS"),
+		fakeACRArtifactBuildTask("i2a-1yu", "SUCCESS"),
+	}}
+	runCLI := acrArtifactBuildTaskCaller(t, fake)
+
+	stdout, stderr, code := runCLI("acr", "artifact-build-task", "cancel", "i2a-1yu", "--instance", "cri-123", "--region", "cn-beijing")
+	if code != 0 {
+		t.Fatalf("terminal cancel no-op exit %d stderr=%s stdout=%s", code, stderr, stdout)
+	}
+	out := decodeObject(t, stdout)
+	task, _ := out["build_task"].(map[string]any)
+	if task == nil || task["status"] != "SUCCESS" {
+		t.Fatalf("terminal cancel no-op must keep readback status SUCCESS: %#v; stdout=%s", task, stdout)
+	}
+}
+
+func TestACRArtifactBuildTaskLogsRemainingPaginationSemantics(t *testing.T) {
+	t.Parallel()
+	for _, testCase := range []struct {
+		name         string
+		page, limit  int
+		total        int
+		returned     int
+		startLine    int
+		wantHasMore  bool
+		wantNextPage float64
+	}{
+		{"r6_page1_returns_all_remaining", 1, 2, 39, 39, 1, false, 0},
+		{"r6_page2_returns_all_remaining", 2, 2, 37, 37, 3, false, 0},
+		{"truncated_page2_advertises_next", 2, 2, 3, 2, 3, true, 3},
+		{"truncated_page3_last_row", 3, 2, 1, 1, 5, false, 0},
+		{"empty_page", 1, 2, 0, 0, 1, false, 0},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			fake := &fakeSpecCaller{responses: []map[string]any{
+				fakeACRArtifactBuildTaskLogs(testCase.total, acrArtifactBuildTaskLogItems(testCase.returned, testCase.startLine)),
+			}}
+			runCLI := acrArtifactBuildTaskCaller(t, fake)
+
+			stdout, stderr, code := runCLI("acr", "artifact-build-task", "logs", "i2a-1yu", "--instance", "cri-123",
+				"--page", fmt.Sprintf("%d", testCase.page), "--limit", fmt.Sprintf("%d", testCase.limit), "--region", "cn-beijing")
+			if code != 0 {
+				t.Fatalf("logs exit %d stderr=%s stdout=%s", code, stderr, stdout)
+			}
+			request := fake.calls[0].request
+			if request["Page"] != testCase.page || request["PageSize"] != testCase.limit {
+				t.Fatalf("logs must forward Page/PageSize verbatim: %#v", request)
+			}
+			out := decodeObject(t, stdout)
+			if out["total"] != float64(testCase.total) {
+				t.Fatalf("total must keep TotalCount raw value %d: %s", testCase.total, stdout)
+			}
+			logs, _ := out["logs"].([]any)
+			if len(logs) != testCase.returned {
+				t.Fatalf("returned %d logs, want %d: %s", len(logs), testCase.returned, stdout)
+			}
+			pagination, _ := out["pagination"].(map[string]any)
+			if pagination["page"] != float64(testCase.page) || pagination["limit"] != float64(testCase.limit) || pagination["returned"] != float64(testCase.returned) {
+				t.Fatalf("pagination must echo request and returned: %#v; stdout=%s", pagination, stdout)
+			}
+			if pagination["has_more"] != testCase.wantHasMore {
+				t.Fatalf("has_more = %v, want %v (remaining semantics): %#v", pagination["has_more"], testCase.wantHasMore, pagination)
+			}
+			if testCase.wantHasMore {
+				if pagination["next_page"] != testCase.wantNextPage {
+					t.Fatalf("next_page = %v, want %v: %#v", pagination["next_page"], testCase.wantNextPage, pagination)
+				}
+			} else if _, ok := pagination["next_page"]; ok {
+				t.Fatalf("last/empty page must not advertise next_page: %#v", pagination)
+			}
+		})
 	}
 }

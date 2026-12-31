@@ -50,7 +50,7 @@ description: "浏览 ecctl 支持的全部公开产品和资源。"
 | 资源 | 描述 |
 |---|---|
 | [repository artifact-build-rule](./resources/acr/repository-artifact-build-rule.md) | 管理 ACR 企业版实例内镜像仓库的加速镜像构建规则 |
-| [artifact-build-task](./resources/acr/artifact-build-task.md) | 查询 ACR 企业版实例内加速镜像构建任务的详情与构建日志，并取消进行中的任务 |
+| [artifact-build-task](./resources/acr/artifact-build-task.md) | 查询 ACR 企业版实例内加速制品构建任务（ArtifactBuildTask）的详情与构建日志并取消任务；区别于加速镜像构建规则（BuildRuleId）与镜像仓库源码构建记录（BuildRecordId） |
 | [artifact-subscription-task](./resources/acr/artifact-subscription-task.md) | 触发并追踪 ACR 企业版实例的制品订阅任务 |
 | [repository build-record](./resources/acr/repository-build-record.md) | 管理 ACR 企业版实例内镜像仓库的镜像构建执行（构建记录） |
 | [chart](./resources/acr/chart.md) | 管理 ACR 企业版实例内的 Helm Chart 命名空间与仓库 |

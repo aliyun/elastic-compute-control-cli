@@ -4,12 +4,12 @@ generated_by: "website/scripts/gen-reference.mjs"
 generated_command: "make build && npm --prefix website run gen:reference"
 title: acr artifact-build-task
 sidebar_label: artifact-build-task
-description: "查询 ACR 企业版实例内加速镜像构建任务的详情与构建日志，并取消进行中的任务"
+description: "查询 ACR 企业版实例内加速制品构建任务（ArtifactBuildTask）的详情与构建日志并取消任务；区别于加速镜像构建规则（BuildRuleId）与镜像仓库源码构建记录（BuildRecordId）"
 ---
 
 # acr artifact-build-task
 
-查询 ACR 企业版实例内加速镜像构建任务的详情与构建日志，并取消进行中的任务
+查询 ACR 企业版实例内加速制品构建任务（ArtifactBuildTask）的详情与构建日志并取消任务；区别于加速镜像构建规则（BuildRuleId）与镜像仓库源码构建记录（BuildRecordId）
 
 运行 `ecctl acr artifact-build-task <action> -h` 查看用法，或 `ecctl schema acr.artifact-build-task.<action> --full` 获取该命令完整的结构化规格——每个参数与行为，便于 Agent 读取和填参。
 
@@ -39,7 +39,7 @@ ecctl acr artifact-build-task get <build-task-id> [flags]
 ecctl acr artifact-build-task cancel <build-task-id> [flags]
 ```
 
-取消加速镜像构建任务；是否允许取消由服务端裁定，默认等待任务离开活动态后回读
+取消加速制品构建任务；是否允许取消由服务端裁定，默认等待任务到达契约终态（SUCCESS/FAILED/CANCELED）后回读
 
 - 类型：`mutation` · 风险：medium
 - 同步：等待 `terminal`（waiter `terminal_after_cancel`，超时 `300s`）；用 `--no-wait` 跳过等待。
