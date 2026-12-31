@@ -635,3 +635,160 @@ func TestSubscriptionEmptyInventoryStableDigest(t *testing.T) {
 		})
 	}
 }
+
+const subscriptionQuotingFakeBin = `#!/usr/bin/env bash
+case "$*" in
+  *"call sts GetCallerIdentity"*)
+    printf '{"response":{"AccountId":"1234567890123456","IdentityType":"RAMUser","UserId":"234567890123456789"}}\n'
+    exit 0 ;;
+esac
+request=""
+previous=""
+count=0
+for arg in "$@"; do
+  if [ "$previous" = "--request" ]; then request="$arg"; count=$((count+1)); fi
+  previous="$arg"
+done
+printf '%s\n' "$request" >> "$FAKE_REQUESTS"
+[ "$count" -eq 1 ] || exit 1
+if [ "$request" = '{"MaxKeys":1000}' ]; then
+  printf '%s\n' "$FAKE_PAGE1"
+elif [ "$request" = "$FAKE_PAGE2_REQUEST" ]; then
+  printf '%s\n' "$FAKE_PAGE2"
+else
+  exit 1
+fi
+`
+
+// TestSubscriptionBaselineMarkerShellQuoting proves that a continuation marker
+// carrying single quotes and spaces reaches the next ListBuckets page as one
+// --request argument with the exact JSON original value (CodeQL
+// go/unsafe-quoting, maintainer 2026-12-31 repair). Manual outer quoting closes
+// the shell quote early and corrupts the second page request.
+func TestSubscriptionBaselineMarkerShellQuoting(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	for _, tc := range []struct {
+		name   string
+		field  string
+		marker string
+	}{
+		{name: "NextMarker with a single quote and spaces", field: "NextMarker", marker: "page'2 marker"},
+		{name: "NextContinuationToken with a single quote and spaces", field: "NextContinuationToken", marker: "token'x y"},
+		{name: "marker with consecutive single quotes", field: "NextMarker", marker: "a''b' c"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := canonicalCleanupTestDir(t)
+			fake := filepath.Join(dir, "ecctl")
+			if err := os.WriteFile(fake, []byte(subscriptionQuotingFakeBin), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			page1, err := json.Marshal(map[string]any{"response": map[string]any{
+				"Buckets":     map[string]any{"Bucket": []any{map[string]any{"Name": "existing-bucket-1"}}},
+				"IsTruncated": "true",
+				tc.field:      tc.marker,
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			page2Request, err := json.Marshal(map[string]any{"MaxKeys": subscriptionBucketListMaxKeys, "Marker": tc.marker})
+			if err != nil {
+				t.Fatal(err)
+			}
+			requestsPath := filepath.Join(dir, "requests.log")
+			t.Setenv("FAKE_REQUESTS", requestsPath)
+			t.Setenv("FAKE_PAGE1", string(page1))
+			t.Setenv("FAKE_PAGE2", `{"response":{"Buckets":{"Bucket":[{"Name":"existing-bucket-2"}]},"Owner":{"ID":"1234567890123456"}}}`)
+			t.Setenv("FAKE_PAGE2_REQUEST", string(page2Request))
+			cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
+			cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, filepath.Join(dir, "journal.json"),
+				report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"}, func(string, ...any) {})
+			cl.prepareSubscriptionBucketBaseline(context.Background(), cfg, 30*time.Second)
+			baseline := cl.subscriptionBaseline
+			if baseline == nil || !baseline.Complete || baseline.FailureReason != "" {
+				t.Fatalf("quoted marker pagination did not complete: %+v", baseline)
+			}
+			wantBuckets := []string{"existing-bucket-1", "existing-bucket-2"}
+			if len(baseline.Buckets) != len(wantBuckets) {
+				t.Fatalf("buckets = %v want %v", baseline.Buckets, wantBuckets)
+			}
+			for index, name := range wantBuckets {
+				if baseline.Buckets[index] != name {
+					t.Fatalf("buckets = %v want %v", baseline.Buckets, wantBuckets)
+				}
+			}
+			body, err := os.ReadFile(requestsPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := strings.Split(strings.TrimRight(string(body), "\n"), "\n")
+			if len(lines) != 2 {
+				t.Fatalf("requests = %q want two single-argument pages", lines)
+			}
+			if lines[0] != `{"MaxKeys":1000}` {
+				t.Fatalf("first page request = %q", lines[0])
+			}
+			if lines[1] != string(page2Request) {
+				t.Fatalf("second page request %q lost the JSON original value %q", lines[1], page2Request)
+			}
+		})
+	}
+}
+
+const subscriptionBucketInfoQuotingFakeBin = `#!/usr/bin/env bash
+request=""
+previous=""
+count=0
+for arg in "$@"; do
+  if [ "$previous" = "--request" ]; then request="$arg"; count=$((count+1)); fi
+  previous="$arg"
+done
+printf '%s\n' "$request" >> "$FAKE_REQUESTS"
+[ "$count" -eq 1 ] || exit 1
+[ "$request" = "$FAKE_EXPECTED_REQUEST" ] || exit 1
+printf '{"response":{"Bucket":{"Name":"%s","Location":"oss-cn-hangzhou","CreationDate":"%s","Owner":{"ID":"1234567890123456"}}}}\n' "$FAKE_BUCKET" "$FAKE_CREATION"
+`
+
+// TestSubscriptionBucketInfoRequestShellQuoting proves the GetBucketInfo
+// readback carries the bucket value as one --request argument with the exact
+// JSON original value even when it contains a single quote and spaces.
+func TestSubscriptionBucketInfoRequestShellQuoting(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("fake uses a bash script")
+	}
+	dir := canonicalCleanupTestDir(t)
+	fake := filepath.Join(dir, "ecctl")
+	if err := os.WriteFile(fake, []byte(subscriptionBucketInfoQuotingFakeBin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bucket := "cri'odd bucket-registry"
+	expected, err := json.Marshal(map[string]any{"Bucket": bucket})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requestsPath := filepath.Join(dir, "requests.log")
+	t.Setenv("FAKE_REQUESTS", requestsPath)
+	t.Setenv("FAKE_EXPECTED_REQUEST", string(expected))
+	t.Setenv("FAKE_BUCKET", bucket)
+	t.Setenv("FAKE_CREATION", time.Now().UTC().Add(-2*time.Second).Format(time.RFC3339))
+	cfg := execpkg.Config{Bin: fake, Region: "cn-hangzhou"}
+	cl := newCleanup(map[string]execpkg.Config{"primary": cfg}, nil, true, filepath.Join(dir, "journal.json"),
+		report.CleanupJournal{RunID: "run-1", ExecutionID: "execution-1", Surface: "public"}, func(string, ...any) {})
+	cl.subscriptionBaseline = &report.SubscriptionBucketBaseline{Complete: true, PinnedAccountID: "1234567890123456"}
+	creation, err := cl.readSubscriptionBucketCreationDate(context.Background(), cfg, bucket, time.Now().UTC().Add(-5*time.Second))
+	if err != nil {
+		t.Fatalf("quoted bucket readback failed: %v", err)
+	}
+	if creation == "" {
+		t.Fatal("creation date was not pinned")
+	}
+	body, err := os.ReadFile(requestsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(string(body), "\n"), "\n")
+	if len(lines) != 1 || lines[0] != string(expected) {
+		t.Fatalf("GetBucketInfo request %q lost the JSON original value %q", lines, expected)
+	}
+}

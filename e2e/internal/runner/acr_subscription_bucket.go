@@ -15,6 +15,7 @@ import (
 	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/journalcmd"
 	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/journalfile"
 	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/report"
+	"github.com/aliyun/elastic-compute-control-cli/e2e/internal/vars"
 )
 
 // The subscription-task fixture declares the default-OSS-bucket delete option
@@ -149,7 +150,7 @@ func (c *cleanup) listSubscriptionBaselineBuckets(ctx context.Context, cfg execp
 		if err != nil {
 			return nil, err
 		}
-		command := "ecctl call oss ListBuckets --request '" + string(body) + "' --output=json"
+		command := "ecctl call oss ListBuckets --request " + vars.ShellQuote(string(body)) + " --output=json"
 		result := execpkg.Run(ctx, cfg, command)
 		if result.Err != nil || !result.Started || result.Exit != 0 {
 			return nil, fmt.Errorf("ListBuckets page %d failed: exit=%d %v", page+1, result.Exit, result.Err)
@@ -397,7 +398,11 @@ func (c *cleanup) bindSubscriptionBucket(ctx context.Context, cfg execpkg.Config
 // creation second (one same-second reread), the owner and region match the
 // trusted pin, and the creation falls inside the run window.
 func (c *cleanup) readSubscriptionBucketCreationDate(ctx context.Context, cfg execpkg.Config, bucket string, windowStart time.Time) (string, error) {
-	command := "ecctl call oss GetBucketInfo --request '{\"Bucket\":\"" + bucket + "\"}' --output=json"
+	body, err := json.Marshal(map[string]any{"Bucket": bucket})
+	if err != nil {
+		return "", err
+	}
+	command := "ecctl call oss GetBucketInfo --request " + vars.ShellQuote(string(body)) + " --output=json"
 	for attempt := 0; attempt < 2; attempt++ {
 		result := execpkg.Run(ctx, cfg, command)
 		readAt := time.Now().UTC()
